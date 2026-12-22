@@ -1,6 +1,6 @@
 // Dibs After Dark: Late Opening, the team mode. Pure logic: no rendering, no network. Needs core.js first.
 //
-// MH.party.create({level,seed,players:[{pid,name,who,want,bot}],fill}) -> G    level 1..5 is an index into MH.LEVELS, anything else picks one
+// MH.party.create({level,seed,players:[{pid,name,who,bot}],fill}) -> G    level 1..5 is an index into MH.LEVELS, anything else picks one
 //   step(G,dt)  over(G)  results(G)  setBot(G,pid,on)
 //   input(G,pid,{mx,mz,a,sneak,seq})   speed follows the length of (mx,mz): send MH.party.STROLL (.6) to walk like a visitor and 1 to run
 //   action(G,pid,{type,...}) -> true if it was allowed
@@ -20,7 +20,7 @@ const REACH=2.8,WHISTLES=3,TRAIL=20;
 const WHO=['dibs','pudge','noodle','patches','crumb','moth'],HUES=4;
 const NAMES=['Bramble','Button','Clover','Pickle','Mabel','Thimble','Biscuit','Fern','Waffle','Juniper','Socks','Turnip'];
 const ST={idle:0,gaze:1,lean:2,sit:3,pose:4,chat:5,laugh:6,stare:7,climb:8,inspect:9,whistle:10,stun:11,photo:12},STN=Object.keys(ST);
-const VISITORS=14;
+const CROWD={2:10,3:12,4:15,5:18,6:18,7:21,8:24}; // computer visitors, by number of players: enough cover for every thief
 // How each table is balanced, by Sergeants then thieves: the quota, then in seconds how long paint takes to dry,
 // how long loot must sit in a basket before it is safe, how long the cupboard stays shut, and how long an inspection takes.
 const BAL={1:{1:[6,36,35,15,2],2:[9,43,35,15,2],3:[11,57,45,28,1.6],4:[12,64,80,40,1.2]},2:{3:[9,42,35,15,2],4:[10,58,38,17,2],5:[12,51,38,17,2],6:[12,65,45,25,2]}};
@@ -63,21 +63,21 @@ function create(o){
   for(let i=1;list.length<want;i++)if(!ids.has('bot'+i))list.push({pid:'bot'+i,name:free.pop(),bot:true,want:'any'});
   const n=list.length,ns=n>5?2:1;
   const role=new Map(),left=()=>list.filter(p=>!role.has(p));
-  const busy=n>=4&&shuffle(G,list.filter(p=>!p.bot&&(p.want=='busybody'||p.want=='visitor')))[0];if(busy)role.set(busy,'busybody');
-  const sg=[...shuffle(G,left().filter(p=>p.want=='sergeant')),...shuffle(G,left().filter(p=>p.want!='sergeant'&&p.want!='thief'&&!p.bot)).filter(()=>rnd(G)<.5),...shuffle(G,left().filter(p=>p.bot)),...shuffle(G,left().filter(p=>p.want!='thief')),...left()];
+  // roles are drawn at random; nobody chooses. (want is for the tests: the server never passes it on.)
+  const sg=[...left().filter(p=>p.want=='sergeant'),...shuffle(G,left().filter(p=>p.want!='sergeant'&&p.want!='thief')),...left().filter(p=>p.want=='thief')];
   for(const p of sg){if([...role.values()].filter(r=>r=='sergeant').length>=ns)break;if(!role.has(p))role.set(p,'sergeant')}
   G.ents=[];G.used=new Set();
-  G.players=list.map(p=>({pid:p.pid,name:String(p.name||'Bunny').slice(0,32),who:p.who,role:role.get(p)||'thief',bot:!!p.bot,inp:{mx:0,mz:0,a:0,sneak:false},seq:0,e:null,job:null,hold:null,carry:null,whistles:WHISTLES,cool:0,stun:0,wrongT:-99,shots:[false,false],
+  G.players=list.map(p=>({pid:p.pid,name:String(p.name||'Bunny').slice(0,32),who:p.who,role:role.get(p)||'thief',bot:!!p.bot,inp:{mx:0,mz:0,a:0,sneak:false},seq:0,e:null,job:null,hold:null,carry:null,whistles:WHISTLES,cool:0,stun:0,wrongT:-99,
     pins:0,locked:false,lockT:0,out:false,heat:0,wet:0,study:{},look:{},checks:{},trails:[],clues:[],box:[],en:0,b:p.bot?{}:null,st:{stole:0,stashed:0,art:0,caught:0,right:0,wrong:0,found:0,freed:0,lost:0}}));
   const th=G.players.filter(p=>p.role=='thief'),bal=BAL[ns][th.length]||[9,50,35,15,2];
-  G.quota=num(o.quota)?o.quota:Math.min(bal[0]+(bal[0]<9?0:{1:-1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
+  G.quota=num(o.quota)?o.quota:Math.min(bal[0]+(bal[0]<9?0:{1:n>5?-1:0,4:1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
   [G.dry,G.bank,G.shut,G.peer]=num(o.dry)?[o.dry,o.bank||35,o.shut||15,o.peer||2]:bal.slice(1); // after a theft your paws are covered in paint, and the whole team shares one towel
   if(th.length==1)th[0].pins=1; // a lone thief has one hairpin
   const looks=shuffle(G,Array.from({length:24},(_,i)=>[i%6,(i/6)|0]));let li=0;
   for(const p of G.players){const sgt=p.role=='sergeant';p.e=ent(G,sgt?[Math.max(0,WHO.indexOf(p.who)),0]:looks[li++%24],p);p.e.sgt=sgt;
     place(G,p.e,sgt?W.start:pickOne(G,G.floor.filter(c=>dist(c,W.start)>6)),sgt?.5:.2)}
   // visitors repeat the thieves' looks, so that nobody is the only bunny of a kind
-  for(let i=0;i<VISITORS;i++){const e=ent(G,i<li?looks[i]:looks[li++%24],null);e.tote=rnd(G)<.25;place(G,e,pickOne(G,G.floor),.2);e.n={do:'rest',t:rr(G,0,3),pace:rnd(G)<.5?1:rr(G,.84,1),next:null};G.ents.push(e)}
+  for(let i=0;i<CROWD[n];i++){const e=ent(G,i<li?looks[i]:looks[li++%24],null);e.tote=rnd(G)<.25;place(G,e,pickOne(G,G.floor),.2);e.n={do:'rest',t:rr(G,0,3),pace:rnd(G)<.5?1:rr(G,.84,1),next:null};G.ents.push(e)}
   for(const p of G.players)G.ents.push(p.e);shuffle(G,G.ents);
   G.nT=th.length;for(const p of G.players)seeArt(G,p);return G}
 function hall(i){const W=C.create(i);W.gs=[];W.cams=[];W.las=[];W.power=false;W._open=true;W.doors.forEach(d=>d.open=true);W.keyAt=null;return W}
@@ -145,7 +145,7 @@ function action(G,pid,a){
   if(t=='sit'){begin(G,e,ST.sit);return true}
   if(t=='pose'){const o=W.plinths.find(o=>dist(o,e)<1.15&&same(W,o,e)&&!G.ents.some(q=>q!=e&&q.on==o));begin(G,e,ST.pose);if(o){e.on=o;e.x=o.x;e.z=o.z}return true}
   if(t=='chat'){let q=null,bd=2.2;for(const o of G.ents)if(o!=e&&!o.gone&&!o.sgt&&(o.n?o.speed<.3:o.st!=ST.lean)){const d=dist(o,e);if(d<bd){bd=d;q=o}}if(!q)return false;begin(G,e,ST.chat,q);if(q.n&&q.n.do!='chat'){q.n.do='chat';q.n.t=rr(G,4,8);begin(G,q,ST.chat,e)}return true}
-  if(t=='photo'){if(p.cool>0||p.role=='sergeant')return false;p.cool=3;const a0=p.bot?e.a:p.inp.a;begin(G,e,ST.photo);e.a=a0;if(p.role=='busybody')snap(G,p,a0);return true}
+  if(t=='photo'){if(p.cool>0||p.role=='sergeant')return false;p.cool=3;const a0=p.bot?e.a:p.inp.a;begin(G,e,ST.photo);e.a=a0;return true}
   return false}
 function finish(G,p,a){
   const j=p.job;if(!j||!num(a.score)||(a.step!==undefined&&a.step!==j.step))return false;const l=G.loot[j.id];
@@ -169,11 +169,7 @@ function whistle(G,p,id){
   else{p.whistles--;p.st.wrong++;p.stun=2;p.wrongT=G.t;e.st=ST.stun;e.stT=0;
     for(const o of G.ents)if(!o.sgt&&!o.gone&&dist(o,e)<7&&clearTo(G.W,o,e)){if(o.n){if(rnd(G)<.8){o.n.keep=o.n.keep||{do:o.n.do,t:o.n.t};o.n.hush=rr(G,1.6,2.8);begin(G,o,ST.laugh,e)}}else if(o.st!=ST.lean&&o.speed<.3&&!who(G,o.pl).job)begin(G,o,ST.laugh,e)}}
   return true}
-function putBack(G,v,id){const l=G.loot[id];v.st.lost++;Object.assign(l,{state:'real',fake:null,found:0,by:null,trail:[],hot:0});for(const p of G.players)delete p.checks[l.id];tellAll(G,'back',{id:l.id},q=>q.role!='busybody')}
-function snap(G,p,a){const see=q=>dist(q,p.e)<8&&Math.abs(adiff(a,Math.atan2(q.z-p.e.z,q.x-p.e.x)))<.5&&clearTo(G.W,p.e,q);
-  for(const q of G.players){if(q==p||q.out||q.locked)continue;
-    if(q.role=='thief'&&q.job&&!p.shots[0]&&see(q.e)){p.shots[0]=true;tell(G,p,'photo',{of:'thief'})}
-    if(q.role=='sergeant'&&G.t-q.wrongT<5&&!p.shots[1]&&see(q.e)){p.shots[1]=true;tell(G,p,'photo',{of:'whistle'})}}}
+function putBack(G,v,id){const l=G.loot[id];v.st.lost++;Object.assign(l,{state:'real',fake:null,found:0,by:null,trail:[],hot:0});for(const p of G.players)delete p.checks[l.id];tellAll(G,'back',{id:l.id})}
 function endHold(G,p){
   const h=p.hold,e=p.e;p.hold=null;rest(e);
   if(h.type=='stash'){const b=G.baskets.find(b=>dist(b,e)<1.6);if(b&&p.carry!==null){const was=ropeDown(G);b.held.push({id:p.carry,t:G.t,by:p.pid});p.st.stashed+=G.loot[p.carry].worth;p.carry=null;tellAll(G,'stash',{pid:p.pid,sum:stashed(G)},q=>q.role=='thief');if(!was&&ropeDown(G))tellAll(G,'rope',{down:1},q=>q.role=='thief')}}
@@ -325,9 +321,7 @@ function sergeantBot(G,p,dt){
   if(!todo.length){const c=pickOne(G,G.floor);b.do='go';goTo(G,e,c.x,c.z,false);return null}
   const l=todo[Math.floor(rnd(G)*Math.min(3,todo.length))];b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l);return null}
 function toArt(G,p,l){const c=l.near.slice().sort((a,b)=>dist(a,p.e)-dist(b,p.e)).find(c=>l.k!='f'||dist(c,l.face)<.9)||l.near[0];if(c)goTo(G,p.e,c.x,c.z,!!p.b.hurry)}
-function busyBot(G,p,dt){const b=p.b,e=p.e;b.t=(b.t||0)-dt;if(e.nav)return follow(G,e,dt,1);
-  if(p.cool<=0){const q=G.ents.find(q=>!q.gone&&((q.sgt&&q.st==ST.stun)||(!q.sgt&&q.st==ST.lean&&q.stT>2.5))&&q!=e&&sees(G,e,q,7,3.2));if(q&&rnd(G)<dt*2){e.a=Math.atan2(q.z-e.z,q.x-e.x);action(G,p.pid,{type:'photo'});b.t=1.5;return null}}
-  if(b.after){action(G,p.pid,{type:b.after});b.after=null;b.t=rr(G,3,8);return null}if(b.t<=0)mingle(G,p,b);return null}
+
 function setBot(G,pid,on){const p=who(G,pid);if(!p)return false;p.bot=!!on;p.b=on?{}:null;p.inp={mx:0,mz:0,a:p.e.a,sneak:false};p.e.nav=null;return true}
 
 // ---------- one step ----------
@@ -342,7 +336,7 @@ function tick(G,dt){
     const e=p.e;p.cool=Math.max(0,p.cool-dt);if(p.out)continue;
     if(p.stun>0){p.stun-=dt;if(p.stun<=0)rest(e);move(W,e,{},dt);continue}
     if(p.locked)p.lockT+=dt;
-    let i=p.bot?(p.role=='thief'?thiefBot:p.role=='sergeant'?sergeantBot:busyBot)(G,p,dt)||{mx:0,mz:0}:p.inp;
+    let i=p.bot?(p.role=='thief'?thiefBot:sergeantBot)(G,p,dt)||{mx:0,mz:0}:p.inp;
     if(G.status!='play')return;if(p.out)continue;
     const m=Math.hypot(i.mx,i.mz);
     if(e.st&&!p.locked){if(m>.3&&e.stT>.35)dropWork(p);else if(!p.job&&!p.hold&&((e.st==ST.photo&&e.stT>1)||(e.st==ST.whistle&&e.stT>.8)||(e.st==ST.laugh&&e.stT>2.2)||(e.st==ST.chat&&!p.bot&&(!e.face||dist(e.face,e)>2.6))))rest(e)}
@@ -361,7 +355,7 @@ function tick(G,dt){
   if(G.left<=0)finishRound(G,'sergeants','time')}
 const over=G=>G.status!='play';
 function results(G){return{winner:G.win||null,why:G.why||null,quota:G.quota,stashed:stashed(G),time:Math.round(G.t),level:G.level,
-  players:G.players.map(p=>({pid:p.pid,name:p.name,role:p.role,bot:p.bot,won:p.role=='thief'?G.win=='thieves':p.role=='sergeant'?G.win=='sergeants':p.shots[0]&&p.shots[1],escaped:p.out,...p.st,art:Math.round(p.st.art*100)/100,photos:p.shots.filter(Boolean).length}))}}
+  players:G.players.map(p=>({pid:p.pid,name:p.name,role:p.role,bot:p.bot,won:p.role=='thief'?G.win=='thieves':G.win=='sergeants',escaped:p.out,...p.st,art:Math.round(p.st.art*100)/100}))}}
 
 // ---------- what each player is told ----------
 // A picture as it hangs: a number is a genuine tilt, 'e' an empty frame, 'f7ccxcc:12' a dummy with neatness .7, picks and tilt.
@@ -375,7 +369,6 @@ function secret(G,p){
   if(T){o.s=G.loot.map(l=>l.state[0]).join('');o.quota=[stashed(G),G.quota];o.c=p.carry===null?-1:p.carry;o.heat=Math.round(p.heat*100);o.pins=p.pins;if(p.wet)o.wet=r1(p.wet);if(p.job)o.j=[p.job.id,p.job.step,Math.round(p.job.ease*100),r1(p.job.t)];if(p.locked)o.lk=r1(p.lockT);if(e.face&&e.st==ST.gaze)o.sd=Math.round((p.study[e.face.id]||0)*25);
     o.team=G.players.filter(q=>q!=p&&q.role=='thief').map(q=>[q.pid,q.e.id,q.locked?1:q.out?2:0]);if(ropeDown(G))o.rope=1}
   if(p.role=='sergeant'){o.w=p.whistles;o.ck=G.loot.map(l=>{const c=p.checks[l.id];return !c?'-':c.bad?'F':G.t-c.t<60?'k':'-'}).join('');o.cl=p.clues.map(c=>[c.k,c.v]);o.tr=p.trails.slice(-2).map(t=>G.loot[t.id].trail.flatMap(q=>[Math.round(q.x*10),Math.round(q.z*10)]))}
-  if(p.role=='busybody')o.ph=p.shots.map(Number);
   return o}
 function common(G){const o={v:1,n:G.n,lv:G.level,ph:over(G)?1:0,left:r1(G.left),nt:G.nT,
     e:G.ents.filter(e=>!e.gone).map(e=>{const p=e.pl===null?null:who(G,e.pl),big=p&&p.carry!==null&&G.loot[p.carry].big;return[e.id,Math.round(e.x*50),Math.round(e.z*50),((Math.round(e.a/TAU*64)%64)+64)%64,e.st,e.who,e.hue,(e.sgt?1:0)|(e.tote||big?2:0)|(e.on?4:0),Math.round(e.speed*10)]}).sort((a,b)=>a[0]-b[0]), // by random id, as the order itself would give a returning thief away
@@ -409,7 +402,7 @@ function apply(view,s){
   const j=m.j;view.me={role:m.r,eid:m.e,seq:m.q,x:m.x,z:m.z,y:C.floorY(W,m.x,m.z),vx:m.vx,vz:m.vz,a:m.a,near:at(m.n),hold:m.h?{type:m.h[0],k:m.h[1]/100}:null,stun:m.su||0,cool:m.cd||0,
     job:j?{id:j[0],step:j[1],seed:view.loot[j[0]].seed,k:view.loot[j[0]].k,ease:j[2]/100,t:j[3]}:null,locked:m.lk||0,isLocked:m.lk!==undefined,
     stashed:m.quota?m.quota[0]:0,quota:m.quota?m.quota[1]:0,carry:m.c===undefined||m.c<0?null:m.c,heat:(m.heat||0)/100,pins:m.pins||0,wet:m.wet||0,study:(m.sd||0)/100,rope:!!m.rope,states:m.s||'',team:(m.team||[]).map(q=>({pid:q[0],eid:q[1],state:['free','locked','out'][q[2]]})),
-    whistles:m.w||0,checks:m.ck||'',clues:(m.cl||[]).map(c=>({kind:c[0],value:c[0]=='who'?WHO[c[1]]:c[1]})),trails:(m.tr||[]).map(t=>{const o=[];for(let i=0;i<t.length;i+=2)o.push({x:t[i]/10,z:t[i+1]/10});return o}),photos:m.ph||[0,0]};
+    whistles:m.w||0,checks:m.ck||'',clues:(m.cl||[]).map(c=>({kind:c[0],value:c[0]=='who'?WHO[c[1]]:c[1]})),trails:(m.tr||[]).map(t=>{const o=[];for(let i=0;i<t.length;i+=2)o.push({x:t[i]/10,z:t[i+1]/10});return o})};
   view.events=m.ev.filter(q=>q.n>view.en);if(view.events.length)view.en=view.events[view.events.length-1].n;return view}
-MH.party={create,step,over,results,setBot,input,action,near,viewFor,snapshot,apply,move,picks,places,STROLL,ROUND,WHO,HUES,BAL,VISITORS,STATES:STN,TUNE:S};
+MH.party={create,step,over,results,setBot,input,action,near,viewFor,snapshot,apply,move,picks,places,STROLL,ROUND,WHO,HUES,BAL,CROWD,STATES:STN,TUNE:S};
 })();

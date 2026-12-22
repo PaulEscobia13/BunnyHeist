@@ -9,7 +9,6 @@ const MAX_MSG = 2048;                    // biggest message we accept, in bytes
 const GRACE = 30e3;                      // how long a dropped player's seat is kept
 const LETTERS = 'CDFGHJKMNPRTVWXY';      // room codes: no lookalikes, and no vowels so no words
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const WISHES = ['any', 'thief', 'sergeant', 'busybody'];
 const JUMP = 6;                          // starved ticks we fill in with the last input
 const now = () => performance.now();
 const isObj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
@@ -31,7 +30,6 @@ function cleanName(s) {
   return Array.from(s).slice(0, 16).join('').slice(0, 32).trim() || 'Bunny';
 }
 const cleanWho = s => typeof s === 'string' && /^[a-z][a-z0-9_-]{0,15}$/.test(s) ? s : 'dibs';
-const cleanWant = s => WISHES.includes(s) ? s : 'any';
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0;
 function cleanAction(a) { // a flat object of short strings, finite numbers and booleans, or null
   if (!isObj(a) || typeof a.type !== 'string' || !/^[a-zA-Z]{1,16}$/.test(a.type) || a.type in {}) return null;
@@ -277,7 +275,7 @@ async function start(opt) {
       case 'quick': case 'create': case 'join': return enter(c, m);
       case 'resume': return resume(c, m);
       case 'ready': if (c.me) { c.me.ready = m.b === true; lobby(c.room); } return;
-      case 'set': if (c.me && c.room.state === 'lobby') { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) p.who = cleanWho(m.who); if ('want' in m) p.want = cleanWant(m.want); lobby(c.room); } return;
+      case 'set': if (c.me && c.room.state === 'lobby') { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) p.who = cleanWho(m.who); lobby(c.room); } return;
       case 'leave': if (c.me) { const r = c.room, p = c.me; p.conn = null; c.me = c.room = null; remove(r, p); c.ws.send({ t: 'left' }); } return;
       default: return strike(c);
     }
@@ -305,7 +303,7 @@ async function start(opt) {
       }
     }
     let i = 1; while (r.players.has('p' + i) || (r.G && r.seats.has('p' + i))) i++;
-    const p = { pid: 'p' + i, name: cleanName(m.name), who: cleanWho(m.who), want: cleanWant(m.want), ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
+    const p = { pid: 'p' + i, name: cleanName(m.name), who: cleanWho(m.who), ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
     r.players.set(p.pid, p); tokens.set(p.token, { r, p }); attach(c, r, p); lobby(r);
   }
   function attach(c, r, p) {
@@ -343,7 +341,7 @@ async function start(opt) {
   function tellLobby(r) {
     r.dirty = false;
     const players = [...r.players.values()].map(p => ({ pid: p.pid, name: p.name, who: p.who, ready: p.ready, on: !!p.conn, playing: r.state === 'play' && p.playing }));
-    for (const p of r.players.values()) if (p.conn) p.conn.ws.send({ t: 'lobby', code: r.code, pub: r.pub, state: r.state, max: SEATS, startIn: r.state === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now()) / 100) / 10) : null, want: p.want, players }); // wishes are private
+    for (const p of r.players.values()) if (p.conn) p.conn.ws.send({ t: 'lobby', code: r.code, pub: r.pub, state: r.state, max: SEATS, startIn: r.state === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now()) / 100) / 10) : null, players });
   }
 
   // ----- rounds -----
@@ -352,7 +350,7 @@ async function start(opt) {
   function startRound(r) {
     const go = [...r.players.values()].filter(p => p.conn && p.ready); if (!go.length) return;
     r.level = r.level % (MH.LEVELS.length - 1) + 1; // every museum but the small first one, in turn
-    r.G = P.create({ level: r.level, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who, want: p.want })) });
+    r.G = P.create({ level: r.level, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who })) });
     r.seats = new Set(go.map(p => p.pid)); r.state = 'play'; r.round++; r.startAt = 0; r.mode = 0; r.errs = 0; r.began = now();
     for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.bot = false; p.queue = []; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false }; }
     for (const p of go) begin(r, p);

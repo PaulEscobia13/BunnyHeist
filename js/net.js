@@ -45,7 +45,11 @@ function base(){let s=W.DIBS_SERVER,l=W.location;if(s)return String(s).replace(/
 let there=false,asked=null;
 function probe(){ // is a game server answering? (a plain file host is not enough)
   const b=base();if(!b||typeof WebSocket==='undefined')return Promise.resolve(false);
-  return asked=asked||fetch(b+'/net',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>!!(j&&j.dibs)).catch(()=>false).then(v=>{asked=null;if(v!==there){there=v;emit('available',v)}return v})}
+  // Some networks lose half of all new connections, so no answer means ask again. Any answer at all settles it.
+  const ask=n=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),3500+n*2000);
+    return fetch(b+'/net',{cache:'no-store',signal:c.signal}).then(r=>r.ok?r.json().catch(()=>null):r.status>=500?Promise.reject():null).then(j=>!!(j&&j.dibs)).finally(()=>clearTimeout(t))
+      .catch(()=>n<7?new Promise(r=>setTimeout(r,700+n*500)).then(()=>ask(n+1)):false)};
+  return asked=asked||ask(0).then(v=>{asked=null;if(v!==there){there=v;emit('available',v)}return v})}
 
 // ---------- events ----------
 const subs={};
@@ -54,7 +58,8 @@ function emit(ev,x){for(const f of subs[ev]||[])try{f(x)}catch(e){setTimeout(()=
 function setState(s){if(net.state!==s){net.state=s;emit('state',s)}}
 
 // ---------- the connection ----------
-let ws=null,token=null,opening=null,wantOpen=false,lostAt=0,tries=0,retryT=0,pingT=0,actId=0,waiting=new Map();
+const DIAL=[3500,4000,6000,8000,12000]; // how long each try may take
+let stopDial=null,ws=null,token=null,opening=null,wantOpen=false,lostAt=0,tries=0,retryT=0,pingT=0,actId=0,waiting=new Map();
 const store=v=>{try{v?sessionStorage.setItem(KEY,v):sessionStorage.removeItem(KEY)}catch{}};
 const saved=()=>{try{return sessionStorage.getItem(KEY)}catch{return null}};
 function raw(o){if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}return false}
@@ -62,16 +67,24 @@ function connect(){
   wantOpen=true;if(ws&&ws.readyState===1)return Promise.resolve(true);if(opening)return opening;
   const b=base();if(!b||typeof WebSocket==='undefined')return Promise.resolve(false);
   if(net.state==='off')setState('connecting');
+  // A lost first packet can leave a connection hanging, so drop it and dial again, with more patience each time.
+  // One at a time: browsers queue a second connection to the same place behind the first.
   return opening=new Promise(done=>{
-    let s,ok=false;const end=v=>{clearTimeout(t);opening=null;done(v)},t=setTimeout(()=>{if(!ok){try{s.close()}catch{}lost(s,0)}},8000);
-    try{s=new WebSocket(b.replace(/^http/i,'ws')+'/ws?z=1');s.binaryType='arraybuffer'}catch{clearTimeout(t);opening=null;setState('off');return done(false)}
-    ws=s;
-    s.onopen=()=>{ok=true;tries=0;there=true;clearInterval(pingT);pingT=setInterval(()=>raw({t:'ping',c:Math.round(now())}),2000);raw({t:'ping',c:Math.round(now())});
-      if(token)raw({t:'resume',token});else setState('online');end(true)};
-    const open=unpacker();
-    s.onmessage=e=>{if(ws!==s)return;let m;try{m=JSON.parse(typeof e.data==='string'?e.data:open(new Uint8Array(e.data)))}catch(x){if(typeof e.data!=='string')s.close();return}got(m)};
-    s.onerror=()=>{};s.onclose=e=>{if(!ok)end(false);lost(s,e.code,e.reason)};
-  })}
+    const url=b.replace(/^http/i,'ws')+'/ws?z=1';let n=0;
+    const over=v=>{opening=null;stopDial=null;done(v)};
+    const dial=()=>{
+      let s,ok=false,t=0;const last=n===DIAL.length-1;
+      const next=()=>{clearTimeout(t);s.onopen=s.onclose=null;try{s.close()}catch{}if(last){ws=s;over(false);lost(s,0);return}
+        n++;t=setTimeout(dial,300);stopDial=()=>{clearTimeout(t);over(false)}};
+      try{s=new WebSocket(url);s.binaryType='arraybuffer'}catch{over(false);setState('off');return}
+      stopDial=()=>{clearTimeout(t);s.onopen=s.onclose=null;try{s.close()}catch{}over(false)};
+      t=setTimeout(next,DIAL[n]);
+      const open=unpacker();
+      s.onopen=()=>{clearTimeout(t);ok=true;ws=s;tries=0;there=true;clearInterval(pingT);pingT=setInterval(()=>raw({t:'ping',c:Math.round(now())}),2000);raw({t:'ping',c:Math.round(now())});
+        if(token)raw({t:'resume',token});else setState('online');over(true)};
+      s.onmessage=e=>{if(ws!==s)return;let m;try{m=JSON.parse(typeof e.data==='string'?e.data:open(new Uint8Array(e.data)))}catch(x){if(typeof e.data!=='string')s.close();return}got(m)};
+      s.onerror=()=>{};s.onclose=e=>{if(!ok)next();else lost(s,e.code,e.reason)};
+    };dial()})}
 function lost(s,code,why){
   if(ws!==s)return;ws=null;clearInterval(pingT);clearTimeout(retryT);
   const fin=code===4001||code===4002||code===1008||!wantOpen; // sent away on purpose: do not come back by ourselves
@@ -80,7 +93,7 @@ function lost(s,code,why){
   const was=net.state;if(code!==4001)store(null);reset();setState('off');
   if(was!=='off'&&wantOpen)emit('closed',{code:code||0,text:code===4001?'You opened the game in another tab.':code===4002?'You were away for a while, so your place was given up.':'The connection was lost.'})}
 function reset(){token=null;lostAt=0;tries=0;net.code=null;net.me=null;net.room=null;stopRound()}
-function hangUp(){wantOpen=false;clearTimeout(retryT);const s=ws;if(s){s.close(1000);lost(s,1000)}else{store(null);reset();setState('off')}}
+function hangUp(){wantOpen=false;if(stopDial)stopDial();clearTimeout(retryT);const s=ws;if(s){s.close(1000);lost(s,1000)}else{store(null);reset();setState('off')}}
 async function enter(m){
   if(net.code)return emit('error',{code:'inroom',text:'You are already in a room.'});
   if(!await connect())return emit('error',{code:'offline',text:'Could not reach the game server.'});raw(m)}
@@ -169,13 +182,13 @@ function view(){
 // ---------- the public face ----------
 const net=MH.net={state:'off',code:null,me:null,ping:0,room:null,
   available:()=>there,probe,connect,on,view,
-  quick:(name,who,want)=>enter({t:'quick',name,who,want}),
-  create:(name,who,want)=>enter({t:'create',name,who,want}),
-  join:(code,name,who,want)=>enter({t:'join',code:String(code||''),name,who,want}),
+  quick:(name,who)=>enter({t:'quick',name,who}),
+  create:(name,who)=>enter({t:'create',name,who}),
+  join:(code,name,who)=>enter({t:'join',code:String(code||''),name,who}),
   canResume:()=>!!saved(),
   resume(){token=saved();if(!token)return Promise.resolve(false);if(ws&&ws.readyState===1){raw({t:'resume',token});return Promise.resolve(true)}return connect()},
   ready:b=>{raw({t:'ready',b:!!b})},
-  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name,who,want} while in the lobby
+  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name,who} while in the lobby
   leave(){raw({t:'leave'});hangUp()},
   send(i){const q=round;if(!q||!i)return;let mx=+i.mx||0,mz=+i.mz||0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}q.inp={mx,mz,a:isN(i.a)?clamp(adiff(0,i.a),-4,4):0,sneak:!!i.sneak};pump()},
   action(a){if(!round||!a)return 0;const id=++actId;waiting.set(id,a);raw({t:'act',r:round.r,id,a});return id},

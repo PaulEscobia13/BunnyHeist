@@ -6,13 +6,13 @@ window.MH=window.MH||{};
 if(!MH.net||!MH.party||!MH.ui||!MH.actors)return;
 const N=MH.net,P=MH.party,U=MH.ui,C=MH.core,K=U.kit,TAU=Math.PI*2,ic=K.ic,esc=K.esc;
 const HUE=[['teal','#1fb5a9'],['coral','#e2705c'],['yellow','#ffd36b'],['blue','#5f86c9']];
-const ROLE={thief:'Thief',sergeant:'Sergeant',busybody:'Busybody'};
-const WISH=[['any','Surprise me'],['thief','Thief'],['sergeant','Sergeant'],['busybody','Busybody']];
+const ROLE={thief:'Thief',sergeant:'Sergeant'};
+const LOT='Roles are drawn at random when the doors open: Thief or Sergeant.';
 const hyp=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),fmt=t=>`${t/60|0}:${String(Math.ceil(t)%60).padStart(2,'0')}`,clock=t=>fmt(Math.max(0,Math.ceil(t)));
 const cast=()=>MH.CAST||[],bunny=id=>cast().find(c=>c.id===id)||cast()[0]||{name:'Bunny',color:'#8d5460'};
 const load=k=>{try{return localStorage.getItem(k)||''}catch{return''}},keep=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 
-let H=null,screen=null,name=load('dibs-name'),code='',want='any',err='',busy=false,res=null,myRole=null,startsAt=0,note='',drawn='';
+let H=null,screen=null,name=load('dibs-name'),code='',err='',busy=false,res=null,myRole=null,startsAt=0,note='',drawn='';
 const link=/[?&]room=([a-z]{4})\b/i.exec(location.search);if(link)code=link[1].toUpperCase();
 
 // ---------- screens ----------
@@ -35,35 +35,35 @@ function roomHTML(){const r=N.room,m=me();if(!r||!m)return'';const others=r.play
   return`${err?`<p class="err" role="alert">${esc(err)}</p>`:''}<div class="code"><b aria-label="Room code ${r.code.split('').join(' ')}">${esc(r.code)}</b><button data-m="share">${note||'Share link'}</button></div>
 <ul class="who">${r.players.map(p=>`<li class="${p.ready?'on':''}">${face(p.who,1)}<b>${esc(p.name)}${p.pid===N.me?' (you)':''}</b><small>${!p.on?'Away':p.playing?'Playing':p.ready?'Ready':'Getting ready'}</small></li>`).join('')}</ul>
 <div class="pick"><span id="tmB">Your bunny</span><div role="group" aria-labelledby="tmB">${cast().map(c=>`<button data-m="who" data-v="${c.id}" aria-pressed="${c.id===m.who}" aria-label="${esc(c.name)}">${face(c.id,1)}</button>`).join('')}</div></div>
-<div class="pick"><span id="tmW">I would like to be</span><div role="group" aria-labelledby="tmW">${WISH.map(([k,n])=>`<button data-m="want" data-v="${k}" aria-pressed="${k===want}">${n}</button>`).join('')}</div></div>
-<p>${WANT[want]}</p>
+
+<p>${LOT}</p>
 <p aria-live="polite">${r.state==='play'?'A round is running. You join the next one.':startsAt?`Doors open in <b id="tmLeft"></b>`:m.ready?'Waiting for everyone to be ready.':others?'The round starts when everyone is ready.':'Share the code, or start now with computer players.'}</p>
 <div class="row"><button data-m="ready" class="go">${m.ready?'Not ready yet':'I am ready'}</button><button data-m="leave">Leave room</button>${K.fullBtn()}</div>`}
 function tick1(){const e=screen==='room'&&document.getElementById('tmLeft');if(e){const s=String(Math.max(0,Math.ceil((startsAt-performance.now())/1000)));if(e.textContent!==s)e.textContent=s}} // only the number changes, so a tap is never lost
-const WANT={any:'Take whatever role comes up.',thief:'Blend in with the visitors, swap art for copies, and escape by the rope.',sergeant:'Find the copies and whistle at the bunnies who made them.',busybody:'Neutral. Photograph a thief at work and a Sergeant’s wrong whistle. Needs 4 or more in the round.'};
+
 const resTitle=()=>!res?'The round is over':res.winner==='thieves'?'The thieves got away':'The Sergeants kept the art';
 function resultHTML(){if(!res)return`<p>You were away when it finished.</p><div class="row"><button data-m="room" class="go">Back to the room</button><button data-m="leave">Leave room</button></div>`;
   const mine=res.players.find(p=>p.pid===N.me),why={escape:`They stashed ${res.stashed} of ${res.quota} points of loot and climbed out.`,locked:'Every thief ended up in the broom cupboard.',time:`Closing time. ${res.stashed} of ${res.quota} points of loot had been stashed.`}[res.why]||'';
-  const did=p=>p.role==='thief'?`${p.stole} taken, ${p.caught?`caught ${p.caught===1?'once':p.caught+' times'}`:'never caught'}`:p.role==='sergeant'?`${p.right} caught, ${p.found} ${p.found===1?'copy':'copies'} found`:`${p.photos} of 2 photos`;
+  const did=p=>p.role==='thief'?`${p.stole} taken, ${p.caught?`caught ${p.caught===1?'once':p.caught+' times'}`:'never caught'}`:`${p.right} caught, ${p.found} ${p.found===1?'copy':'copies'} found`;
   return`<p>${mine?`<b>${mine.won?'You won':'You lost'} as ${ROLE[mine.role]}.</b> `:''}${why}</p><ul class="who res">${res.players.slice().sort((a,b)=>(a.role<b.role?1:-1)).map(p=>`<li class="${p.won?'on':''}"><i class="r ${p.role}">${ROLE[p.role]}</i><b>${esc(p.name)}${p.pid===N.me?' (you)':''}</b><small>${did(p)}</small></li>`).join('')}</ul>
 <div class="row"><button data-m="room" class="go">Back to the room</button><button data-m="leave">Leave room</button></div>`}
 async function go(kind){if(busy)return;if(kind==='join'&&code.length!==4){err='A room code has four letters.';return draw()}
   busy=true;err='';draw();const n=name.trim()||'Bunny',w=H.who();
-  try{await(kind==='join'?N.join(code,n,w,want):N[kind](n,w,want))}finally{busy=false;if(screen==='enter')draw()}}
+  try{await(kind==='join'?N.join(code,n,w):N[kind](n,w))}finally{busy=false;if(screen==='enter')draw()}}
 function share(){const url=location.origin+location.pathname+'?room='+N.code,done=()=>{note='Copied';draw();setTimeout(()=>{note='';if(screen==='room')draw()},1800)};
   if(navigator.share&&K.touch)navigator.share({title:'Dibs After Dark',text:'Join my room: '+N.code,url}).catch(()=>{});
   else if(navigator.clipboard)navigator.clipboard.writeText(url).then(done,()=>{err='Copying was blocked. Tell your friends the code instead.';draw()});else{err='Tell your friends the code: '+N.code;draw()}}
 function click(m,b){const v=b.dataset.v;err=m==='share'?err:'';
   if(m==='open')open();else if(m==='close'){close();H.menu()}else if(m==='create'||m==='quick'||m==='join')go(m);
-  else if(m==='share')share();else if(m==='who'){H.pick(v);N.set({who:v})}else if(m==='want'){want=v;N.set({want:v});draw()}
+  else if(m==='share')share();else if(m==='who'){H.pick(v);N.set({who:v})}
   else if(m==='ready'){const p=me();if(p){H.fill();N.ready(!p.ready)}}
   else if(m==='room'){H.menu();screen='room';drawn='';draw()}
   else if(m==='leave'){close();N.leave();H.menu()}
   else if(m==='resume')H.resume()}
 function back(){if(H.live()){pause();return true}if(!screen)return false;drawn='';draw();return true}
 function pause(){K.dialog('The museum carries on',`<p>This is a live round, so nobody waits. You are ${view&&view.me?'a <b>'+ROLE[view.me.role]+'</b>':'playing'}.</p><div class="row"><button class="go" data-m="resume">Back to the round</button><button data-m="leave">Leave the round</button>${K.fullBtn()}</div>${controls()}`)}
-function controls(){const r=view&&view.me?view.me.role:'thief',t=K.touch,k=s=>`<kbd class="${t?'b':''}">${s}</kbd>`,A=t?'Act':'E',one=r==='sergeant'?['Whistle at the marked bunny','Whistle']:r==='busybody'?['Take a photo of what you face','Photo']:['Do what visitors do','Blend'];
-  const L=[[t?k('Stick'):k('W')+k('A')+k('S')+k('D'),'Stroll, like a visitor'],[k(t?'Run':'Shift'),'Run. Visitors never do'],[k(A),r==='sergeant'?'Inspect art or search a basket':r==='thief'?'Take, hang, stash, free or climb':'Pose on a plinth'],[k(t?one[1]:'F'),one[0]]];if(r==='busybody')L.push([k(t?'Blend':'Q'),'Do what visitors do']);if(!t)L.push([k('X'),'Back out of a stealing game']);
+function controls(){const r=view&&view.me?view.me.role:'thief',t=K.touch,k=s=>`<kbd class="${t?'b':''}">${s}</kbd>`,A=t?'Act':'E',one=r==='sergeant'?['Whistle at the marked bunny','Whistle']:['Do what visitors do','Blend'];
+  const L=[[t?k('Stick'):k('W')+k('A')+k('S')+k('D'),'Stroll, like a visitor'],[k(t?'Run':'Shift'),'Run. Visitors never do'],[k(A),r==='sergeant'?'Inspect art or search a basket':'Take, hang, stash, free or climb'],[k(t?one[1]:'F'),one[0]]];if(!t)L.push([k('X'),'Back out of a stealing game']);
   return`<dl class="ctl">${L.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`}
 
 // ---------- a live round ----------
@@ -125,9 +125,8 @@ function blend(){const m=view.me,e=ent();if(!e)return null;if(['gaze','sit','pos
 function doBlend(){const b=blend();if(b&&!view.me.isLocked)N.action({type:b[0]})}
 function act(){if(view)N.action({type:'act'})}
 function first(){if(!view||view.me.isLocked)return;const m=view.me;if(m.role==='thief')return doBlend();
-  if(m.role==='busybody'){if(m.cool<=0)N.action({type:'photo'});return}
   if(m.whistles<1)return tell('No whistles left. Find a copy to earn one back.');if(m.cool>0)return;if(!mark)return tell('Get closer to a visitor first.');N.action({type:'whistle',id:mark.id})}
-function second(){if(view&&view.me.role==='busybody')doBlend()}
+function second(){}
 
 // ---------- news ----------
 const sfx=n=>MH.audio.play(n),tell=t=>{U.say(t);lastSay=performance.now()};
@@ -148,14 +147,14 @@ function news(e){if(!view||!H.live())return;const mine=e.pid===N.me||e.by===N.me
     case'found':sfx('hoo');tell(`${mine?'A copy!':pname(e.by)+' found a copy.'} Swapped ${['moments ago','within the last minute','a while ago'][e.age]}.${e.clue?` The thief wore ${clueText({k:e.clue,v:e.v})}.`.replace('wore the same','has the same'):''}`);break;
     case'searched':sfx(e.n?'take':'step');tell(e.n?`Found ${e.n} stolen ${e.n===1?'piece':'pieces'} under the laundry.`:'Nothing but laundry.');break;
     case'raid':sfx('miss');tell(`The Sergeants emptied a basket. ${e.sum} of ${view.me.quota} points left.`);break;
-    case'photo':sfx('take');tell(e.of==='thief'?'A thief at work. What a photo.':'A Sergeant looking silly. Perfect.');break;
+
     case'gasp':sfx('hoo');if(!thief)tell('Somebody gasped. Is a frame empty?');break;
     case'squeak':sfx('miss')}}
 
 // ---------- on-screen labels ----------
 const VERB={steal:'to take it',paint:'to hang a copy',stash:'to drop it in the basket',escape:'to climb the rope',free:'to let your friend out',pick:'to pick the lock',search:'to search the basket',inspect:'to inspect it',pose:'to pose'};
 const DOING={stash:'Hiding it',escape:'Climbing',free:'Opening the cupboard',pick:'Picking the lock',search:'Searching',inspect:'Inspecting'};
-const INTRO={thief:n=>['Thief',`Blend in, swap art for copies and drop it in a basket. ${n.quota} points, then climb the rope.`],sergeant:()=>['Sergeant','Thieves look like visitors. Inspect art to find copies, then whistle at whoever made them.'],busybody:()=>['Busybody','Photograph a thief at work and a Sergeant’s wrong whistle. Nobody knows about you.']};
+const INTRO={thief:n=>['Thief',`Blend in, swap art for copies and drop it in a basket. ${n.quota} points, then climb the rope.`],sergeant:()=>['Sergeant','Thieves look like visitors. Inspect art to find copies, then whistle at whoever made them.']};
 function hint(now){ // one line of help that follows what is going on
   const m=view.me,r=m.role;let key,html,t=7;const line=(i,s)=>`<span class="k">${ic(i)}</span><p>${s}</p>`;
   if(lostMsg){key='lost';html=line('eye1',lostMsg);t=1e9}
@@ -169,19 +168,19 @@ function hint(now){ // one line of help that follows what is going on
   else if(r==='sergeant'){
     if(m.trails.length){key='trail';html=line('act','Fresh paint prints! Follow them.')}
     else{key='patrol';html=line('eye1','Look for wonky art. Red marks on the map are copies you found.')}}
-  else{key='bb'+m.photos.join('');html=line('camera',!m.photos[0]?'Catch a thief on camera while they are taking a piece.':!m.photos[1]?'Now a Sergeant, right after a wrong whistle.':'Both photos done. You win when the round ends.')}
+
   if(key!==tipKey){tipKey=key;tipT=t}
   K.coach(tipT>0&&!W.job?html:'',key+K.touch)}
 function hud(w,v,dt){
   if(!view||w!==W)return;const m=view.me,el=K.el,r=m.role,T=K.touch,e=ent();introT-=dt;tipT-=dt;if(W.job)introT=0;
   K.card(!!v.game);hint();
   const thieves=view.roster.filter(q=>q.kind==='locked').length;
-  K.set(el.ob,r==='thief'?m.rope?'Climb the rope to escape':`Loot stashed: ${m.stashed} of ${m.quota}`:r==='sergeant'?`Thieves locked up: ${thieves} of ${view.thieves}`:`Photos: ${m.photos.reduce((a,b)=>a+b,0)} of 2`);
+  K.set(el.ob,r==='thief'?m.rope?'Climb the rope to escape':`Loot stashed: ${m.stashed} of ${m.quota}`:`Thieves locked up: ${thieves} of ${view.thieves}`);
   K.set(el.os,`${clock(view.left)} left${r==='thief'&&m.wet>0?`, paint dries in ${Math.ceil(m.wet)}`:r==='sergeant'?`, ${m.whistles} ${m.whistles===1?'whistle':'whistles'}`:''}`);
   let s=0,t='';if(r==='thief'){s=m.isLocked?2:m.heat>.55?2:m.heat>.25?1:0;t=m.isLocked?'Locked up':['Blending in','Looking shifty','Very suspicious'][s]}
   else if(r==='sergeant'){const c=m.clues[m.clues.length-1];t=m.stun?'So embarrassed':c?`Clue: ${clueText(c)}`:'On patrol';s=c?1:0}else t='Just a visitor';
   if(el.st.dataset.s!=s)el.st.dataset.s=s;K.set(el.st,ic(r==='sergeant'?'eye1':'eye'+s)+t,1);K.level(r==='thief'?s:0);el.vig.classList.toggle('on',false);
-  const b=r!=='sergeant'?blend():null,one=r==='sergeant'?['whistle','Whistle',m.whistles]:r==='busybody'?['camera','Photo',null]:['blend',b?b[1]:'Blend',null],two=r==='busybody'?['blend',b?b[1]:'Blend']:null;
+  const b=r!=='sergeant'?blend():null,one=r==='sergeant'?['whistle','Whistle',m.whistles]:['blend',b?b[1]:'Blend',null],two=null;
   if(T){K.set(el.tT,`${ic(one[0])}${one[1]}${one[2]===null?'':`<i>${one[2]}</i>`}`,1);el.tS.hidden=!two;if(two)K.set(el.tS,ic(two[0])+two[1],1);K.set(el.tN,ic('run')+'Run',1);el.tT.classList.toggle('dim',r!=='thief'&&(m.cool>0||r==='sergeant'&&!mark));el.tA.classList.toggle('hot',!!m.near)}
   else{K.set(el.tc,`${ic(one[0])}<span>${one[2]===null?one[1]:one[2]}</span><kbd>F</kbd>`,1);el.tc.className=one[2]===0?'none':'';el.sc.className='';K.set(el.sc,two?`${ic(two[0])}<span>${two[1]}</span><kbd>Q</kbd>`:`${ic('run')}<span>Run</span><kbd>Shift</kbd>`,1)}
   el.kc.hidden=true;K.mute();K.measure(dt);
@@ -203,7 +202,7 @@ function hud(w,v,dt){
 
 // ---------- what the connection tells us ----------
 N.on('available',()=>H&&H.menuShown()&&!screen&&(link&&code?open():U.menu()));
-N.on('lobby',r=>{startsAt=r.startIn===null?0:performance.now()+r.startIn*1000;want=r.want||want;if(!H||H.live()||screen==='results')return;if(screen!=='room'){screen='room';drawn='';if(!H.menuShown())H.menu()}if(r.state==='play'&&me()&&me().playing)return;draw()});
+N.on('lobby',r=>{startsAt=r.startIn===null?0:performance.now()+r.startIn*1000;if(!H||H.live()||screen==='results')return;if(screen!=='room'){screen='room';drawn='';if(!H.menuShown())H.menu()}if(r.state==='play'&&me()&&me().playing)return;draw()});
 N.on('start',()=>{view=null;res=null;H.wait()});
 N.on('view',v=>{if(!view&&v.me)begin(v)});
 N.on('event',news);
