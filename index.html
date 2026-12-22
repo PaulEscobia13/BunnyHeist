@@ -3,6 +3,12 @@
 <title>Dibs After Dark</title>
 <meta name="claude:search" content="A third-person 3D stealth heist game set in a museum at night. Pick one of six knitted bunny thieves, such as Dibs, who calls dibs on everything shiny. Roam galleries, mezzanines and stairs, sneak past the Sergeants, grumpy old hares with lanterns and slippers, pose as a statue, slip through laser beams, crack safes and leave by a rope through the glass roof. Every piece is stolen in its own quick mini-game, and a painting needs a second one, copying it in poster paint to leave a dummy on the wall. Six jobs with stars, upgrades, coaching and a minimap. Works with mouse and keyboard or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+{ // Chrome, Firefox and Edge on iPhone misplace edge-to-edge pages when the phone is turned: use the plain layout there and re-measure after a turn
+const m=document.querySelector('meta[name=viewport]');if(/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)&&!navigator.standalone){const v='width=device-width,initial-scale=1';m.content=v;
+addEventListener('orientationchange',()=>setTimeout(()=>{m.content=v+',minimum-scale=1';scrollTo(0,0);setTimeout(()=>{m.content=v;dispatchEvent(new Event('resize'))},80)},350))}
+}
+</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dibs"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#2b0a16">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Yeseva+One&display=swap">
 <style>
@@ -10,7 +16,7 @@
 --st:max(12px,env(safe-area-inset-top));--cr:0px;--cb:0px;--sr:calc(max(12px,env(safe-area-inset-right)) + var(--cr));--sb:calc(max(14px,env(safe-area-inset-bottom)) + var(--cb));--sl:max(12px,env(safe-area-inset-left))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%}html{background:var(--ink)}
 body{margin:0;background:var(--ink);color:var(--cream);font:16px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #gl{outline:0}#ov{pointer-events:none}
