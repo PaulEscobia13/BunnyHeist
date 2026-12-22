@@ -58,10 +58,11 @@ const TAIL = Buffer.from([0, 0, 255, 255]);
 // Take the first offer of compression that asks nothing special of us.
 const squeeze = h => String(h || '').slice(0, 500).split(',').some(o => { const [n, ...p] = o.split(';').map(s => s.trim().toLowerCase()); return n === 'permessage-deflate' && p.every(q => /^(client_max_window_bits(="?(8|9|1[0-5])"?)?|client_no_context_takeover)$/.test(q)); });
 class WS {
-  constructor(sock, onText, onClose, small) {
+  constructor(sock, onText, onClose, small, own) {
+    // own: the page unpacks messages itself (/ws?z=1), because some hosts strip the standard compression on the way.
     // small: both sides agreed on permessage-deflate (RFC 7692). What we send is squeezed against our earlier messages, which
     // suits snapshots that hardly change; what we receive is squeezed one message at a time, so nothing is kept for it.
-    this.small = !!small; this.packed = false; this.z = null; this.line = []; this.zout = [];
+    this.own = !!own; this.small = !!small && !own; this.packed = false; this.z = null; this.line = []; this.zout = [];
     this.sock = sock; this.onText = onText; this.onClose = onClose;
     this.buf = Buffer.alloc(0); this.parts = null; this.size = 0;
     this.closing = false; this.dead = false; this.heard = now();
@@ -85,7 +86,7 @@ class WS {
   }
   send(o) {
     if (this.closing) return;
-    const b = Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)); if (!this.small) return this.frame(1, b);
+    const b = Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)); if (!this.small && !this.own) return this.frame(1, b);
     if (this.line.length > 200) return this.kill(); // far too slow to keep up
     if (this.line.push(b) === 1) this.pack();
   }
@@ -98,7 +99,8 @@ class WS {
     this.z.write(this.line[0]);
     this.z.flush(zlib.constants.Z_SYNC_FLUSH, () => {
       const out = Buffer.concat(this.zout); this.zout = []; this.line.shift(); if (this.closing) return;
-      this.frame(1, out.subarray(0, out.length - 4), true); this.pack(); // the last four bytes are always 00 00 ff ff
+      if (this.own) this.frame(2, out); else this.frame(1, out.subarray(0, out.length - 4), true);
+      this.pack(); // the last four bytes are always 00 00 ff ff
     });
   }
   ping() { if (!this.closing) this.frame(9, Buffer.alloc(0)); }
@@ -249,13 +251,13 @@ async function start(opt) {
       const host = hostOf(address(req));
       if (!P || stopping || conns.size >= cfg.maxConns) return no(503, 'Service Unavailable');
       if (host.n >= cfg.maxPerIp || host.dial.take() < 0) return no(429, 'Too Many Requests');
-      const small = squeeze(h['sec-websocket-extensions']);
+      const own = /^\/ws\?z=1$/.test(req.url), small = !own && squeeze(h['sec-websocket-extensions']);
       sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + GUID).digest('base64') + (small ? '\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover' : '') + '\r\n\r\n');
       const c = { ws: null, host, me: null, room: null, active: now(), acts: new Bucket(10, 20), meta: new Bucket(3, 12) };
       host.n++; conns.add(c);
       let shut = false;
       c.ws = new WS(sock, s => { try { message(c, s); } catch (e) { log('message error', e && e.stack); } },
-        () => { if (shut) return; shut = true; host.n--; conns.delete(c); try { dropped(c); } catch (e) { log('close error', e && e.stack); } }, small);
+        () => { if (shut) return; shut = true; host.n--; conns.delete(c); try { dropped(c); } catch (e) { log('close error', e && e.stack); } }, small, own);
       c.ws.send({ t: 'hello', v: 1 });
       if (head && head.length) c.ws.data(head);
     } catch (e) { log('upgrade error', e && e.stack); sock.destroy(); }

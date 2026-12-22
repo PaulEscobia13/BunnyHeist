@@ -8,6 +8,33 @@
 window.MH=window.MH||{};
 (function(){
 'use strict';
+// Unpacks the server's squeezed messages (raw DEFLATE, RFC 1951). Each one leans on the last 8 KB before it, so one unpacker serves
+// one connection from its first message on. Written out here because not every phone's browser can do this without waiting.
+const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LX=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DX=DB.map((_,i)=>i<2?0:(i>>1)-1);
+const ORDER=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+function codes(len){const c=new Uint16Array(16),o=new Uint16Array(17),s=new Uint16Array(len.length);for(const l of len)c[l]++;c[0]=0;for(let i=1;i<16;i++)o[i+1]=o[i]+c[i];len.forEach((l,i)=>{if(l)s[o[l]++]=i});return{c,s}}
+const span=(n,v)=>Array(n).fill(v),FL=codes([...span(144,8),...span(112,9),...span(24,7),...span(8,8)]),FD=codes(span(30,5));
+function unpacker(){
+  const text=new TextDecoder();let out=new Uint8Array(65536),n=0;
+  return d=>{
+    if(n>32768){out.copyWithin(0,n-8192,n);n=8192}
+    const from=n;let p=0,hold=0,have=0;
+    const bits=k=>{while(have<k){if(p>=d.length)throw Error('cut short');hold|=d[p++]<<have;have+=8}const v=hold&((1<<k)-1);hold>>>=k;have-=k;return v};
+    const sym=h=>{let code=0,first=0,at=0;for(let l=1;l<16;l++){code|=bits(1);const c=h.c[l];if(code-c<first)return h.s[at+code-first];at+=c;first=first+c<<1;code<<=1}throw Error('bad code')};
+    const room=k=>{if(n+k>out.length){if(n+k>4e6)throw Error('too big');const b=new Uint8Array(Math.max(out.length*2,n+k));b.set(out.subarray(0,n));out=b}};
+    while(p<d.length){
+      bits(1);const type=bits(2);
+      if(type===0){hold=have=0;const l=d[p]|d[p+1]<<8;p+=4;if(!(p+l<=d.length))throw Error('cut short');room(l);out.set(d.subarray(p,p+l),n);n+=l;p+=l;continue}
+      if(type===3)throw Error('bad block');
+      let L=FL,D=FD;
+      if(type===2){const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4,cl=span(19,0),a=[];for(let i=0;i<nc;i++)cl[ORDER[i]]=bits(3);const h=codes(cl);
+        while(a.length<nl+nd){const s=sym(h);if(s<16)a.push(s);else{const v=s===16?a[a.length-1]:0;for(let r=s===16?3+bits(2):s===17?3+bits(3):11+bits(7);r--;)a.push(v)}}
+        L=codes(a.slice(0,nl));D=codes(a.slice(nl,nl+nd))}
+      for(;;){const s=sym(L);if(s<256){room(1);out[n++]=s;continue}if(s===256)break;const l=LB[s-257]+bits(LX[s-257]),t=sym(D),back=DB[t]+bits(DX[t]);if(!(back<=n))throw Error('bad distance');room(l);for(let i=0;i<l;i++,n++)out[n]=out[n-back]}
+    }
+    return text.decode(out.subarray(from,n));
+  }}
 const W=window,DT=1/30,TAU=Math.PI*2,KEY='dibs-seat',GIVEUP=30e3;
 const now=()=>performance.now(),clamp=(v,a,b)=>v<a?a:v>b?b:v,isN=v=>typeof v==='number'&&isFinite(v);
 const adiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
@@ -37,11 +64,12 @@ function connect(){
   if(net.state==='off')setState('connecting');
   return opening=new Promise(done=>{
     let s,ok=false;const end=v=>{clearTimeout(t);opening=null;done(v)},t=setTimeout(()=>{if(!ok){try{s.close()}catch{}lost(s,0)}},8000);
-    try{s=new WebSocket(b.replace(/^http/i,'ws')+'/ws')}catch{clearTimeout(t);opening=null;setState('off');return done(false)}
+    try{s=new WebSocket(b.replace(/^http/i,'ws')+'/ws?z=1');s.binaryType='arraybuffer'}catch{clearTimeout(t);opening=null;setState('off');return done(false)}
     ws=s;
     s.onopen=()=>{ok=true;tries=0;there=true;clearInterval(pingT);pingT=setInterval(()=>raw({t:'ping',c:Math.round(now())}),2000);raw({t:'ping',c:Math.round(now())});
       if(token)raw({t:'resume',token});else setState('online');end(true)};
-    s.onmessage=e=>{if(ws!==s)return;let m;try{m=JSON.parse(e.data)}catch{return}got(m)};
+    const open=unpacker();
+    s.onmessage=e=>{if(ws!==s)return;let m;try{m=JSON.parse(typeof e.data==='string'?e.data:open(new Uint8Array(e.data)))}catch(x){if(typeof e.data!=='string')s.close();return}got(m)};
     s.onerror=()=>{};s.onclose=e=>{if(!ok)end(false);lost(s,e.code,e.reason)};
   })}
 function lost(s,code,why){
