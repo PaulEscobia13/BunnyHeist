@@ -141,7 +141,7 @@ const WORKS = [
   }],
   ['Good Balance', [
     ['#fbeee3', '#f6dcc0', '#e2604f', '#2fa7a0', '#f2b04a', '#33345f', '#f3a7a0'],
-    ['#24495c', '#173443', '#f2b04a', '#f08a6b', '#fbeee3', '#7fd0bf', '#d9534a'],
+    ['#24495c', '#173443', '#f2b04a', '#e2526a', '#fbeee3', '#7fd0bf', '#d9534a'],
     ['#f2c14e', '#e8a636', '#33345f', '#d9534a', '#fbeee3', '#1f7f78', '#f3a7a0']], (P, p, v) => {
     P.bg(p[0], p[1]); P.rect(-P.X - 2, 38, P.X * 2 + 4, P.Y, p[5]); const o = { sh: 4 };
     P.path(q => { q.arc(0, 38, 21, Math.PI, 0); q.closePath(); }, p[2], o); P.at(0, 14, 1, -.06, () => P.rect(-36, -5, 72, 8, p[3], { sh: 0 }));
@@ -190,7 +190,7 @@ const WORKS = [
     ['#a9d8cf', '#f3e2b5', '#d9534a', '#fffaf0', '#2f4f6f', '#f2b04a']], (P, p, v) => {
     P.bg(p[0], p[1]); P.cloud(-P.X + 14, -34, .7, mix(p[0], '#ffffff', .4)); P.cloud(P.X - 12, 10, .55, mix(p[1], '#ffffff', .3));
     P.at(0, -8, 1, -.12, () => {
-      P.path(q => { q.moveTo(-26, 0); q.lineTo(-47, -17); q.quadraticCurveTo(-39, 0, -46, 18); }, dark(p[2], .2), { sh: 0 }); P.path(q => { q.moveTo(-6, -17); q.quadraticCurveTo(4, -34, 20, -26); q.lineTo(14, -14); }, dark(p[2], .2));
+      P.path(q => { q.moveTo(-26, 0); q.lineTo(-47, -17); q.quadraticCurveTo(-39, 0, -46, 18); }, p[5], { sh: 0 }); P.path(q => { q.moveTo(-6, -17); q.quadraticCurveTo(4, -34, 20, -26); q.lineTo(14, -14); }, p[5]);
       const b = P.path(q => { q.moveTo(-31, 0); q.bezierCurveTo(-14, -27, 28, -26, 42, 0); q.bezierCurveTo(28, 25, -14, 25, -31, 0); }, p[2], { sh: 5 });
       P.c.save(); P.c.clip(b); for (let i = 0; i < 5; i++) for (let j = -3; j < 4; j++) P.arc(-20 + i * 8.5, j * 7.5 + (i % 2) * 3.7, 4.6, -1.4, 1.4, 1.7, p[3]); P.path(q => { q.moveTo(20, -30); q.quadraticCurveTo(10, 0, 20, 30); q.lineTo(60, 30); q.lineTo(60, -30); }, light(p[2], .3)); P.c.restore();
       P.circ(29, -4, 5, '#fffaf0'); P.circ(30, -4, 2.6, INK); P.arc(35, 5, 4, 1.4, 3, 1.5, INK); P.poly([[8, 4], [-5, 13], [8, 13]], dark(p[2], .25));
@@ -233,7 +233,7 @@ const WORKS = [
   ['The Hill That Purrs', [
     ['#263a6b', '#7f9ac4', '#e88f4f', '#fbeee3', '#2f7f6f', '#f6e2a8'],
     ['#f6d29a', '#f3a58f', '#7a5a9c', '#fbeee3', '#3f7f8c', '#fffaf0'],
-    ['#12393f', '#3f8a80', '#d8d2c4', '#fffaf0', '#1f5a4a', '#f6cf62']], (P, p) => {
+    ['#12393f', '#3f8a80', '#d8b48c', '#fffaf0', '#1f5a4a', '#fbf0cf']], (P, p) => {
     P.bg(p[0], p[1]); P.stars(16, '#fff6dc', -8); P.circ(-26, -31, 9, p[5]); P.circ(-22, -33, 8, mix(p[0], p[1], .15)); P.hill(8, 5, 4, mix(p[4], p[1], .45));
     const b = P.path(q => { q.moveTo(-50, 42); q.bezierCurveTo(-46, -6, -12, -24, 14, -14); q.bezierCurveTo(38, -4, 48, 22, 48, 42); }, p[2], { sh: 6 }); P.c.save(); P.c.clip(b); for (let i = 0; i < 5; i++) P.curve([-24 + i * 13, -28, -20 + i * 13, -12, -22 + i * 14, -4, -26 + i * 15, 3 + (i % 2) * 5], 4.4, dark(p[2], .3)); P.c.restore();
     P.poly([[-40, 12], [-37, -6], [-26, 6]], p[2]); P.poly([[-14, 6], [-4, -6], [-1, 13]], p[2]); P.poly([[-37, 8], [-36, 0], [-30, 6]], '#f3a0a0'); P.poly([[-10, 6], [-5, 0], [-4, 10]], '#f3a0a0'); P.ell(-20, 21, 23, 17, p[2], { sh: 4 }); P.ell(-20, 27, 10, 7, p[3]);
@@ -297,10 +297,16 @@ const WORKS = [
     P.path(q => { q.moveTo(-10, 40); q.lineTo(-10, -12); q.arc(2, -12, 12, Math.PI, 0); q.lineTo(14, 40); }, p[2], { ang: 90, sh: 5 }); for (const x of [-5, 0]) P.line([[x, 20], [x, 36]], 1.2, light(p[2], .4)); P.circ(-3, -8, 2, INK); P.circ(6, -8, 2, INK); P.arc(1.5, -5, 4.6, .3, 2.84, 1.6, INK); P.circ(-6.5, -3, 2.2, p[3]); P.circ(9.5, -3, 2.2, p[3]);
     const hat = (x, y, s, a) => P.at(x, y, s, a, () => { const h = P.poly([[-8, 0], [8, 0], [0, -21]], p[3], { sh: 3 }); P.c.save(); P.c.clip(h); for (let i = 0; i < 3; i++) P.line([[-10, -1 - i * 7], [10, -6 - i * 7]], 2.4, p[5]); P.c.restore(); P.circ(0, -21, 3.4, p[5]); }); hat(3, -23, 1, .12); hat(25, -11, .6, .2); hat(-21, -2, .6, -.2);
     for (let i = 0; i < 26; i++) { const x = (P.r() * 2 - 1) * P.X, y = -P.Y + P.r() * (P.Y + 18); if (Math.abs(x - 2) < 15 && y > -48) continue; P.at(x, y, 1, P.r() * 3, () => P.rect(-1.5, -.8, 3, 1.8, [p[3], p[5], '#fffaf0', p[2]][i % 4])); }
-    P.rect(24, 31, 16, 10, '#fbeee3', { sh: 3 }); P.rect(24, 31, 16, 3.6, p[3]); P.line([[32, 31], [32, 25]], 1.6, p[5]); P.ell(32, 22.6, 1.4, 2.4, '#ffb43c');
+    P.rect(24, 31, 16, 10, p[5], { sh: 3 }); P.rect(24, 31, 16, 3.6, p[3]); P.line([[32, 31], [32, 25]], 1.6, '#fbeee3'); P.ell(32, 22.6, 1.4, 2.4, '#ffb43c');
   }]
 ];
 
+// canvas weave and a touch of old varnish
+function finish(P, w, h) {
+  const c = P.c;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = c.createPattern(grain(), 'repeat'); c.fillRect(0, 0, w, h);
+  const g = c.createRadialGradient(w * .42, h * .36, Math.min(w, h) * .3, w / 2, h / 2, Math.hypot(w, h) * .56); g.addColorStop(0, 'rgba(255,240,210,.07)'); g.addColorStop(1, 'rgba(40,8,40,.2)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+}
 const cache = new Map();
 function paint(seed, w, h) {
   seed = Math.abs(Math.floor(seed || 0)); w = Math.max(8, Math.round(w || 256)); h = Math.max(8, Math.round(h || 256));
@@ -308,9 +314,129 @@ function paint(seed, w, h) {
   const [, pals, draw] = WORKS[seed % WORKS.length], v = Math.floor(seed / WORKS.length), P = Painter(w, h, seed), c = P.c;
   if (v % 2) c.scale(-1, 1); // every other printing is mirrored
   draw(P, pals[v % pals.length], v);
-  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = c.createPattern(grain(), 'repeat'); c.fillRect(0, 0, w, h);
-  const g = c.createRadialGradient(w * .42, h * .36, Math.min(w, h) * .3, w / 2, h / 2, Math.hypot(w, h) * .56); g.addColorStop(0, 'rgba(255,240,210,.07)'); g.addColorStop(1, 'rgba(40,8,40,.2)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  finish(P, w, h);
   if (cache.size > 80) cache.delete(cache.keys().next().value); cache.set(key, P.cv); return P.cv;
+}
+
+/* ---------- copycat: each work boiled down to five bold shapes, and the bunny's forgery of it ----------
+   Everything here is written in the painter's units (origin in the middle, short side 100), then handed out in 0..1.
+   A coordinate on the rim of the square (0 or 1) means "carries on to the edge of the canvas". */
+const E = (x, y, a, b = a, rot = 0, n = 30) => Array.from({ length: n }, (_, i) => { const t = i / n * TAU, p = Math.cos(t) * a, q = Math.sin(t) * b; return [x + p * Math.cos(rot) - q * Math.sin(rot), y + p * Math.sin(rot) + q * Math.cos(rot)]; });
+const F = (...segs) => { const o = [segs[0]]; for (const s of segs.slice(1)) { const [x, y] = o[o.length - 1]; if (s.length === 2) o.push(s); else for (let i = 1; i <= 10; i++) { const t = i / 10, u = 1 - t; o.push(s.length === 4 ? [u * u * x + 2 * u * t * s[0] + t * t * s[2], u * u * y + 2 * u * t * s[1] + t * t * s[3]] : [u * u * u * x + 3 * u * u * t * s[0] + 3 * u * t * t * s[2] + t * t * t * s[4], u * u * u * y + 3 * u * u * t * s[1] + 3 * u * t * t * s[3] + t * t * t * s[5]]); } } return o; };
+const BX = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const TR = (a, x, y, s = 1, rot = 0) => a.map(([p, q]) => [x + (p * Math.cos(rot) - q * Math.sin(rot)) * s, y + (p * Math.sin(rot) + q * Math.cos(rot)) * s]);
+const ARCH = (x, y, w, h) => F([x - w, y], [x - w, y - h], ...E(x, y - h, w).slice(16, 30), [x + w, y - h], [x + w, y]);
+const CL = F([-15, 6], [-25, 5, -23, -8, -13, -7], [-12, -17, 2, -17, 3, -10], [9, -16, 17, -10, 14, -6], [25, -6, 23, 6, 15, 6]);
+const HILL = y => F([-50, y], [-25, y - 5, 0, y], [25, y + 4, 50, y - 1], [50, 50], [-50, 50]);
+const LOW = y => BX(-50, y, 100, 50 - y);
+const steps = (x, y, n, a, b, w) => { const o = [[x, y]]; for (let i = 0; i < n; i++) o.push([x + i * a, y - (i + 1) * b], [x + (i + 1) * a, y - (i + 1) * b]); const ex = x + n * a, ey = y - n * b; o.push([ex + w, ey], [ex + w, ey + 11], [ex, ey + 11], [x + 9, y + 9], [x, y + 9]); return o; };
+const W1 = '#fffaf0';
+// each entry: s(p, v) -> five [points, colour] back to front; d(K, p, i, v) paints the small stuff just after shape i (-1 = before them all)
+const COPY = [
+  { s: (p, v) => { const x = (v % 2 ? 20 : -18) * .55 + 6; return [[LOW(4), p[2]], [E(v % 2 ? 20 : -18, -24, 15), p[3]], [TR([[-3, -4], [-3, -27], [-14, -4]], x, 30, 1.15), p[5]], [TR([[-1, -2], [-1, -34], [16, -4]], x, 30, 1.15), p[3]], [TR(F([-20, 0], [21, 0], [17, 11, 9, 11], [-11, 11], [-18, 9, -20, 0]), x, 30, 1.15), p[4]]]; },
+    d(K, p, i, v) { const m = v % 2 ? 20 : -18, x = m * .55 + 6; if (i < 0) K.disc(m, -24, 21, mix(p[1], p[3], .3)); if (i === 1) for (let k = -K.X - 4; k < K.X; k += 9) { const h = 8 + (Math.abs(k * 7.3) % 9); K.poly([[k, 5], [k, 4 - h], [k + 4.7, -1 - h], [k + 9.4, 4 - h], [k + 9.4, 5]], dark(p[0], .35)); if (K.r() < .6) K.box(k + 3.4, 6 - h, 2.6, 3.2, p[5]); }
+      if (i === 1) { for (let k = 0; k < 9; k++) K.line([[m - 9 + k * .3, 8 + k * 4.6], [m + 9 - k * .3, 8 + k * 4.6]], 1.6, light(p[3], .1)); const a = -m * 1.45; K.poly([[a - 1, 12], [a - 1, -9], [a + 11, 11]], W1); K.poly([[a - 14, 14], [a + 14, 14], [a + 7, 21], [a - 8, 21]], p[6]); } if (i === 4) { K.line([[x - 2, 32], [x - 2, -11]], 1.4, INK); K.line([[x - 21, 33], [x + 22, 33]], 1.5, light(p[4], .6)); } } },
+  { s: p => [[LOW(12), p[1]], [F([14, 16], [30, 12, 30, -10], [39, -14], [40, 22, 14, 28]), p[3]], [F([-19, -6], [-24, -44, 9, -46, 3, -6]), p[4]], [E(-8, 9, 29, 23), p[3]], [E(33, 27, 12, 9), p[4]]],
+    d(K, p, i) { if (i === 0) { for (let j = 0; j < 7; j++) for (let k = -9; k < 9; k++) if ((k + j) & 1) { const s = 9 * (1 + j * .14), y = 12 + j * 7.2; if (y < K.Y) K.poly([[k * s, y], [k * s + s, y], [k * s + s, y + 7.2], [k * s, y + 7.2]], p[2]); } K.line(F([-31, -6], [-56, -16, -54, 26, -27, 20]), 6, dark(p[3], .15)); } if (i === 1) { K.poly([[-18, -26], [-29, -34], [-27, -19]], dark(p[4], .18)); K.poly([[-11, -36], [-4, -47], [1, -33]], dark(p[4], .18)); } if (i === 3) { K.poly(E(-8, -11, 16, 4), dark(p[3], .4)); K.poly(F([-19, -11], [-22, -26, -8, -30], [6, -26, 3, -11]), p[4]); K.eye(-3, -27, 4.6); K.smile(-3, -20, 3); for (let k = 0; k < 5; k++) K.disc(-28 + k * 10, 12 + Math.sin(k * .8) * 3, 2.6, p[2]); K.disc(-41, 27, 7.5, p[5]); K.line([[-41, 20], [-39, 15]], 1.3, INK); } } },
+  { s: p => [[F([-44, 50], [-42, 26, -20, 20, -4, 20], [20, 20, 36, 30, 38, 50]), p[4]], [F([-16, 26], [-24, 6, 2, 2, -8, -12], [-16, -30, 16, -34, 15, -14], [14, 2, -2, 8, 10, 26]), p[2]], [[[11, -20], [47, -11], [11, -8]], p[3]], [TR(F([-13, -21], [12, -21], [12, -3], [21, -2, 21, 1], [0, 6, -21, 1], [-21, -2, -13, -3]), 2, -27, 1, -.1), p[4]], [[[-17, 19], [-3, 25], [12, 19], [12, 36], [-3, 29], [-17, 36]], p[5]]],
+    d(K, p, i) { if (i < 0) K.poly(E(0, -4, 40, 46), mix(p[0], '#fff1cf', .2)); if (i === 2) { K.poly(F([-10, -17], [-24, -14, -31, -4], [-22, -8, -7, -10]), p[4]); K.line([[13, -14.5], [42, -11.5]], 1, dark(p[3], .45)); K.disc(6, -17, 7.6, p[3]); K.eye(6, -17, 5.8); K.line(F([-1, -14], [-10, 0, -4, 14, 4, 24]), 1, p[3]); } if (i === 3) K.poly(TR(BX(-13, -7, 25, 5), 2, -27, 1, -.1), p[5]); if (i === 4) K.disc(-3, 27, 3.6, dark(p[5], .25)); } },
+  { s: p => [[E(27, -27, 14), p[4]], [steps(-51, 45, 6, 8, 6.2, 34), p[2]], [steps(-51, 45, 4, 8, 5, 18).map(q => [q[0], -q[1]]), p[5]], [ARCH(20, 7.8, 6, 14), p[5]], [ARCH(-10, 25, 6, 13).map(q => [q[0], -q[1]]), p[2]]],
+    d(K, p, i) { if (i === 2) { K.poly(ARCH(20, 7.8, 8, 14), p[3]); K.poly(ARCH(-10, 25, 8, 13).map(q => [q[0], -q[1]]), p[3]); for (let k = 0; k < 6; k++) K.line([[-51 + k * 8, 38.8 - k * 6.2], [-43 + k * 8, 38.8 - k * 6.2]], 1.8, p[3]); for (let k = 0; k < 4; k++) K.line([[-51 + k * 8, -40 + k * 5], [-43 + k * 8, -40 + k * 5]], 1.8, p[3]); K.line([[-3, 7.8], [31, 7.8]], 1.8, p[3]); K.disc(-22, 15, 5, p[4]); K.poly(TR(CL, 26, 40, .8), p[3]); } if (i === 3) K.disc(23, 1, .9, p[4]); } },
+  { s: p => [[F([-21, 38], ...E(0, 38, 21).slice(15, 30), [21, 38]), p[2]], [TR(BX(-36, -5, 72, 8), 0, 14, 1, -.06), p[3]], [E(-24, 1, 10.5), p[4]], [[[8, 7], [34, 5.5], [20, -17]], p[5]], [F([-37, -19], ...E(-24, -19, 13).slice(15, 30), [-11, -19]), p[3]]],
+    d(K, p, i) { if (i < 0) K.poly(LOW(38), p[5]); if (i === 4) { K.poly(F([-30, -19], ...E(-24, -19, 6).slice(15, 30), [-18, -19]), p[0]); K.poly(TR(BX(-15, -6, 30, 9), -24, -13, 1, .05), p[6]); K.poly(E(20, -23, 13, 6, .1), p[2]); K.disc(22, -36, 7, p[4]); for (let k = 0; k < 3; k++) K.disc(-23 + k * 10, -40, 2.4, p[5]); } } },
+  { s: p => [[HILL(30), p[4]], [TR(CL, 0, -26, 2.05), p[2]], [F([-10, 37], [-9, 21, 0, 21], [9, 21, 11, 37]), p[5]], [F([-19, 14], [-17, -6, 1, -7], [19, -6, 21, 14], [14, 9, 8, 14], [1, 9, -6, 14], [-13, 9, -19, 14]), p[3]], [F([-31, -8], [-22, 8, -31, 12], [-40, 8, -31, -8]), p[2]]],
+    d(K, p, i) { if (i === 1) { K.poly(TR(CL, -3, -30, 1.5), light(p[2], .12)); K.doze(1, -24, 3); K.line([[1, 8], [1, 33]], 1.6, INK); } if (i === 2) { K.eye(-3, 27, 1.6, 1); K.poly([[-6, 27], [-12, 30], [-5, 31]], p[3]); } if (i === 3) K.poly(F([-6, 14], [-6, 0, 1, -7], [8, 0, 8, 14], [1, 9, -6, 14]), light(p[3], .35)); if (i === 4) for (const [x, y, k] of [[-23, 8, 3], [-38, 20, 5], [28, -2, 5], [36, 8, 3], [27, 16, 2], [38, 24, 5]]) K.poly(F([x, y - 5], [x + 3.6, y + 1, x, y + 2.6], [x - 3.6, y + 1, x, y - 5]), p[k]); } },
+  { s: p => [[LOW(27), p[5]], [[[-9, -13], [15, -13], [21, 24], [-15, 24]], p[3]], [BX(-7, -29, 20, 14), p[4]], [[[-13, 13], [19, 13], [20.4, 21], [-14.4, 21]], p[2]], [F([-10, -27], [-4, -46, 16, -42], [30, -38, 29, -22], [22, -32, 16, -27]), p[2]]],
+    d(K, p, i) { if (i < 0) K.poly([[4, -21], [-50, -36], [-50, -5]], mix(p[4], mix(p[0], p[1], .5), .6)); if (i === 0) K.poly(F([-26, 34], [-18, 20, 0, 22], [26, 18, 36, 34]), dark(p[5], .5)); if (i === 3) { K.poly([[-10.5, -3], [16.5, -3], [17.8, 5], [-11.8, 5]], p[2]); K.box(-12, -15, 30, 4, p[2]); K.doze(3, -23, 2.7); K.disc(3, -18.4, 1.3, INK); } if (i === 4) { K.box(-11, -29.5, 28, 4.6, p[3]); K.disc(29, -20, 4, p[3]); for (let k = 0; k < 6; k++) K.line([[-44 + k * 16, 40 - (k % 2) * 5], [-38 + k * 16, 40 - (k % 2) * 5]], 1.3, light(p[5], .4)); } } },
+  { s: p => [[TR(CL, -5, -38, 1.15), p[5]], [F([-47, 44], [-24, 34, -22, -8, -15, -21], [0, -16, 15, -21], [22, -8, 26, 34, 48, 44]), p[2]], [F([-15, -21], [-14, -4, -9, -4], [-5, -5, -5, -11], [-1, 3, 3, -9], [7, -2, 11, -8], [14, -12, 15, -21], [0, -27, -15, -21]), p[3]], [LOW(31), p[4]], [F([14, 16], [38, 16], [37, 31, 26, 31], [15, 31, 14, 16]), p[5]]],
+    d(K, p, i) { if (i < 0) K.poly(HILL(26), mix(p[2], p[1], .5)); if (i === 2) { K.doze(-1, 9, 3.6, '#fff3d8', 1.8); K.disc(-14, 15, 3.4, mix(p[2], p[3], .55)); K.disc(12, 15, 3.4, mix(p[2], p[3], .55)); K.smile(-1, 15, 3, '#fff3d8'); } if (i === 3) { for (let x = -K.X; x < K.X + 6; x += 9) K.disc(x, 37.5, 4.4, p[5]); K.poly(BX(-50, 31, 100, 5.5), p[4]); K.poly(E(26, 32, 15, 3), p[5]); K.line(F([37, 19], [44, 20, 41, 26], [38, 28, 34, 27]), 2.2, p[5]); } if (i === 4) { K.poly(E(26, 16, 12, 2.6), '#8a4a2a'); K.disc(26, 24, 2.6, p[3]); K.line(F([23, 11], [19, 7, 27, 4, 23, -1]), 1.6, W1); K.line(F([30, 11], [26, 7, 34, 4, 30, -1]), 1.6, W1); } } },
+  { s: p => [[TR(CL, 36, 11, .62), p[3]], [F([-50, 34], [-42, 27], [-34, 33], [-34, 27], [-25, 19], [-16, 27], [-16, 33], [-8, 26], [0, 33], [0, 28], [9, 20], [18, 28], [18, 34], [27, 27], [35, 33], [42, 26], [50, 32], [50, 50], [-50, 50]), p[4]], [TR(F([-26, 0], [-47, -17], [-39, 0, -46, 18]), 0, -8, 1, -.12), p[5]], [TR(F([-10, -14], [4, -34, 22, -26], [16, -10]), 0, -8, 1, -.12), p[5]], [TR(F([-31, 0], [-14, -27, 28, -26, 42, 0], [28, 25, -14, 25, -31, 0]), 0, -8, 1, -.12), p[2]]],
+    d(K, p, i) { if (i < 0) K.poly(TR(CL, -36, -34, .7), mix(p[0], '#ffffff', .4)); if (i === 1) for (const x of [-43, -27, -22, -9, 7, 12, 26, 41]) K.box(x, 37, 3.4, 4.6, p[5]); if (i === 4) { K.poly(TR(F([21, -20], [36, -14, 42, 0], [36, 14, 21, 19], [12, 0, 21, -20]), 0, -8, 1, -.12), light(p[2], .3)); for (let a = 0; a < 5; a++) for (let b = -2; b < 3; b++) { const x = -18 + a * 7.6, y = b * 7 + (a % 2) * 3.5; if (Math.abs(y) < 9 + a * 2) K.line(TR(F([x, y - 4], [x + 6, y, x, y + 4]), 0, -8, 1, -.12), 1.7, p[3]); } K.poly(TR([[8, 4], [-5, 13], [8, 13]], 0, -8, 1, -.12), dark(p[2], .25)); K.eye(28, -15.5, 5); K.smile(33, -8, 4); } } },
+  { s: p => [[HILL(33), p[4]], [F([-40, 37], [-26, 26, 0, 28], [20, 28, 20, 12, 23, 2], [26, -10, 43, -4, 40, 9], [37, 24, 40, 37, 22, 37]), p[3]], [BX(-20, -29, 7, 16), p[5]], [E(-7, 8, 25), p[2]], [ARCH(-7, 23, 6, 12), p[5]]],
+    d(K, p, i) { if (i < 0) K.poly(HILL(16), mix(p[4], p[1], .45)); if (i === 1) { K.line([[29, -2], [26, -17]], 2, p[3]); K.line([[36, 0], [40, -14]], 2, p[3]); K.eye(26, -18, 3.4); K.eye(40, -15, 3.4); K.smile(34, 8, 3); } if (i === 3) { const a = []; for (let t = .6; t < 6.5; t += .2) a.push([-7 + Math.cos(t) * (24 - t * 1.05), 8 + Math.sin(t) * (24 - t * 1.05)]); K.line(a, 2.6, light(p[2], .55)); for (const [x, y] of [[-20, 2], [6, 2], [-7, -6]]) { K.disc(x, y, 4.2, '#ffe9a0'); K.line([[x - 4, y], [x + 4, y]], 1, p[5]); K.line([[x, y - 4], [x, y + 4]], 1, p[5]); } } if (i === 4) { K.disc(-3, 17, .9, p[3]); K.disc(-15, -34, 3, W1); K.disc(-10, -39, 4, W1); K.disc(-3, -43, 5, W1); } } },
+  { s: p => [[E(8, -9, 33), p[2]], [LOW(12), p[4]], [BX(-49, -6, 21, 15), p[5]], [BX(-25, -6, 21, 15), p[5]], [F([-1, -10], [12, -10], [12, -1], [28, -1], [35, 4, 28, 9], [-1, 9]), p[3]]],
+    d(K, p, i) { if (i === 0) for (const [x, y, R] of [[20, -26, 3], [24, -2, 3]]) K.disc(x, y, R, mix(p[2], p[1], .22)); if (i === 1) { for (let x = -K.X - 14 + (K.X % 1); x < K.X + 20; x += 24) K.poly(F([x, K.Y + 2], [x, 30], ...E(x + 8.5, 30, 8.5).slice(16, 30), [x + 17, 30], [x + 17, K.Y + 2]), mix(p[1], p[0], .3), 1); K.poly([[28, 12], [37, 12], [30, 5]], INK); K.box(20, -11, 5, 11, dark(p[3], .4)); } if (i === 4) { for (const x of [-49, -25]) { K.box(x - 1, -6.5, 23, 3.4, dark(p[5], .35)); for (let k = 0; k < 3; k++) K.box(x + 2.5 + k * 6, -1, 4, 5, '#ffe9a0'); K.disc(x + 5, 10, 2.8, INK); K.disc(x + 16, 10, 2.8, INK); } K.box(-2, -10, 15, 3.6, dark(p[3], .4)); K.box(2.5, -4, 6, 6, '#ffe9a0'); for (const x of [4, 14, 24]) K.disc(x, 10, 3.6, INK); K.disc(21, -16, 3.5, '#fbeee3'); K.disc(15, -21, 5, '#fbeee3'); K.disc(6, -25, 6.6, '#fbeee3'); K.disc(-6, -27, 5, '#fbeee3'); } } },
+  { s: p => [[E(-27, 7, 13.3), p[2]], [E(29, 9, 12.6), p[4]], [E(1, 3, 16.5), p[3]], [TR(F([-11, -9], [-10, -32, 0, -33], [10, -32, 11, -9]), 1, 3, 1.18), p[2]], [F([10, -3], [20, -6], [22, -13, 29, -12], [36, -13, 38, -6], [48, -3], [29, 3, 10, -3]), p[5]]],
+    d(K, p, i) { const B = (x, y, s, f, k) => { K.poly(E(x + f * 4 * s, y + 6 * s, 8 * s, 7 * s), light(k, .55)); K.poly(E(x - f * 6 * s, y + 3 * s, 5.5 * s, 8 * s, f * .5), dark(k, .22)); K.poly([[x + f * 12 * s, y - 5 * s], [x + f * 21 * s, y - 1.5 * s], [x + f * 12 * s, y + 2 * s]], '#f6b73c'); K.eye(x + f * 6 * s, y - 4.5 * s, 2.8 * s); }; const tail = (x, y, s, f, k) => { K.poly([[x - f * 9 * s, y + 3 * s], [x - f * 23 * s, y + 15 * s], [x - f * 14 * s, y + 17 * s]], dark(k, .3)); K.line([[x - 3, y + 11 * s], [x - 3, y + 17 * s]], 1.4, INK); K.line([[x + 3, y + 11 * s], [x + 3, y + 17 * s]], 1.4, INK); };
+      if (i < 0) { K.line([[-K.X - 2, 24], [K.X + 2, 26]], 2, INK); tail(-27, 7, .95, 1, p[2]); tail(29, 9, .9, -1, p[4]); tail(1, 3, 1.18, 1, p[3]); } if (i === 0) { B(-27, 7, .95, 1, p[2]); K.poly(F([-36, -5], ...E(-27, -5, 8.6).slice(16, 30), [-18, -5]), p[4]); K.line([[-40, -4.4], [-14, -4.4]], 3.4, p[4]); K.line([[-35, -7.5], [-19, -7.5]], 2.6, p[5]); } if (i === 1) B(29, 9, .9, -1, p[4]); if (i === 2) B(1, 3, 1.18, 1, p[3]); if (i === 3) { K.line([[-8, -17], [10, -17]], 2.2, p[5]); K.line([[-7, -25], [9, -25]], 2.2, p[5]); K.box(-13.7, -12.5, 29.5, 6, p[5]); K.disc(1, -38, 5.4, p[5]); } if (i === 4) { K.line([[21, -5.6], [37, -5.6]], 2.4, p[2]); K.disc(22, -8, 3, p[2]); } } },
+  { s: p => [[F([-28, -39], [-17, -36, -18, -27], [-21, -20, -30, -23], [-36, -28, -33, -36], [-31, -39, -28, -39]), p[5]], [F([-50, 42], [-46, -6, -12, -24, 14, -14], [38, -4, 48, 22, 48, 42]), p[2]], [[[13, -21], [20.5, -31], [28, -21]], '#d9534a'], [E(-20, 27, 10, 7), p[3]], [HILL(42), p[4]]],
+    d(K, p, i) { if (i < 0) K.poly(HILL(9), mix(p[4], p[1], .45)); if (i === 1) { for (let k = 0; k < 5; k++) K.line(F([-20 + k * 13, -16 + Math.abs(k - 1.6) * 3], [-17 + k * 13.5, -6, -24 + k * 14.5, 3 + (k % 2) * 5]), 4.2, dark(p[2], .3)); K.box(16, -22, 9, 9, p[3]); K.box(19, -19, 3, 6, INK); } if (i === 2) { K.poly([[-40, 12], [-37, -6], [-26, 6]], p[2]); K.poly([[-14, 6], [-4, -6], [-1, 13]], p[2]); K.poly([[-37, 8], [-36, 0], [-30, 6]], '#f3a0a0'); K.poly([[-10, 6], [-5, 0], [-4, 10]], '#f3a0a0'); K.poly(E(-20, 21, 23, 17), light(p[2], .1)); } if (i === 3) { K.doze(-20, 18, 4.4, INK, 1.7); K.poly([[-22.5, 23], [-17.5, 23], [-20, 26]], '#e2607a'); for (const s of [-1, 1]) for (const k of [0, 1]) K.line([[-20 + s * 11, 26 + k * 3], [-20 + s * 27, 24 + k * 6]], .9, W1); K.line(F([44, 34], [30, 28, 8, 30, 3, 38]), 8, dark(p[2], .15)); } if (i === 4) for (let k = 0; k < 7; k++) { const x = -K.X + 6 + k * (K.X * 2 - 8) / 6; K.poly([[x - 4, 41], [x, 28 + (k % 3) * 3], [x + 4, 41]], dark(p[4], .25)); } } },
+  { s: p => [[LOW(24), p[5]], [[[-7, 27], [7, 27], [28, 50], [-28, 50]], p[2]], [TR(F([0, -27], [12, -27, 8, -11, 16, -3], [26, 12, 12, 23, 0, 22], [-12, 23, -26, 12, -16, -3], [-8, -11, -12, -27, 0, -27]), -15, -10, 1.12, -.05), p[2]], [TR(F([0, -14], [16, -24, 27, -4, 16, 11], [8, 21, 0, 17], [-8, 21, -16, 11], [-27, -4, -16, -24, 0, -14]), 25, -21, .78), p[3]], [E(26, 15, 9.4), p[4]]],
+    d(K, p, i) { const bk = (x, y, s) => { K.line([[x - 9 * s, y - 13 * s], [x - 4 * s, y]], .9, INK); K.line([[x + 9 * s, y - 13 * s], [x + 4 * s, y]], .9, INK); K.box(x - 5 * s, y, 10 * s, 7 * s, '#a8683a'); }; if (i < 0) K.poly(TR(CL, -38, 8, .6), W1); if (i === 1) { K.poly([[-28, 50], [-7, 27], [-15, 27], [-50, 50]], dark(p[5], .2)); K.poly([[28, 50], [7, 27], [15, 27], [50, 50]], dark(p[5], .2)); bk(-14, 21, 1.1); bk(25, -2, .8); bk(26, 27, .5); } if (i === 4) for (const [x, y, s] of [[-17, -40, 1.1], [25, -31, .8], [26, 6, .5]]) { K.line([[x, y], [x + 2 * s, y - 6 * s]], 1.8 * s, '#6b3a22'); K.poly(E(x + 7 * s, y - 5 * s, 6 * s, 2.6 * s, -.4), p[5]); } } },
+  { s: p => [[TR(CL, -5, -34, 1.7), p[6]], [TR(F([1, -27], [21, -16, 17, -1], [1, -1]), 5, -4, .9, .22), p[2]], [TR(F([-18, 1], [20, 1], [14, 13, 0, 13], [-13, 13, -18, 1]), 5, -4, .9, .22), p[4]], [F([-36, 8], [-34, -13, -22, -10], [-29, -4, -20, 0], [-10, 6, -4, -1], [4, 7, 12, 0], [18, -13, 29, -8], [22, -4, 32, 8]), p[3]], [F([-36, 2], [32, 2], [31, 26, 18, 37, -2, 37], [-22, 37, -35, 26, -36, 2]), p[2]]],
+    d(K, p, i) { if (i < 0) { K.poly(LOW(34), p[5]); K.poly(E(-2, 38, 41, 6.4), light(p[2], .1)); K.line(F([32, 4], [45, 2, 44, 14], [40, 22, 30, 21]), 6, dark(p[2], .1)); } if (i === 0) { K.poly([[-20, -26], [-12, -26], [-15, -17], [-10, -17], [-22, -2], [-19, -13], [-24, -13]], '#ffe27a'); for (let k = 0; k < 7; k++) K.line([[1 + k * 3.6, -20 + (k % 3) * 4], [-1 + k * 3.6, -14 + (k % 3) * 4]], 1.2, light(p[6], .5)); K.poly(TR([[-2, -20], [-2, -1], [-14, -1]], 5, -4, .9, .22), p[5]); K.line(TR([[0, 4], [0, -28]], 5, -4, .9, .22), 1.8, INK); } if (i === 3) { K.line(F([-33, -2], [-32, -10, -22, -10]), 2, W1); K.line(F([14, -2], [18, -12, 28, -8]), 2, W1); } if (i === 4) { for (let k = 0; k < 5; k++) K.line(E(-25 + k * 11.5, 15, 5).slice(15, 30).concat([[-20 + k * 11.5, 15]]), 2.4, k % 2 ? p[4] : p[3]); K.line([[-36, 2.6], [32, 2.6]], 2.4, p[5]); } } },
+  { s: p => [[E(14, -22, 15), p[5]], [HILL(30), p[4]], [BX(-39, -50, 8, 88), p[2]], [F([-2, 28], [-16, 28, -25, 20, -22, 8], [-40, 18, -34, 44, -6, 39], [19, 39], [21, 28, 21, 12, 8, 3], [-1, 7, -6, 16, -6, 29]), p[3]], [F([-3, -8], [-3, -20], [6, -11], [14, -11], [23, -20], [23, -8], [27, -4, 26, -6], [22, 6, 10, 14], [-2, 6, -6, -6]), p[3]]],
+    d(K, p, i) { if (i < 0) for (let k = 0; k < 9; k++) { const x = -K.X + (k + .3) * K.X * 2 / 9; K.poly([[x, -50], [x + 2.6, -50], [x + 2.6, 34], [x, 34]], mix(p[1], p[2], .35)); } if (i === 2) { K.poly(BX(-19, -50, 5.5, 88), p[2]); K.poly(BX(32, -50, 9, 88), p[2]); for (const [x, w] of [[-39, 8], [-19, 5.5], [32, 9]]) for (let y = -44; y < 34; y += 11) K.poly((y + 44) % 22 ? [[x, y], [x + w * .6, y + 1], [x, y + 2.6]] : [[x + w, y + 3], [x + w * .35, y + 4], [x + w, y + 5.6]], INK); } if (i === 3) { K.poly(F([-22, 8], [-30, 13, -30, 24], [-24, 19], [-21.5, 21], [-23.5, 14, -22, 8]), W1); K.poly(F([4, 12], [12, 26, 17, 11]), W1); } if (i === 4) { K.poly(F([-6, -6], [4, -2, 10, 14], [-2, 6, -6, -6]), W1); K.poly(F([26, -6], [16, -2, 10, 14], [22, 6, 26, -6]), W1); K.disc(10, 12.6, 2.4, INK); K.eye(4, -2.6, 2.1, 1); K.eye(16, -2.6, 2.1, 1); } } },
+  { s: p => [[E(26, -34, 7.5), p[5]], [LOW(-21), p[2]], [F([-25, -26], [-3, -26], [-6, -18, -14, -18], [-22, -18, -25, -26]), p[5]], [F([-34, 12], [-46, 10, -49, 2, -47, -6], [-41, -5, -38, -2, -36, 2], [-34, -4, -30, -8, -24, -8], [-24, 0, -27, 6, -30, 9]), p[4]], [F([-36, 6], [-22, 16, -14, -6, 14, -6], [38, -6, 47, 8, 45, 19], [41, 36, 10, 40, -8, 32], [-22, 26, -32, 18, -36, 6]), p[4]]],
+    d(K, p, i) { if (i === 1) { K.poly([[-50, 14], [50, 14], [50, 50], [-50, 50]], mix(p[2], p[3], .7)); K.poly(F([-19, -26], [-18, -36, -14, -36], [-10, -36, -9, -26]), INK); K.disc(-14, -38, 3.6, '#f3c49a'); K.line([[-19, -39.5], [-9, -39.5]], 2.6, p[5]); } if (i === 2) K.line([[-13, -31], [1, -17]], 1.3, INK); if (i === 4) { K.poly(F([44, 21], [30, 22, 10, 23, -12, 28], [8, 38, 40, 38, 44, 21]), light(p[4], .65)); for (let k = 0; k < 3; k++) K.line(F([40, 25 + k * 3.4], [24, 26 + k * 3, 6, 28 + k * 2.4]), 1, mix(p[4], '#fff6e4', .3)); K.eye(27, 10, 3); K.poly(F([10, 24], [4, 42, -8, 42], [-6, 32, 0, 23]), dark(p[4], .25)); for (const [x, y] of [[-30, -4], [36, -12], [-10, -10], [-42, 26], [40, 40]]) K.line(E(x, y, 1.6, 1.6, 0, 12), .8, light(p[2], .5)); } } },
+  { s: p => [[HILL(27), p[4]], [F([-25, 1], [-21, -4, -17, 1], [-17, 10, -14, 14, -2, 14], [18, 9, 21, 12, 20.5, -6], [25, -11, 29.5, -6], [31, 12, 30, 16, 6, 18], [-2, 23], [-24, 23, -25, 14, -25, 1]), p[2]], [F([-10, 40], [-10, -12], ...E(2, -12, 12).slice(16, 30), [14, -12], [14, 40]), p[2]], [TR([[-8.5, 1], [8.5, 1], [0, -21]], 3, -23, 1.05, .12), p[3]], [BX(24, 31, 16, 10), p[5]]],
+    d(K, p, i) { if (i < 0) K.disc(-24, -20, 13, mix(p[1], '#ffffff', .5)); if (i === 2) { for (const x of [-5, 0]) K.line([[x, 20], [x, 36]], 1.2, light(p[2], .4)); K.eye(-3, -8, 2.2, 1); K.eye(6, -8, 2.2, 1); K.smile(1.5, -5, 4.6); K.disc(-6.5, -3, 2.2, p[3]); K.disc(9.5, -3, 2.2, p[3]); for (const [x, y, a] of [[25, -11, .2], [-21, -2, -.2]]) { K.poly(TR([[-5, 0], [5, 0], [0, -13]], x, y, 1, a), p[3]); K.disc(x + a * 12, y - 13, 2, p[5]); } } if (i === 3) { K.line([[-3, -29], [9, -31]], 2.4, p[5]); K.line([[0, -36], [8, -38]], 2.4, p[5]); K.disc(5.6, -45, 3.6, p[5]); } if (i === 4) { K.box(24, 31, 16, 3.6, p[3]); K.line([[32, 31], [32, 25]], 1.6, '#fbeee3'); K.poly(E(32, 22.6, 1.4, 2.4), '#ffb43c'); for (let k = 0; k < 18; k++) { const x = (K.r() * 2 - 1) * K.X, y = -K.Y + K.r() * (K.Y + 14); if (Math.abs(x - 2) > 15) K.box(x, y, 2.8, 2, [p[3], p[5], W1][k % 3]); } } } }
+];
+const gap = (a, b) => { const p = hx(a), q = hx(b), m = (p[0] + q[0]) / 2; return Math.sqrt((2 + m / 256) * (p[0] - q[0]) ** 2 + 4 * (p[1] - q[1]) ** 2 + (2 + (255 - m) / 256) * (p[2] - q[2]) ** 2); };
+const norm = seed => Math.abs(Math.floor(seed || 0));
+function copyShapes(seed) {
+  seed = norm(seed); const n = seed % WORKS.length, v = Math.floor(seed / WORKS.length), p = WORKS[n][1][v % 3], flip = v % 2 ? -1 : 1, s = COPY[n].s(p, v); let pots, colors; const near = c => pots.reduce((a, b) => gap(c, b) < gap(c, a) ? b : a);
+  // colours that would be hard to tell apart in the pots share one pot
+  for (const apart of [100, 75, 50, 30]) { pots = []; colors = s.map(q => { if (pots.length && (gap(q[1], near(q[1])) < apart || pots.length === 4)) return near(q[1]); pots.push(q[1]); return q[1]; }); if (pots.length > 2) break; }
+  const spare = p.concat(['#2fa7a0', '#e2604f', '#f2b04a', '#6b3f7f', '#fbeee3', '#2b3f6f']); while (pots.length < 4) pots.push(spare.reduce((a, b) => Math.min(...pots.map(c => gap(b, c))) > Math.min(...pots.map(c => gap(a, c))) + (p.includes(b) ? 0 : 120) ? b : a));
+  const r = rng(seed + 501); for (let i = 3; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pots[i], pots[j]] = [pots[j], pots[i]]; }
+  const bg = n === 1 ? light(p[0], .1) : mix(p[0], p[1], .4);
+  return { shapes: s.map(q => q[0].map(([x, y]) => [+Math.max(0, Math.min(1, x * flip / 100 + .5)).toFixed(4), +Math.max(0, Math.min(1, y / 100 + .5)).toFixed(4)])), colors, pots, answers: colors.map(c => pots.indexOf(c)), bg, title: WORKS[n][0] };
+}
+
+/* The forgery. q is neatness 0..1. picks: five pot numbers (or colours); null = never painted; no picks at all = a bot, invented from the score. */
+const fakes = new Map();
+function fake(seed, score, picks, w, h) {
+  seed = norm(seed); const q = Math.round(Math.max(0, Math.min(1, +score || 0)) * 20) / 20, C = copyShapes(seed); w = Math.max(8, Math.round(w || 320)); h = Math.max(8, Math.round(h || w));
+  const r = rng(seed * 31 + Math.round(q * 20) * 7 + 3);
+  const cols = C.colors.map((c, i) => { let k = Array.isArray(picks) ? picks[i] : (r() < .3 + q * .75 ? c : C.pots[Math.floor(r() * 4)]); if (typeof k === 'number') k = C.pots[k]; return /^#[0-9a-f]{6}$/i.test(k) ? k : null; });
+  const key = [seed, q, cols.join(), w, h].join('|'); if (fakes.has(key)) return fakes.get(key);
+  const n = seed % WORKS.length, v = Math.floor(seed / WORKS.length), p = WORKS[n][1][v % 3], P = Painter(w, h, seed), c = P.c, X = P.X, Y = P.Y, j = Math.pow(1 - q, 1.25), drips = [];
+  const N = () => { const a = r() * TAU, b = r() * TAU, d = r() * TAU; return t => (Math.sin(t * 2 + a) * .5 + Math.sin(t * 5 + b) * .32 + Math.sin(t * 11 + d) * .22); };
+  const ext = ([x, y]) => [x === -50 ? -X - 2 : x === 50 ? X + 2 : x, y === -50 ? -Y - 2 : y === 50 ? Y + 2 : y];
+  // redraw an outline with an unsteady paw: drift, stretch, tilt, then a wobble along the line
+  const wob = (pts, amp, close, drift = 1) => {
+    if (j < .01) return pts; const dense = [], m = pts.length; for (let i = 0; i < (close ? m : m - 1); i++) { const a = pts[i], b = pts[(i + 1) % m], k = Math.min(24, Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5))); for (let t = 0; t < k; t++) dense.push([a[0] + (b[0] - a[0]) * t / k, a[1] + (b[1] - a[1]) * t / k]); } if (!close) dense.push(pts[m - 1]);
+    let cx = 0, cy = 0; for (const d of dense) { cx += d[0]; cy += d[1]; } cx /= dense.length; cy /= dense.length; const nx = N(), ny = N(), dx = (r() - .5) * 7 * j * drift, dy = (r() - .5) * 6 * j * drift, ro = (r() - .5) * .3 * j * drift, sx = 1 + (r() - .5) * .4 * j * drift, sy = 1 + (r() - .5) * .4 * j * drift, L = dense.length, A = amp * j;
+    return dense.map(([x, y], i) => { const t = i / L * TAU, a = (x - cx) * sx, b = (y - cy) * sy; return [cx + dx + a * Math.cos(ro) - b * Math.sin(ro) + nx(t) * A, cy + dy + a * Math.sin(ro) + b * Math.cos(ro) + ny(t) * A]; });
+  };
+  const path = (pts, close = true) => { const o = new Path2D(); pts.forEach((a, i) => i ? o.lineTo(a[0], a[1]) : o.moveTo(a[0], a[1])); if (close) o.closePath(); return o; };
+  const box = pts => { let a = 1e9, b = 1e9, d = -1e9, e = -1e9; for (const [x, y] of pts) { a = Math.min(a, x); b = Math.min(b, y); d = Math.max(d, x); e = Math.max(e, y); } return [a, b, d, e]; };
+  // impatient zigzag scribble across a shape
+  const scrib = (pts, col, gapW, wd) => { const [a, b, d, e] = box(pts), an = -.5 + r() * .5, R = Math.hypot(d - a, e - b) / 2 + 2; c.save(); c.clip(path(pts)); c.translate((a + d) / 2, (b + e) / 2); c.rotate(an); c.strokeStyle = col; c.lineWidth = wd; c.beginPath(); let s = 1; for (let y = -R; y < R; y += gapW * (.7 + r() * .6)) { c.lineTo(s * R * (.96 + r() * .1), y); s = -s; c.lineTo(s * R * (.96 + r() * .1), y + gapW * .4); s = -s; s = -s; } c.stroke(); c.restore(); };
+  const lay = (pts, col, sh, big) => {
+    const a = wob(pts, big ? 4.4 : 2.6, true), o = path(a);
+    if (q >= .8) P.fill(o, col, { sh });
+    else if (q >= .42) { P.fill(o, col, { sh: big && q > .6 ? sh : 0 }); if (big) scrib(a, dark(col, .16), 6, 1.1 + j); }
+    else { c.globalAlpha = big ? .38 + q * .8 : .85; c.fillStyle = col; c.fill(o); c.globalAlpha = 1; if (big) { const k = wob(a, 2.5, true, .3); scrib(k, col, 5.4 - q * 4, 3.6); scrib(k, dark(col, .14), 9, 1.2); } }
+    if (big && q < .8) { c.globalAlpha = Math.min(.95, j * 1.9); c.strokeStyle = INK; c.lineWidth = .7 + j * 1.5; c.stroke(path(wob(a, 1.8, true, .25))); if (q < .35) { c.globalAlpha = .5; c.lineWidth = .8; c.stroke(path(wob(a, 3, true, .5))); } c.globalAlpha = 1; }
+    return a;
+  };
+  if (v % 2) c.scale(-1, 1);
+  c.fillStyle = '#f7ecd9'; c.fillRect(-X - 2, -Y - 2, X * 2 + 4, Y * 2 + 4);
+  if (q >= .6) P.bg(p[0], p[1]);
+  else { const m = mix(p[0], p[1], .4), i = 1 + j * 5, R = [[-X + i, -Y + i], [X - i, -Y + i * .6], [X - i * .7, Y - i], [-X + i, Y - i * .6]], a = wob(R, 5, true, .3); c.globalAlpha = .45 + q * .7; c.fillStyle = m; c.fill(path(a)); c.globalAlpha = 1; scrib(a, m, 8.5 - q * 7, 6.4); scrib(a, mix(p[0], p[1], .75), 15, 2.4); }
+  const wig = (x, y, k = 3.4) => [x + (r() - .5) * k * 2 * j, y + (r() - .5) * k * 2 * j];
+  const K = {
+    X, Y, r: P.r, keep: () => r() < .45 + q,
+    poly(a, col, must) { if (must || K.keep()) lay(a.map(ext), col, 2, false); }, disc(x, y, R, col) { if (K.keep()) lay(E(x, y, R * (1 + (r() - .3) * j * .9)), col, R > 6 ? 2 : 0, false); }, box(x, y, a, b, col) { K.poly(BX(x, y, a, b), col); },
+    line(a, wd, col) { if (K.keep()) { c.strokeStyle = col; c.lineWidth = wd * (1 + j * (r() - .2) * .8); c.stroke(path(wob(a, 3.4, false), false)); } },
+    // eyes are where a hurried forger goes wrong first: one grows, and they stop agreeing about where to look
+    eye(x, y, R, plain) { [x, y] = wig(x, y); const k = 1 + r() * j * (plain ? 2.4 : 1.5); if (plain && j < .2) { P.circ(x, y, R, INK); return; } P.path(o => { wob(E(x, y, R * k * 1.05), 1.4, true, .3).forEach((a, i) => i ? o.lineTo(a[0], a[1]) : o.moveTo(a[0], a[1])); }, W1); if (j > .12) { c.strokeStyle = INK; c.lineWidth = .5 + j; c.beginPath(); c.arc(x, y, R * k * 1.05, 0, TAU); c.stroke(); } const a = r() * TAU, d = R * k * .5 * Math.min(1, j * 1.4); P.circ(x + R * .2 * (1 - j) + Math.cos(a) * d, y + Math.sin(a) * d, R * k * (.5 - j * .16), INK); },
+    doze(x, y, s, col = INK, wd = 1.4) { [x, y] = wig(x, y, 2); if (j > .62) { K.lid(x - s * 2, y, s * 1.2, col, wd); K.eye(x + s * 2.2, y, s * .8); } else { K.lid(x - s * 2, y, s, col, wd); K.lid(x + s * 2, y + (r() - .5) * 5 * j, s * (1 + r() * j * .7), col, wd); } },
+    lid(x, y, s, col, wd) { c.strokeStyle = col; c.lineWidth = wd; c.stroke(path(wob(E(x, y, s, s, 0, 24).slice(1, 12), 1.5, false, .5), false)); },
+    smile(x, y, s, col = INK) { [x, y] = wig(x, y, 2); if (j > .55) { const a = []; for (let i = 0; i <= 8; i++) a.push([x - s * 1.7 + i * s * .42, y + 1 + (i % 2 ? 1.6 : -1)]); c.strokeStyle = col; c.lineWidth = 1.5; c.stroke(path(a, false)); } else K.lid(x, y, s * (1 + j * .5), col, 1.4); }
+  };
+  const D = COPY[n].d, S = COPY[n].s(p, v); D(K, p, -1, v);
+  S.forEach(([pts], i) => {
+    const col = cols[i], a = pts.map(ext);
+    if (col) { const o = lay(a, col, 4, true), wrong = col !== C.colors[i], m = wrong ? 3 : q < .3 ? 2 : q < .55 ? 1 : 0, low = o.filter(t => Math.abs(t[0]) < X - 3 && t[1] < Y - 8), b = box(o); const ed = low.filter(t => t[1] > (b[1] + b[3]) / 2); for (let k = 0; k < m && low.length; k++) { const t = (ed.length ? ed : low)[Math.floor(r() * (ed.length || low.length))]; drips.push([t[0], t[1] - 1, (wrong ? 11 : 6) + r() * (6 + j * 16), 1.1 + r() * 1.1 + j * .6, col]); } }
+    else { c.setLineDash([2.5, 3]); c.strokeStyle = INK; c.lineWidth = 1; c.stroke(path(wob(a, 3, true))); c.setLineDash([]); }
+    D(K, p, i, v);
+  });
+  for (const [x, y, l, wd, col] of drips) { c.strokeStyle = c.fillStyle = col; c.lineWidth = wd; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - .5), y + l); c.stroke(); c.beginPath(); c.ellipse(x, y + l, wd * .95, wd * 1.35, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,250,235,.55)'; c.beginPath(); c.arc(x - wd * .3, y + l - .3, wd * .28, 0, TAU); c.fill(); }
+  if (q < .5) { const paw = (x, y, s, a, col) => P.at(x, y, s, a, () => { c.globalAlpha = .82; c.fillStyle = col; c.beginPath(); c.ellipse(0, 2, 5, 4, 0, 0, TAU); c.fill(); for (let i = -1; i <= 1; i++) { c.beginPath(); c.ellipse(i * 4.3, -4 + Math.abs(i) * 1.4, 1.8, 2.5, i * .4, 0, TAU); c.fill(); } c.globalAlpha = 1; }); const col = () => cols[Math.floor(r() * 5)] || C.pots[0]; const e = r() < .5 ? -1 : 1; paw(e * (X - 12), Y - 13, 1, e * .4, col()); if (q < .25) { paw(e * (X - 27), Y - 9, .85, e * -.2, col()); for (let i = 0; i < 16; i++) { c.fillStyle = col(); const a = r() * TAU, d = 4 + r() * 13; c.beginPath(); c.arc(-e * (X - 20) + Math.cos(a) * d, -Y + 20 + Math.sin(a) * d, .5 + r() * 1.6, 0, TAU); c.fill(); } } }
+  finish(P, w, h); if (fakes.size > 60) fakes.delete(fakes.keys().next().value); fakes.set(key, P.cv); return P.cv;
 }
 
 /* ---------- materials ---------- */
@@ -336,6 +462,7 @@ const M = {
   cream: once(() => std('#fbeee3', .5, 0, .3)),
   ink: once(() => std('#3a1430', .45, 0, .4)),
   gem: once(() => std('#2fd0c4', .08, .25, 1.3, { flatShading: true, emissive: MH.col('#0c6f6c'), emissiveIntensity: .6 })),
+  potato: once(() => std('#c08a52', .85, 0, .1)), twig: once(() => std('#7a4a2c', .8, 0, .1)), sprout: once(() => std('#8fc25a', .6, 0, .2)),
   paper: once(() => std('#fdf3e6', .7, 0, .25, { flatShading: true, side: T.DoubleSide }))
 };
 
@@ -482,6 +609,48 @@ function vase(seed) {
   return group([[vgeo[i], vmat[k] || (vmat[k] = vaseMat(k))]], 'vase');
 }
 
+/* ---------- dummies left on plinths: a stuffed sock for a vase, a gilded potato for a statuette ---------- */
+function sock(q, seed) {
+  const j = 1 - q, p = VP[seed % VP.length], r = rng(seed * 9 + 5 + Math.round(q * 4)), rad = [];
+  // the leg stands up, the foot sticks out in front: tucked in when neat, flopping about when not
+  const foot = .1 + j * .24, sl = j * j * .2, pts = V3([[foot + .03, .075, j * .07], [foot * .55, .085, j * .03], [.02, .1, 0], [-.03 - j * .02, .2, 0], [-.01 - sl * .3, .34, sl * .15], [.02 - sl * .7, .47 - j * .03, sl * .6], [.02 - sl * 1.5, .59 - j * .09, sl * 1.2]]), cv = new T.CatmullRomCurve3(pts), n = 60, m = 24, geo = new T.TubeGeometry(cv, n, 1, m), a = geo.attributes.position, L = 1 / n;
+  const prof = new T.SplineCurve(V2([[0, .02], [.05, .066], [.16, .085], [.32, .13], [.48, .185 - j * .05], [.62, .165 - j * .045], [.76, .092 + j * .025], [.88, .086 + j * .03], [1, .125]]));
+  for (let i = 0; i <= n; i++) { const c = cv.getPointAt(i * L), R = prof.getPoint(i * L).y; for (let k = 0; k <= m; k++) { const id = i * (m + 1) + k, t = k / m * TAU, lump = 1 + j * .11 * Math.sin(i * .5 + t * 2 + seed) + j * .06 * Math.sin(i * 1.3 - t * 3); a.setXYZ(id, c.x + (a.getX(id) - c.x) * R * lump, Math.max(.004, c.y + (a.getY(id) - c.y) * R * lump), c.z + (a.getZ(id) - c.z) * R * lump); } }
+  geo.computeVertexNormals(); for (let i = 0; i <= n; i++) { const N = geo.attributes.normal, x = i * (m + 1), y = x + m, v = new T.Vector3(N.getX(x) + N.getX(y), N.getY(x) + N.getY(y), N.getZ(x) + N.getZ(y)).normalize(); N.setXYZ(x, v.x, v.y, v.z); N.setXYZ(y, v.x, v.y, v.z); }
+  // knitted stripes, then vase paint on top (u runs toe to cuff)
+  const W = 512, H = 256, c = canvas(W, H), g = c.getContext('2d'), wv = (x, f) => (Math.sin(x * f + seed) + Math.sin(x * f * 2.7)) * j * 9; g.fillStyle = mix(p[0], '#fbeee3', j * .25); g.fillRect(0, 0, W, H);
+  const ring = (x, wd, k) => { g.strokeStyle = k; g.lineWidth = wd; g.beginPath(); for (let y = -6; y <= H + 6; y += 6) g.lineTo(x + Math.sin(y / H * TAU + x) * j * 9, y); g.stroke(); };
+  ring(0, 70, p[2]); ring(120, 60, dark(p[0], .15)); for (const [x, wd, k] of [[178, 8, p[3]], [330, 8, p[3]], [352, 12, p[1]], [440, 10, p[1]]]) ring(x, wd, k); g.fillStyle = p[2]; g.fillRect(462, 0, 50, H); 
+  g.strokeStyle = p[1]; g.lineWidth = 12 - j * 3; g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= 16; i++) g.lineTo((i % 2 ? 296 : 214) + (r() - .5) * 46 * j, i * 16); g.stroke(); g.fillStyle = p[3]; for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(i * 32 + 16 < H ? 226 + (r() - .5) * 30 * j : 226, i * 32 + 16, 7 + r() * 6 * j, 0, TAU); g.fill(); }
+  for (let x = 0; x < W; x += 5) { g.fillStyle = x > 455 ? (x % 10 ? 'rgba(60,10,30,.05)' : 'rgba(255,255,255,.1)') : x % 10 ? 'rgba(40,10,30,.07)' : 'rgba(255,255,255,.07)'; g.fillRect(x, 0, 2.5, H); } g.fillStyle = 'rgba(40,10,30,.13)'; for (let y = 0; y < H; y += 8) g.fillRect(462, y, 50, 3);
+  const B = Build(), e = cv.getPointAt(1), t = cv.getTangentAt(1), qn = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), t), eu = new T.Euler().setFromQuaternion(qn);
+  B.add(new T.TorusGeometry(.118, .021, 10, 30), 'cream', e.x, e.y, e.z, eu.x, eu.y, eu.z); B.add(new T.CircleGeometry(.112, 24), 'ink', e.x - t.x * .012, e.y - t.y * .012, e.z - t.z * .012, eu.x, eu.y, eu.z);
+  if (q < .7) B.add(new T.BoxGeometry(.012, .1, .1), 'coral', .115 - j * .03, .33, .02, 0, 0, .1 - j * .2); // a hopeful patch
+  if (q < .4) for (let i = 0; i < 7; i++) B.add(sball(), 'cream', e.x + (r() - .5) * .12, e.y + .015 + r() * .035, e.z + (r() - .5) * .12, 0, 0, 0, .035 + r() * .02); // the stuffing is getting out
+  return [[geo, std('#ffffff', .85, 0, .12, { map: tex(c) })]].concat(B.done());
+}
+function potato(q, seed) {
+  const j = 1 - q, r = rng(seed * 5 + 2), B = Build(), G = (x, y, z) => 1 + .09 * Math.sin(x * 3.1 + seed) + .08 * Math.sin(y * 3.7 + 1 + z) + .06 * Math.sin(z * 4.3 + 2 + x * 2);
+  const spud = f => { const s = new T.SphereGeometry(1, 40, 28), a = s.attributes.position; for (let i = 0; i < a.count; i++) { let x = a.getX(i), y = a.getY(i), z = a.getZ(i), k = G(x, y, z) * f(x, y, z); a.setXYZ(i, x * k * .125 + y * y * .018, y * k * .175, z * k * .12); } s.computeVertexNormals(); return s; };
+  const lean = j * .42, y = .285 - j * .03; disc(B, q < .3 ? 'paper' : 'marble', .15, .045); disc(B, 'brass', .1, .028, .045); B.add(spud(() => 1), 'potato', 0, y, 0, lean * .5, 0, -lean);
+  // gold paint starts at the top and gets as far down as time allowed, with runs
+  const line = .82 - q * 2, paint = spud((x, yy, z) => { const a = Math.atan2(z, x), edge = line + .1 * Math.sin(a * 3 + 1) - .34 * Math.pow(Math.max(0, Math.sin(a * 5 + .6)), 6); return yy > edge ? 1.035 : .9; }); B.add(paint, 'brass', 0, y, 0, lean * .5, 0, -lean);
+  // potato eyes, of the vegetable kind
+  for (const [a, h] of [[.3, .2], [-.75, -.25], [2.1, .35], [3.6, -.1], [.9, -.45]]) { const k = Math.sqrt(1 - h * h) * 1.02, x = Math.cos(a) * k, z = Math.sin(a) * k, s = G(x, h, z) * 1.02, px = x * s * .125 + h * h * .018, py = h * s * .175, C = Math.cos(-lean), S = Math.sin(-lean); B.add(sball(), 'ink', px * C - py * S, y + px * S + py * C, z * s * .12, 0, -a, 0, .006, .009, .016); }
+  // a heroic pose in twigs
+  const arm = (s, hy, hx, sag) => B.add(tube([[0, y + .05 - s * lean * .06, s * .1], [.01, y + .02 + hy * .3 - sag, s * .175], [hx, y + hy - sag * 2, s * (.2 + sag * .4)]], .011, 16), 'twig');
+  arm(1, .21, .04, j * .1); if (q > .2) arm(-1, .03, .08, j * .07); else B.add(tube([[.12, .06, -.13], [.2, .055, -.08]], .011, 6), 'twig');
+  if (q > .55) { B.add(ball(), 'gem', .04, y + .225, .2 + j * .02, 0, 0, 0, .03); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; B.add(sball(), 'teal', Math.cos(a) * .073 + .012 + lean * .13, y + .137, Math.sin(a) * .07, 0, -a, .7, .02, .034, .012); } } // laurels
+  else for (const [x, z, k] of [[.02, .02, 1], [-.03, -.02, .7]]) { B.add(tube([[x + lean * .15, y + .15, z], [x + lean * .19, y + .19 * 1.05, z * 1.4]], .008, 6), 'sprout'); B.add(sball(), 'sprout', x + lean * .19 + .012, y + .2 + k * .01, z * 1.4, 0, 0, .6, .024 * k, .01, .014); } // it has started to grow
+  if (q < .35) for (let i = 0; i < 5; i++) B.add(sball(), 'brass', .11 + r() * .05, .05 * (i > 2 ? 0 : 1) + .004, (r() - .5) * .22, 0, 0, 0, .012 + r() * .012, .004, .014 + r() * .01);
+  return B.done();
+}
+const dums = {};
+function dummy(kind, score, seed) {
+  const q = Math.round(Math.max(0, Math.min(1, +score || 0)) * 4) / 4, s = norm(seed) % 5, k = (kind === 's' ? 's' : 'v') + q + '|' + s;
+  return group(dums[k] || (dums[k] = (kind === 's' ? potato : sock)(q, s)), 'dummy');
+}
+
 /* ---------- tileable surfaces, one map tile per repeat ---------- */
 const wallC = () => {
   const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(3); g.fillStyle = '#e2705c'; g.fillRect(0, 0, S, S);
@@ -507,7 +676,7 @@ const rugC = () => { // teal rug: feather-and-bead border round a small sun of f
 };
 
 MH.art = {
-  paint, title: s => WORKS[Math.abs(Math.floor(s || 0)) % WORKS.length][0], works: WORKS.length,
+  paint, copyShapes, fake, dummy, title: s => WORKS[Math.abs(Math.floor(s || 0)) % WORKS.length][0], works: WORKS.length,
   sculpture: k => make(SCULPT, 'sculpture', k), trinket: s => make(TRINK, 'trinket', s), vase, mats: M, env,
   wallTex: once(() => tex(wallC(), true)), floorTex: once(() => tex(floorC(), true)), rugTex: once(() => tex(rugC(), true))
 };

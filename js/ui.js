@@ -9,7 +9,7 @@ const fmt=t=>`${t/60|0}:${String(t%60|0).padStart(2,'0')}`;
 const INK='#2b0a16',CREAM='#fbeee3',TEAL='#2fd0c4',GOLD='#ffcf6b',AMBER='#ffb84d',RED='#ff4d5e';
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 // Upgrades: key, name, what it does, first price (level 2 costs double)
-const UP=[['claw','Soft socks','Your footsteps carry less far',300],['talon','Quick paws','Lift art faster, wider safe notches',400],['bag','Silk satchel','Loot slows you down less',350],['pocket','Deep pocket','One more trinket on every job',250]];
+const UP=[['claw','Soft socks','Your footsteps carry less far',300],['talon','Quick paws','Easier stealing games, wider safe notches',400],['bag','Silk satchel','Loot slows you down less',350],['pocket','Deep pocket','One more trinket on every job',250]];
 const price=(save,k)=>{const u=UP.find(u=>u[0]==k),v=save?.up?.[k]||0;return u&&v<2?u[3]*(v+1):null};
 
 // The bunnies come from actors.js; this list only stands in when it is missing
@@ -42,13 +42,13 @@ const cap=k=>touch?`<kbd class="b">${NAME[k]}</kbd>`:`<kbd>${k}</kbd>`;
 const words=s=>!touch?String(s):String(s).replace(/\s*\(F( or click)?\)/g,'').replace(/\b(Hold|hold) Shift\b/g,(_,a)=>(a=='Hold'?'Tap':'tap')+' Sneak').replace(/\b(Hold|hold|Press|press|Tap|tap) (E or Space|E|Q|F|Shift)\b/g,(_,a,k)=>`${a} ${NAME[k[0]=='S'?'Shift':k[0]]}`);
 
 // ---------- panels ----------
-function setMode(m){mode=m;body.classList.toggle('playing',m=='play');if(m!='play')release()}
+function setMode(m){mode=m;if(m!='play')placeCard(false);body.classList.toggle('playing',m=='play');if(m!='play')release()}
 function show(cls,html){setMode('panel');ui.className=cls;ui.innerHTML=html;ui.hidden=false;shownAt=performance.now()}
 function hide(){ui.hidden=true;ui.innerHTML='';ui.className=''}
 const focusMain=()=>(ui.querySelector('.go')||ui.querySelector('button'))?.focus({preventScroll:true});
 function dialog(title,html){show('over',`<div class="card" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${title}</h2>${html}</div>`);ui.scrollTop=0;focusMain()}
-const controls=()=>`<dl class="ctl">${(touch?[['<kbd class="b">Stick</kbd>','Walk'],['<kbd class="b">Drag</kbd>','Look around, anywhere else on the screen'],[cap('E'),'Hold to take. Tap to crack, switch or pose'],[cap('Shift'),'Walk without a sound'],[cap('F'),'Throw a lure where you look'],[cap('Q'),'One puff per job, shakes off a chase']]
- :[['<kbd>Mouse</kbd>','Look around, or left and right arrows'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk without a sound'],[kbd('E','Space'),'Hold to take. Press to crack, switch or pose'],[kbd('F','Click'),'Throw a lure where you look'],[kbd('Q'),'One smoke puff per job, shakes off a chase'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+const controls=()=>`<dl class="ctl">${(touch?[['<kbd class="b">Stick</kbd>','Walk'],['<kbd class="b">Drag</kbd>','Look around, anywhere else on the screen'],[cap('E'),'Take, crack, switch or pose'],[cap('Shift'),'Walk without a sound'],[cap('F'),'Throw a lure where you look'],[cap('Q'),'One puff per job, shakes off a chase']]
+ :[['<kbd>Mouse</kbd>','Look around, or left and right arrows'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk without a sound'],[kbd('E','Space'),'Take, crack, switch or pose'],[kbd('X'),'Back out of a stealing game'],[kbd('F','Click'),'Throw a lure where you look'],[kbd('Q'),'One smoke puff per job, shakes off a chase'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
 function menu(s){
   if(s)save=s;cur=null;const first=ui.className!='menu',y=first?0:ui.scrollTop,LV=levels(),best=save.best||{},open=i=>!i||!!best[i-1];
@@ -101,7 +101,7 @@ const tell={
  look:()=>[touch?ic('look'):'<kbd>Mouse</kbd>',touch?'Drag on the right side of the screen to look around.':viewLocked?'Move the mouse to look around.':'Drag with the mouse to look around, or press the left and right arrows.'],
  move:()=>[touch?ic('move'):kbd('W','A','S','D'),touch?'Push the stick to walk. You go where you look.':'Walk. You go where you look.'],
  sneak:()=>[cap('Shift'),(touch?'Tap Sneak, then walk.':'Hold Shift while you walk.')+' Wardens hear normal footsteps.'],
- take:W=>MHnear?.type=='loot'||W.p.taking>0?[cap('E'),`Keep holding ${K('E')} until it comes loose.`]:[ic('eye1'),'Follow the gold marker to the prize. Stay out of the lantern light.'],
+ take:W=>MHnear?.type=='loot'||W.p.taking>0?[cap('E'),MH.games?`${touch?'Tap':'Press'} ${K('E')} to take it. Each piece is a quick little game.`:`Keep holding ${K('E')} until it comes loose.`]:[ic('eye1'),'Follow the gold marker to the prize. Stay out of the lantern light.'],
  escape:()=>[ic('rope'),'You have it. Follow the teal marker to the rope and climb out.']};
 let looked=false,lookToast=false,viewLocked=true,MHnear=null;
 function coach(W,view,dt){
@@ -116,13 +116,21 @@ function coach(W,view,dt){
     if(prizeOf(W)?.got)done.look=done.move=done.sneak=done.take=true;
     const n=STEPS.findIndex(s=>!done[s]);
     if(n!=step){if(n>step&&step>=0&&cardKey)okT=.7;step=n;if(n==1)C.walk=0}
-    if(okT>0){okT-=dt;$('#coach').classList.add('ok');if(okT>0&&!W.crack)return}
+    if(okT>0){okT-=dt;$('#coach').classList.add('ok');if(okT>0&&!W.crack&&!W.job)return}
     $('#coach').classList.remove('ok');
     if(n>=0){const [k,t]=tell[STEPS[n]](W);key='c'+n+touch+t;html=`<span class="k">${k}</span><div><p>${t}</p><div id="dots" aria-hidden="true">${STEPS.map((_,i)=>`<i class="${i<n?'d':i==n?'c':''}"></i>`).join('')}</div></div>`}
   }else if(tipT>0){tipT-=dt;const t=W.L?.tip||levels()[W.i]?.tip;if(t){key='t'+touch;html=`<p>${esc(words(t))}</p>`}}
-  if(W.crack)key=html=''; // the dial needs the room
+  if(W.crack||W.job)key=html=''; // the dial needs the room
   if(key!=cardKey){cardKey=key;const c=$('#coach');c.classList.remove('ok');c.innerHTML=html;c.hidden=!html}}
 const hintHTML=n=>n=='noticed'?`<span class="k">${ic('eye1')}</span><p>A warden is noticing you. Back out of the light before the eye fills.</p>`:cur?.smokeN?`<span class="k">${cap('Q')}</span><p>Run! Get out of sight, or use smoke.</p>`:`<span class="k">${ic('eye2')}</span><p>Run! Put walls between you and get out of sight.</p>`;
+// ---------- the card a stealing game is played on ----------
+let card=null;
+function placeCard(on){
+  if(!on){if(card){card=null;body.classList.remove('job')}return}
+  const low=vh<500,wide=vw>900&&!low,k=low?Math.min((vh-20)/276,(vw*.5)/320,1):touch||!wide?Math.min((vw-20)/320,vh*.44/276,1.35):clamp(Math.min(vw*.3/320,vh*.46/276),1,1.5);
+  const w=320*k,ht=276*k,x=low?vw-sa.r-w:wide?Math.min(vw-sa.r-w-24,vw/2+Math.max(150,vw*.12)):(vw-w)/2,y=low?(vh-ht)/2:wide?Math.min(vh-ht-90,Math.max(sa.t+mapR*2+70,(vh-ht)/2)):vh-sa.b-ht;
+  if(!card){body.classList.add('job');set(el.lv,touch?'Back out':'<kbd>X</kbd>Back out',1)}
+  if(!card||card.x!=x||card.y!=y||card.w!=w){card={x,y,w,h:ht};el.lv.style.left=(low?x-el.lv.offsetWidth-10:x)+'px';el.lv.style.top=(low?y+ht-48:y-54)+'px';document.documentElement.style.setProperty('--job',(vh-y)+'px');document.documentElement.style.setProperty('--jobw',(vw-x)+'px')}}
 const giveHint=n=>{if(!seenHint[n]){seenHint[n]=1;hint=n;hintT=5}};
 function say(t){t=words(t);if(!t||mode!='play'&&!cur)return;const L=cur?.L||levels()[cur?.i];if(L&&t==words(L.tip||''))return; // the job tip has its own card
   lookToast=false;const s=$('#say');s.textContent=t;s.hidden=false;sayT=1.8+t.length*.05}
@@ -192,7 +200,7 @@ function eye(x,y,s,lvl,hot){const c=hot?RED:AMBER,o=.25+.75*lvl;g.save();g.trans
 // (kept clear of the HUD: extra is how far inside the outer ring to stay)
 function edge(rel,extra){const low=vh<500,ix=(touch&&low?192:52)+extra,top=(touch&&!low?160:46)+extra,bot=(touch&&!low?276:low?84:96)+extra,dx=Math.sin(rel),dy=-Math.cos(rel),cx=vw/2,cy=(top+vh-bot)/2,k=Math.min((cx-ix)/Math.max(1e-4,Math.abs(dx)),(vh-bot-top)/2/Math.max(1e-4,Math.abs(dy)));return{x:cx+dx*k,y:cy+dy*k,a:Math.atan2(dy,dx)}}
 let blocks=[],blockT=0;
-function measure(dt){if((blockT-=dt)>0)return;blockT=.4;const m=mapR*2;blocks=[{l:vw-sa.r-m,r:vw,t:0,b:sa.t+m+52}];for(const n of ['#obj','#state','#kc']){const r=$(n).getBoundingClientRect();if(r.width)blocks.push({l:r.left,r:r.right,t:r.top,b:r.bottom})}}
+function measure(dt){if((blockT-=dt)>0)return;blockT=.4;const m=mapR*2;blocks=[{l:vw-sa.r-m,r:vw,t:0,b:sa.t+m+(touch&&vh<500?0:52)}];for(const n of ['#obj','#state','#kc','#sys']){const r=$(n).getBoundingClientRect();if(r.width)blocks.push({l:r.left,r:r.right,t:r.top,b:r.bottom})}}
 const PX=46,PY=44,under=q=>blocks.find(b=>q.x>b.l-PX&&q.x<b.r+PX&&q.y>b.t-PY&&q.y<b.b+PY);
 function clearOf(q){for(let i=0;i<3;i++){const b=under(q);if(!b)break;const c=[[b.l-PX-q.x,0],[b.r+PX-q.x,0],[0,b.b+PY-q.y]].filter(([x])=>q.x+x>40&&q.x+x<vw-40).sort((m,n)=>Math.hypot(...m)-Math.hypot(...n))[0];if(!c)break;q={...q,x:q.x+c[0],y:q.y+c[1]}}return q}
 const onScreen=(q,m)=>q&&!q.behind&&q.x>m&&q.x<vw-m&&q.y>m&&q.y<vh-m;
@@ -204,7 +212,7 @@ function wardens(W,view){const p=W.p,ps=view.project(p.x,p.y+.8,p.z);
     g.save();g.translate(e.x,e.y);g.rotate(e.a);g.fillStyle=hot?RED:AMBER;g.beginPath();g.moveTo(s*2.8,0);g.lineTo(s*1.1,-s*1.5);g.lineTo(s*1.1,s*1.5);g.closePath();g.lineWidth=4;g.strokeStyle=INK;g.stroke();g.fill();g.restore();eye(e.x,e.y,s,lvl,hot)};
   for(const o of W.gs)each(o,o.kind=='beetle'?1:1.85);for(const c of W.cams)each(c,.6)}
 
-function pin(W,view){const pz=prizeOf(W);if(!pz||W.crack)return;const out=pz.got,o=out?W.ex:pz,p=W.p,d=hyp(o,p);if(d<(out?1.2:2.4))return;
+function pin(W,view){const pz=prizeOf(W);if(!pz||W.crack||W.job)return;const out=pz.got,o=out?W.ex:pz,p=W.p,d=hyp(o,p);if(d<(out?1.2:2.4))return;
   const col=out?TEAL:GOLD,q=view.project(o.x+(out?0:(o.nx||0)*.5),o.y+(out?1.6:pz.k=='f'?2.7:2.1),o.z+(out?0:(o.nz||0)*.5)),bob=calm.matches?0:Math.sin(time*3)*3,m=touch?70:62;let x,y,a=null;
   if(onScreen(q,m)){const c=clearOf(q);x=c.x;y=c.y;if(c==q)y+=bob;else a=Math.atan2(q.y-y,q.x-x)}else{const e=clearOf(edge(Math.atan2(o.z-p.z,o.x-p.x)-view.yaw,vh<500?26:44));x=e.x;y=e.y;a=e.a}
   g.save();g.translate(x,y);if(a!=null){g.save();g.rotate(a);g.fillStyle=col;g.beginPath();g.moveTo(31,0);g.lineTo(17,-11);g.lineTo(17,11);g.fill();g.restore()}
@@ -213,11 +221,12 @@ function pin(W,view){const pz=prizeOf(W);if(!pz||W.crack)return;const out=pz.got
   font(14,800);g.textAlign='center';g.textBaseline='middle';const t=(out?'Rope ':'Prize ')+Math.round(d)+' m',ty=a!=null&&Math.sin(a)>.5?-28:29,w=g.measureText(t).width+14;box(-w/2,ty-11,w,22,7,'#2b0a16e0');g.fillStyle=col;g.fillText(t,0,ty+1);g.restore()}
 
 function prompts(W,view){const p=W.p,n=view.near,at=(o,up)=>{const q=view.project(o.x,(o.y??p.y)+up,o.z);return q&&!q.behind?q:{x:vw/2,y:vh*.45}};
-  if(W.crack)return;
+  if(W.crack||W.job)return;
   if(p.pose){const q=at(p,1.9);return bubble(q.x,q.y,['Posing. Walk to step down'])}
   if(n){const press=t=>['Press',{k:K('E')},t].map((s,i)=>touch&&!i?'Tap':s);let q;
-    if(n.type=='loot'){let l=null,b=1e9;for(const x of W.loot)if(!x.got){const d=hyp(x,n);if(d<b){b=d;l=x}}q=at(n,l?.k=='f'?2.5:2);return bubble(q.x,q.y,['Hold',{k:K('E')},'to take'],l?`${l.n}, ${l.v} coins`:n.label,p.taking||0)}
+    if(n.type=='loot'){let l=null,b=1e9;for(const x of W.loot)if(!x.got){const d=hyp(x,n);if(d<b){b=d;l=x}}q=at(n,l?.k=='f'?2.5:2);return bubble(q.x,q.y,MH.games?press('to take'):['Hold',{k:K('E')},'to take'],l?`${l.n}, ${l.v} coins`:n.label,p.taking||0)}
     if(n.type=='safe'){q=at(n,1.7);return bubble(q.x,q.y,press('to crack the safe'))}
+    if(n.type=='paint'){q=at(n,2.5);return bubble(q.x,q.y,press('to hang a copy'),'The empty frame gives you away')}
     if(n.type=='switch'){q=at(n,1.9);return bubble(q.x,q.y,press('to cut the power'))}
     if(n.type=='pose'){q=at(n,1.7);return bubble(q.x,q.y,press('to pose as a statue'))}
     q=at(n,1.8);return bubble(q.x,q.y,press(n.label||'to use'))}
@@ -266,19 +275,21 @@ function minimap(W,view){const R=mapR,cx=vw-sa.r-R,cy=sa.t+R,p=W.p,span=R<60?7:8
 function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1);last=now;time+=dt;
   const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu'&&tab=='how')menu()}
   size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;if(cur!==W)play(W);
-  viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W);if(W.status&&W.status!='play'){$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
+  viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W);if(W.status&&W.status!='play'){placeCard(false);$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
   coach(W,view,dt);if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;
+  placeCard(!!view.game);
   measure(dt);pin(W,view);prompts(W,view);wardens(W,view);minimap(W,view);if(W.crack)dial(W);
   if(C.yaw>.6&&!looked){looked=true;if(lookToast){lookToast=false;sayT=0;$('#say').hidden=true}}
   if(!looked&&!viewLocked&&!touch&&!coaching&&sayT<=0&&!lookToast&&unlockT<1&&(unlockT+=dt)>.8){say('Drag to look around, or use the arrow keys');sayT=8;unlockT=1;lookToast=true}}
 
 function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('2d');
-  el={ob:$('#obj b'),os:$('#obj small'),st:$('#state'),vig:$('#vig'),tc:$('#tc'),sc:$('#sc'),kc:$('#kc'),bP:$('#bP'),bM:$('#bM'),tT:$('#tT'),tS:$('#tS'),tN:$('#tN'),tA:$('#tA')};
+  el={ob:$('#obj b'),os:$('#obj small'),st:$('#state'),vig:$('#vig'),tc:$('#tc'),sc:$('#sc'),kc:$('#kc'),bP:$('#bP'),bM:$('#bM'),tT:$('#tT'),tS:$('#tS'),tN:$('#tN'),tA:$('#tA'),lv:$('#leave')};
+  el.lv.onpointerdown=e=>{e.preventDefault();h.leave?.()};el.lv.onclick=e=>{el.lv.blur();if(!e.detail)h.leave?.()};
   el.bP.innerHTML=ic('pause');el.kc.innerHTML=ic('key')+'<span>Key</span>';el.tT.innerHTML=ic('trinket')+'Trinket';el.tS.innerHTML=ic('smoke')+'Smoke';el.tN.innerHTML=ic('sneak')+'Sneak';el.tA.innerHTML=ic('act')+'Act';
   touch=matchMedia('(pointer:coarse)').matches;body.classList.toggle('touch',touch);
   addEventListener('pointerdown',e=>{if(e.pointerType=='touch')body.classList.add('touch');else if(e.pointerType=='mouse')body.classList.remove('touch')},true);
   ui.addEventListener('click',click);ui.addEventListener('keydown',panelKeys);
   el.bP.onclick=()=>{el.bP.blur();h.pause?.()};el.bM.onclick=()=>{el.bM.blur();MH.audio?.unlock();h.mute?.()};pad()}
 
-MH.ui={init,menu,play,pause,win,lose,frame,say,hide,UP,price,get mode(){return mode}};
+MH.ui={init,menu,play,pause,win,lose,frame,say,hide,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
 })();

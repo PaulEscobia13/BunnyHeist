@@ -43,32 +43,85 @@ window.MH = window.MH || {};
   const isTouch = () => document.body.classList.contains('touch');
 
   function clear() {
+    endGame(false);
     for (const o of [world, actors]) if (o) { scene.remove(o.group); o.dispose(); }
     if (hero) { scene.remove(hero.group); hero.dispose?.(); }
     world = actors = hero = null;
   }
   function build(i) {
     clear();
-    W = MH.core.create(i, save.up);
+    W = MH.core.create(i, save.up); missed.clear();
     world = MH.world.build(W); actors = MH.actors.create(W, save.who);
     scene.add(world.group, actors.group);
     yaw = W.start.a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0;
     look.set(W.p.x, W.p.y + .9, W.p.z);
   }
-  function resetInput() { for (const k in keys) keys[k] = 0; stick.x = stick.y = 0; holdT = false; }
+  function resetInput() { for (const k in keys) keys[k] = 0; stick.x = stick.y = 0; holdT = false; ptr.down = ptr.fresh = pressed = false; ptr.id = null; ptr.num = 0; }
+
+  // ---------- stealing mini-games ----------
+  // core sets W.job; the game runs on the overlay card while the museum carries on, then its score goes back to core.
+  const missed = new Map();
+  let game = null, gameJob = null, relock = false, soft = false, still = 0, pressed = false;
+  const ptr = { x: NaN, y: NaN, down: false, fresh: false, id: null, num: 0 };
+  function endGame(back) {
+    if (game && !game.over) game.cancel();
+    const had = !!gameJob; game = gameJob = null; pressed = false; ptr.down = ptr.fresh = false; ptr.id = null;
+    if (!had) return;
+    still = .25; // a key still held from the game must not send the bunny running
+    if (back && relock && mode === 'play' && !document.hidden) { soft = true; lock(); }
+    relock = false;
+  }
+  function syncGame() {
+    if (mode === 'pause') return; // the game waits on its card
+    const job = mode === 'play' ? W.job : null; if (job === gameJob) return;
+    if (!job) return endGame(true);
+    if (game && !game.over) game.cancel();
+    const w = W, copy = job.game === 'copycat' && MH.art.copyShapes ? MH.art.copyShapes(job.seed) : null;
+    pressed = false; ptr.num = 0; gameJob = job;
+    game = MH.games.start(job.game, {
+      seed: job.seed, ease: Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), // kinder after each miss
+       touch: isTouch(), ...(copy ? { shapes: copy.shapes, palette: copy } : {}),
+      onNoise: r => { if (w === W) MH.core.jobNoise(W, r); },
+      onDone: (score, extra) => { if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) MH.core.finishJob(W, score, extra); }
+    });
+    if (!game) return MH.core.cancelJob(W);
+    if (locked) { relock = true; unlock(); } // the mouse is needed on the card
+  }
+  function leaveGame() { if (mode === 'play' && W.job && !(game && game.result !== null)) MH.core.cancelJob(W); }
+  const gameInput = { ax: 0, ay: 0, act: false, hold: false, px: null, py: null, pdown: false, num: 0 };
+  function readGame() {
+    const i = gameInput;
+    i.ax = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    i.ay = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    i.act = pressed; i.hold = holdT; i.num = ptr.num; i.px = ptr.x; i.py = ptr.y; i.pdown = ptr.down || ptr.fresh;
+    pressed = ptr.fresh = false; ptr.num = 0; // a quick tap counts for one frame even if it is already over
+    return i;
+  }
+  const onCard = (x, y) => { const c = MH.ui.card && MH.ui.card(); return !!c && x > c.x - 12 && x < c.x + c.w + 12 && y > c.y - 12 && y < c.y + c.h + 12; };
+  addEventListener('pointerdown', e => {
+    if (mode !== 'play' || !gameJob || ptr.id !== null || e.button > 0 || !onCard(e.clientX, e.clientY) || e.target.closest?.('button')) return;
+    ptr.id = e.pointerId; ptr.x = e.clientX; ptr.y = e.clientY; ptr.down = ptr.fresh = true;
+  }, true);
+  addEventListener('pointermove', e => { if (gameJob && (ptr.id === e.pointerId || (ptr.id === null && e.pointerType === 'mouse'))) { ptr.x = e.clientX; ptr.y = e.clientY; } }, true);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (e.pointerId === ptr.id) { ptr.id = null; ptr.down = false; } }, true);
 
   // ---------- flow ----------
+  const refused = () => { if (soft) soft = false; else noLock = true; }; // after a mini-game the browser may want a click first
   const lock = () => {
     if (noLock || isTouch() || !cv.requestPointerLock) return;
-    try { cv.requestPointerLock()?.catch?.(() => { noLock = true; }); } catch { noLock = true; }
+    try { cv.requestPointerLock()?.catch?.(refused); } catch { refused(); }
   };
   const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+  function fill() { // phones: use the whole screen where the browser allows it
+    const d = document.documentElement; if (!isTouch() || document.fullscreenElement || !d.requestFullscreen) return;
+    try { d.requestFullscreen({ navigationUI: 'hide' })?.catch?.(() => {}); } catch {}
+  }
   function start(i) {
-    MH.audio.unlock(); build(i); resetInput(); sneakT = false;
+    fill(); MH.audio.unlock(); build(i); resetInput(); sneakT = false;
     mode = 'play'; MH.ui.play(W); document.activeElement?.blur?.(); lock();
   }
   function pause() { if (mode !== 'play') return; mode = 'pause'; resetInput(); unlock(); MH.ui.pause(W); }
-  function resume() { if (mode !== 'pause') return; mode = 'play'; resetInput(); MH.ui.play(W); document.activeElement?.blur?.(); lock(); }
+  function resume() { if (mode !== 'pause') return; mode = 'play'; resetInput(); MH.ui.play(W); document.activeElement?.blur?.(); if (W.job) relock = !isTouch(); else lock(); }
   function addHero() {
     if (hero) { scene.remove(hero.group); hero.dispose?.(); }
     hero = MH.actors.hero(save.who); hero.group.position.set(W.p.x, W.p.y, W.p.z); scene.add(hero.group);
@@ -98,7 +151,7 @@ window.MH = window.MH || {};
   }
   const mute = () => MH.audio.setMuted(!MH.audio.muted);
   const turn = (dx, dy) => { yaw += dx; pitch = clamp(pitch + dy, -.05, 1.05); };
-  const act = down => { if (down && !holdT && mode === 'play') MH.core.act(W); holdT = down; };
+  const act = down => { if (down && !holdT && mode === 'play') { if (W.job) pressed = true; else MH.core.act(W); } holdT = down; };
   const toss = () => { if (mode === 'play') MH.core.toss(W, yaw); };
   const smoke = () => { if (mode === 'play') MH.core.smoke(W); };
 
@@ -112,26 +165,29 @@ window.MH = window.MH || {};
       else if (e.repeat && e.code === 'Space') e.preventDefault(); // a key still held from play must not press a button
       return;
     }
+    if (W.job && (c === 'Escape' || c === 'KeyX')) return leaveGame();
     if (c === 'Escape' || c === 'KeyP') return pause();
-    if (/^(Arrow|Shift|Key[WASDEFQR])/.test(c)) e.preventDefault();
+    if (/^(Arrow|Shift|Digit[1-4]|Key[WASDEFQR])/.test(c)) e.preventDefault();
     if (e.repeat) return;
     keys[c] = 1;
     if (c === 'KeyE') act(true);
+    if (W.job && /^Digit[1-4]$/.test(c)) ptr.num = +c[5];
     if (c === 'KeyF') toss();
     if (c === 'KeyQ') smoke();
-    if (c === 'KeyR') start(W.i);
+    if (c === 'KeyR' && !W.job) start(W.i);
   });
   addEventListener('keyup', e => { const c = e.code === 'Space' ? 'KeyE' : e.code; keys[c] = 0; if (c === 'KeyE') act(false); });
   addEventListener('blur', resetInput);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   document.addEventListener('pointerlockchange', () => {
     const was = locked; locked = document.pointerLockElement === cv;
-    if (was && !locked) pause();
+    if (locked) soft = false;
+    if (was && !locked && !(mode === 'play' && W.job)) pause();
   });
-  document.addEventListener('pointerlockerror', () => { noLock = true; });
+  document.addEventListener('pointerlockerror', () => { if (!soft) noLock = true; });
   let drag = null;
   cv.addEventListener('pointerdown', e => {
-    if (mode !== 'play' || e.pointerType === 'touch') return;
+    if (mode !== 'play' || e.pointerType === 'touch' || (gameJob && onCard(e.clientX, e.clientY))) return;
     if (locked) { if (e.button === 0) toss(); return; }
     drag = { x: e.clientX, y: e.clientY, far: 0 }; cv.setPointerCapture(e.pointerId);
   });
@@ -145,7 +201,7 @@ window.MH = window.MH || {};
     }
   });
   addEventListener('pointerup', () => {
-    if (drag && drag.far < 6 && mode === 'play') { if (noLock) toss(); else lock(); }
+    if (drag && drag.far < 6 && mode === 'play' && !W.job) { if (noLock) toss(); else lock(); }
     drag = null;
   });
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -179,7 +235,7 @@ window.MH = window.MH || {};
     if (Math.abs(fov - cam.fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
   function menuCam() {
-    const p = W.p, a = W.start.a + (calm ? .45 : .45 + Math.sin(time * .25) * .22), wide = vw > 820;
+    const p = W.p, a = W.start.a + (calm ? .45 : .45 + Math.sin(time * .25) * .22), wide = vw > 820 || vw > vh * 1.3;
     let d = clearDist(p.x, p.y + .9, p.z, Math.cos(a), .12, Math.sin(a), wide ? 2.7 : 2.9);
     cam.position.set(p.x + Math.cos(a) * d, p.y + 1.05, p.z + Math.sin(a) * d);
     // put the bird right of the title on wide screens, above it on narrow ones
@@ -193,6 +249,7 @@ window.MH = window.MH || {};
   const view = { project, yaw: 0, w: 0, h: 0, touch: false, locked: false, near: null };
   const input = { mx: 0, mz: 0, sneak: false, hold: false };
   function readInput(dt) {
+    if (W.job || still > 0) { still -= dt; input.mx = input.mz = 0; input.sneak = false; input.hold = false; return; } // the keys belong to the mini-game
     turn(((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2.4 + stick.x * dt * .9, 0);
     let r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x, f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y;
     const m = Math.hypot(r, f); if (m > 1) { r /= m; f /= m; }
@@ -223,6 +280,7 @@ window.MH = window.MH || {};
       readInput(dt);
       for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { MH.core.step(W, Math.min(left, 1 / 60), input); drain(); }
     }
+    syncGame();
     if (mode === 'end') {
       endT += dt;
       if (endT > .7 && !W.shown) { W.shown = true; unlock(); W.res ? MH.ui.win(W, W.res) : MH.ui.lose(W); }
@@ -234,16 +292,18 @@ window.MH = window.MH || {};
     ren.render(scene, cam);
     view.yaw = yaw; view.w = vw; view.h = vh; view.touch = isTouch(); view.locked = locked;
     view.near = mode === 'play' ? MH.core.near(W) : null;
+    view.game = game && !game.over ? game : null;
     MH.ui.frame(mode === 'menu' ? null : W, view);
+    if (view.game) game.frame(MH.ui.ctx, MH.ui.card(), mode === 'play' ? dt : 0, mode === 'play' ? readGame() : null);
   }
   function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
 
   MH.ui.init({
-    start, resume, menu, pick, buy, pause, mute, act, toss, smoke,
-    sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (mode === 'play') turn(dx * .0062, dy * .005); }
+    start, resume, menu, pick, buy, pause, mute, act, toss, smoke, leave: leaveGame,
+    sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (mode === 'play' && !(gameJob && ptr.id !== null)) turn(dx * .0062, dy * .005); }
   });
   menu();
   requestAnimationFrame(t => { last = t; frame(t); });
   // Handle for testing from the console
-  MH.dbg = { get W() { return W; }, get mode() { return mode; }, start, tick, turn, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam };
+  MH.dbg = { get W() { return W; }, get mode() { return mode; }, get game() { return game; }, start, tick, turn, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam };
 }

@@ -387,7 +387,7 @@ window.MH = window.MH || {};
       glowCard(x + r.nx * .034, cy + h * .25, z + r.nz * .034, r.nx, r.nz, w * 1.7, h * 2.3, shadeOf(l.prize ? '#2fd0c4' : '#ffb066', .55));
       const iw = w - t * 2 - .07, ih = h - t * 2 - .07, ct = tex(MH.art.paint(l.seed, 512, Math.round(512 * ih / iw)), true); ct.anisotropy = 4; keep(ct);
       const m = mesh(keep(new THREE.PlaneGeometry(iw, ih)), keep(new THREE.MeshLambertMaterial({ map: ct, emissive: 0xffffff, emissiveMap: ct, emissiveIntensity: .1 })), x + r.nx * .05, cy, z + r.nz * .05, group, false);
-      m.rotation.y = a; views[l.id] = { l, o: m, x: x + r.nx * .3, y: cy, z: z + r.nz * .3, w: w * .5, h: h * .45, tx, tz, nx: r.nx, nz: r.nz };
+      m.rotation.y = a; views[l.id] = { l, o: m, pic: { ct, iw, ih }, x: x + r.nx * .3, y: cy, z: z + r.nz * .3, w: w * .5, h: h * .45, tx, tz, nx: r.nx, nz: r.nz };
     }
     // fit a group from art.js into a height and width, standing at y=0, with meshes sharing a material merged
     function fit(g, height, width) {
@@ -434,7 +434,7 @@ window.MH = window.MH || {};
           for (const [dx, dz] of DIRS) mould('paint', { ax: x + dx * .28 - dz * .19, az: z + dz * .28 - dx * .19, bx: x + dx * .28 + dz * .19, bz: z + dz * .28 + dx * .19, nx: dx, nz: dz, ya: y, yb: y }, 0, .02, .24, ph - .2, C('#f6cbb5'));
         }
         const o = fit(l.k === 'v' ? MH.art.vase(l.seed) : MH.art.trinket(l.seed), l.k === 'v' ? .74 : .66, .62); add(o, x, y + ph + .045, z);
-        const f = facing(tx, tz, l); o.rotation.y = -Math.atan2(f[1], f[0]); views[l.id] = { l, o, x, y: y + ph + .4, z, w: .3, h: .32, spin: l.k === 's', gy: y + ph + .045 };
+        const f = facing(tx, tz, l); o.rotation.y = -Math.atan2(f[1], f[0]); views[l.id] = { l, o, x, y: y + ph + .4, z, w: .3, h: .32, spin: l.k === 's', gy: y + ph + .045, top: y + ph + .045 };
       } else if (l.k === 'S') {
         const y = floorOf(tx, tz), f = facing(tx, tz, l), a = -Math.atan2(f[1], f[0]), g = new THREE.Group(); add(g, x, y, z); g.rotation.y = a; blob(x, y, z, 1.6);
         // body faces +x in its own space
@@ -638,10 +638,22 @@ window.MH = window.MH || {};
     const dust = add(new THREE.Points(dG, keep(new THREE.PointsMaterial({ map: glowT, size: .05, color: C('#ffe9d0'), transparent: true, opacity: .4, depthWrite: false }))));
 
     const ease = t => t * t * (3 - 2 * t);
+    // what the thief leaves behind: a hand-painted copy in the frame, or a daft stand-in on the pedestal
+    function hang(v) {
+      const f = v.l.fake; v.fake = f; v.pop = 0;
+      if (v.pic) {
+        const { iw, ih } = v.pic, t = tex(MH.art.fake(v.l.seed, f.score, f.picks && f.picks.length ? f.picks : undefined, 384, Math.round(384 * ih / iw)), true); t.anisotropy = 4; keep(t);
+        const m = v.o.material; m.map = m.emissiveMap = t; m.needsUpdate = true; v.o.rotation.z = -(f.tilt || 0) * .55; v.copy = v.o;
+      } else if (MH.art.dummy) { v.copy = fit(MH.art.dummy(v.l.k, f.score, v.l.seed), v.l.k === 'v' ? .7 : .6, .6); add(v.copy, v.o.position.x, v.top, v.o.position.z); v.copy.rotation.y = v.o.rotation.y; }
+    }
     function sync(W, dt, time) {
       for (const id in views) {
         const v = views[id]; if (!v.o) continue;
-        if (v.l.got) { v.gone = Math.min(1, (v.gone || 0) + dt * 5); v.o.scale.setScalar(Math.max(.001, 1 - v.gone)); v.o.visible = v.gone < 1; }
+        if (v.l.state === 'fake' && v.l.fake && v.fake !== v.l.fake) hang(v);
+        if (v.fake && v.copy) {
+          v.pop = Math.min(1, v.pop + dt * 3.2); const p = v.pop, s = p < 1 ? Math.max(.001, 1 - Math.pow(1 - p, 3) * Math.cos(p * 9)) : 1; // plonks into place
+          if (v.copy !== v.o) v.o.visible = false; v.copy.visible = true; v.copy.scale.setScalar(s);
+        } else if (v.l.got) { v.gone = Math.min(1, (v.gone || 0) + dt * 5); v.o.scale.setScalar(Math.max(.001, 1 - v.gone)); v.o.visible = v.gone < 1; }
         else { v.gone = 0; v.o.visible = true; if (v.spin) v.o.rotation.y += dt * .25; }
       }
       if (safe) {
