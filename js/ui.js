@@ -239,13 +239,13 @@ function prompts(W,view){const p=W.p,n=view.near,at=(o,up)=>{const q=view.projec
   if(!W.key)for(const d of W.doors)if(!d.open&&hyp(d,p)<2){const q=at(d,2);return bubble(q.x,q.y,['Locked. Find the brass key'])}
   if(hyp(W.ex,p)<1.6&&!prizeOf(W)?.got){const q=at(W.ex,2);return bubble(q.x,q.y,['Take the prize first'])}}
 
-function dial(W){const c=W.crack,R=vh<280?52:(vh<500&&vw>vh)?62:touch?74:84,x=vw/2+(vw>900?250:0),y=(vh<500&&vw>vh)?vh*.4:vw>900?vh/2:vh*.42,hit=Math.abs(adiff(c.a,c.n))<c.w;
+function dial(W){const c=W.crack,lw=vh<500&&vw>vh,R=lw?clamp((vh-97)/2-24,38,62):touch?74:84,x=vw/2+(vw>900&&!lw?250:0),y=lw?R+34:vw>900?vh/2:vh*.42,hit=Math.abs(adiff(c.a,c.n))<c.w;
   disc(x,y+6,R+24,'#1c051088');disc(x,y,R+24,INK);disc(x,y,R+14,'#a8702c');disc(x,y,R+8,'#d9a441');disc(x,y,R,'#fbeee3');
   g.strokeStyle='#8a5a3c';g.lineWidth=2;g.beginPath();for(let i=0;i<48;i++){const a=i*TAU/48,k=i%4?7:13;g.moveTo(x+Math.cos(a)*(R-3),y+Math.sin(a)*(R-3));g.lineTo(x+Math.cos(a)*(R-k),y+Math.sin(a)*(R-k))}g.stroke();
   g.lineCap='butt';g.strokeStyle=hit?'#0fae78':'#138f87';g.lineWidth=hit?24:20;g.beginPath();g.arc(x,y,R-13,c.n-c.w,c.n+c.w);g.stroke();g.lineCap='round';
   g.save();g.translate(x,y);g.rotate(c.a);g.fillStyle='#c9203a';g.beginPath();g.moveTo(R-2,0);g.lineTo(R*.3,-8);g.lineTo(R*.3,8);g.fill();g.restore();
   disc(x,y,R*.42,INK);for(let i=0;i<3;i++){const px=x+(i-1)*R*.25;g.lineWidth=2;g.strokeStyle='#c98a86';disc(px,y,R*.09,i<c.i?TEAL:'#4a1226');g.beginPath();g.arc(px,y,R*.09,0,TAU);g.stroke()}
-  const lw=vh<300;bubble(lw?x+R+165:x,lw?y+40:y+R+84,touch?['Tap',{k:'Act'},'on the green notch']:['Press',{k:'E'},'on the green notch'],'',0,false)}
+  bubble(x,lw?vh:y+R+84,touch?['Tap',{k:'Act'},lw?'on the green':'on the green notch']:['Press',{k:'E'},'on the green notch'],'',0,false)}
 
 const WALLS='#f',ch=(W,x,z)=>W.R[z]?.[x]??'#';
 function bake(W){const s=16,c=document.createElement('canvas');c.width=W.w*s;c.height=W.h*s;const b=c.getContext('2d');b.scale(s,s);const FL=["#74384a","#97525f","#b8707a"];
@@ -283,7 +283,7 @@ function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1
   size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;if(cur!==W)play(W);
   viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W);if(W.status&&W.status!='play'){placeCard(false);$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
   coach(W,view,dt);if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;
-  placeCard(!!view.game);
+  placeCard(!!view.game);body.classList.toggle('crack',!!W.crack);
   measure(dt);pin(W,view);prompts(W,view);wardens(W,view);minimap(W,view);if(W.crack)dial(W);
   if(C.yaw>.6&&!looked){looked=true;if(lookToast){lookToast=false;sayT=0;$('#say').hidden=true}}
   if(!looked&&!viewLocked&&!touch&&!coaching&&sayT<=0&&!lookToast&&unlockT<1&&(unlockT+=dt)>.8){say('Drag to look around, or use the arrow keys');sayT=8;unlockT=1;lookToast=true}}

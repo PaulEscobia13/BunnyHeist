@@ -114,6 +114,14 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig{display:
 @media(max-height:279px) and (orientation:landscape){#base{width:104px;height:104px}#nub{left:24px;top:24px;width:50px;height:50px}#zone{height:150px}#btns{grid-template-columns:repeat(4,60px);gap:6px}#btns button{width:60px;height:56px;border-radius:14px;font-size:12.5px;gap:1px}
 .touch #talk{left:calc(var(--sl) + 126px);right:calc(var(--sr) + 268px)}#coach,#say{font-size:14px}.m{padding-top:6px;gap:5px}.m h1{font-size:24px}.m .go.big{padding:7px 16px}.m .row button{min-height:40px;padding-block:6px}.cast button{padding:3px 1px}.face{width:28px;height:28px}.face .ic{width:20px;height:20px}.line{font-size:14px}}
 @media(max-height:760px) and (orientation:portrait){.m{padding-top:20vh;gap:10px}}
+@media(max-height:499px) and (orientation:landscape){.crack #obj{display:none}.crack.touch #btns button:not(#tA){visibility:hidden}}
+/* short screens: the label gives way to the status, pause and map */
+@media(max-height:499px) and (orientation:landscape){.touch:not(.job) #tag{max-width:calc(100% - var(--map) - 116px);grid-template-columns:minmax(0,auto) auto}.touch #obj{max-width:100%}.touch #obj b,.touch #obj small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#state{white-space:nowrap}}
+/* short and narrow: small phones held sideways, split screens */
+@media(max-height:499px) and (max-width:680px) and (orientation:landscape){#btns{grid-template-columns:repeat(4,60px);gap:6px}#btns button{width:60px;height:56px;border-radius:14px;font-size:12.5px;gap:1px}
+.touch:not(.job) #state{font-size:0;gap:0;padding:6px}.touch:not(.job) #talk{left:calc(var(--sl) + 122px);right:calc(var(--sr) + var(--map) + 10px);top:calc(var(--st) + 60px);bottom:auto}#coach,#say{font-size:14px;padding:6px 10px}
+#base{width:104px;height:104px}#nub{left:24px;top:24px;width:50px;height:50px}.job #obj{display:none}.m{width:min(440px,80%)}.tabs button{font-size:13px;padding:5px 2px}.cast{grid-template-columns:repeat(6,1fr);gap:4px}.cast button{padding:4px 0;gap:2px;font-size:12px;border-width:2px}.face{width:28px;height:28px}.face .ic{width:20px;height:20px}.m .lead{display:none}}
+@media(max-height:283px) and (max-width:680px) and (orientation:landscape){#coach .k,#dots{display:none}#coach,#say{font-size:13px;line-height:1.2;padding:4px 8px}.touch:not(.job) #talk{top:calc(var(--st) + 54px);gap:4px}}
 @media(max-width:340px){.tabs button{font-size:13px;padding:6px 1px}.m{padding-inline:8px;gap:8px}.m .lead{font-size:14px}.m .go.big{font-size:16px;padding:10px 14px}#base{width:104px;height:104px}#nub{left:24px;top:24px;width:50px;height:50px}#btns{grid-template-columns:60px 60px}#btns button{width:60px;height:60px;font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
@@ -142,12 +150,12 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js"></script>
-<script src="js/core.js"></script>
-<script src="js/minigames.js"></script>
-<script src="js/world.js"></script>
-<script src="js/actors.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/main.js"></script>
+<script src="js/art.js?v=8462732a"></script>
+<script src="js/core.js?v=8462732a"></script>
+<script src="js/minigames.js?v=8462732a"></script>
+<script src="js/world.js?v=8462732a"></script>
+<script src="js/actors.js?v=8462732a"></script>
+<script src="js/audio.js?v=8462732a"></script>
+<script src="js/ui.js?v=8462732a"></script>
+<script src="js/main.js?v=8462732a"></script>
 </body></html>
