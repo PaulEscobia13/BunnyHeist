@@ -215,7 +215,8 @@ async function start(opt) {
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { body = f.gz; h['Content-Encoding'] = 'gzip'; }
     h['Content-Length'] = body.length; res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : body);
   }
-  const web = http.createServer({ maxHeaderSize: 8192, headersTimeout: 10e3, requestTimeout: 15e3, keepAliveTimeout: 5e3, connectionsCheckingInterval: 5e3 }, (req, res) => {
+  // A proxy keeps its connections and reuses them. If we hang up first, a visitor now and then gets a 502, so there we outwait it.
+  const web = http.createServer({ maxHeaderSize: 8192, ...(cfg.proxies ? { keepAliveTimeout: 120e3, headersTimeout: 125e3, requestTimeout: 130e3 } : { headersTimeout: 10e3, requestTimeout: 15e3, keepAliveTimeout: 5e3 }), connectionsCheckingInterval: 5e3 }, (req, res) => {
     req.on('error', () => {}); res.on('error', () => {}); req.resume();
     serve(req, res).catch(e => plain(res, e && e.code === 'ENOENT' ? 404 : 500, e && e.code === 'ENOENT' ? 'Not found' : 'Error'));
   });
