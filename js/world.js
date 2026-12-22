@@ -643,18 +643,24 @@ window.MH = window.MH || {};
       const f = v.l.fake; v.fake = f; v.pop = 0;
       if (v.pic) {
         const { iw, ih } = v.pic, t = tex(MH.art.fake(v.l.seed, f.score, f.picks && f.picks.length ? f.picks : undefined, 384, Math.round(384 * ih / iw)), true); t.anisotropy = 4; keep(t);
-        const m = v.o.material; m.map = m.emissiveMap = t; m.needsUpdate = true; v.o.rotation.z = -(f.tilt || 0) * .55; v.copy = v.o;
+        const m = v.o.material; if (v.real === undefined) v.real = m.map; m.map = m.emissiveMap = t; m.needsUpdate = true; v.o.rotation.z = -(f.tilt || 0) * .55; v.copy = v.o;
       } else if (MH.art.dummy) { v.copy = fit(MH.art.dummy(v.l.k, f.score, v.l.seed), v.l.k === 'v' ? .7 : .6, .6); add(v.copy, v.o.position.x, v.top, v.o.position.z); v.copy.rotation.y = v.o.rotation.y; }
+    }
+    function unhang(v) { // team mode: a stolen piece went back on show
+      if (v.copy === v.o) { const m = v.o.material; m.map = m.emissiveMap = v.real; m.needsUpdate = true; v.o.scale.setScalar(1); } else if (v.copy) group.remove(v.copy);
+      v.fake = v.copy = null; v.gone = 0; v.o.visible = true;
     }
     function sync(W, dt, time) {
       for (const id in views) {
         const v = views[id]; if (!v.o) continue;
+        if (v.fake && v.l.fake !== v.fake) unhang(v);
+        if (W._open && v.pic && v.l.state === 'real' && v.l.tilt !== undefined) v.o.rotation.z = -v.l.tilt * .55;
         if (v.l.state === 'fake' && v.l.fake && v.fake !== v.l.fake) hang(v);
         if (v.fake && v.copy) {
           v.pop = Math.min(1, v.pop + dt * 3.2); const p = v.pop, s = p < 1 ? Math.max(.001, 1 - Math.pow(1 - p, 3) * Math.cos(p * 9)) : 1; // plonks into place
           if (v.copy !== v.o) v.o.visible = false; v.copy.visible = true; v.copy.scale.setScalar(s);
         } else if (v.l.got) { v.gone = Math.min(1, (v.gone || 0) + dt * 5); v.o.scale.setScalar(Math.max(.001, 1 - v.gone)); v.o.visible = v.gone < 1; }
-        else { v.gone = 0; v.o.visible = true; if (v.spin) v.o.rotation.y += dt * .25; }
+        else { if (v.gone) v.o.scale.setScalar(1); v.gone = 0; v.o.visible = true; if (v.spin) v.o.rotation.y += dt * .25; }
       }
       if (safe) {
         const want = safe.l.got ? 1 : 0; safe.open += (want - safe.open) * Math.min(1, dt * 5); safe.door.rotation.y = safe.open * 1.95; safe.gem.visible = safe.open > .02 && safe.open < .8; safe.gem.rotation.y = time;
@@ -668,7 +674,7 @@ window.MH = window.MH || {};
         b.k += ((b.l.on ? 1 : 0) - b.k) * Math.min(1, dt * 16); const f = b.k * (.86 + .14 * Math.sin(time * 23));
         b.core.opacity = .09 + .91 * f; b.halo.opacity = .7 * f; b.lens.emissiveIntensity = .12 + .88 * b.k;
       }
-      const ready = prize && prize.got ? 1 : 0; exit.k += (ready - exit.k) * Math.min(1, dt * 2.5); const ek = exit.k;
+      const ready = (W._open ? W.rope : prize && prize.got) ? 1 : 0; exit.k += (ready - exit.k) * Math.min(1, dt * 2.5); const ek = exit.k;
       exit.rope.rotation.x = Math.sin(time * .9) * .012; exit.rope.rotation.z = Math.cos(time * .7) * .014;
       exit.shaftM.opacity = ek * (.4 + .07 * Math.sin(time * 2)); exit.shaft[0].visible = exit.shaft[1].visible = ek > .01; exit.pool.material.opacity = .12 + ek * .4; exit.light.intensity = ek * .8;
       exit.ringM.opacity = .28 + ek * .5; exit.rings[1].scale.setScalar(ek > .05 ? .55 + (time * .5 % 1) * .7 : .4);

@@ -91,6 +91,17 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig{display:
 .sheet{background:var(--wine);border-radius:12px;padding:14px 16px;display:grid;gap:12px}
 .ctl{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;align-items:center;margin:0;font-size:15px}.ctl dt{display:flex;gap:4px;flex-wrap:wrap}.ctl dd{margin:0}
 .steps{margin:0;padding-left:22px;display:grid;gap:6px}
+/* Late Opening: rooms and results */
+.team{display:grid;gap:14px}.team label,.pick span{font-weight:800;font-size:15px}.team label+input{margin-top:-8px}
+.team input{font:600 18px/1.2 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--cream);border:0;border-radius:10px;padding:10px 14px;min-height:46px;width:100%;user-select:text;-webkit-user-select:text}.team input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.team input::placeholder{color:#a06b68}#tmCode{text-transform:uppercase;letter-spacing:.2em;font-weight:800}.join{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}.join>div{display:grid;gap:12px}
+.err{background:#c9203a;color:#fff;border-radius:10px;padding:8px 14px;font-weight:600}
+.code{display:flex;align-items:center;gap:16px}.code b{font:400 44px/1 "Yeseva One",Georgia,serif;letter-spacing:.1em;color:var(--gold);user-select:text;-webkit-user-select:text}
+.who{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}.who li{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;background:#3a0f1e;border-radius:10px;padding:6px 10px;border-left:4px solid #8d5460}.who li.on{border-color:var(--teal)}.who .face,.who .r{grid-row:span 2}.who b,.who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who small{font-size:14px;color:var(--dim)}
+.who.res{grid-template-columns:1fr}.who .r{font:800 14px/1 Figtree,sans-serif;width:78px;color:var(--teal)}.who .r.sergeant{color:var(--gold)}.who .r.busybody{color:#e8a6ff}
+.face.sm{width:34px;height:34px}.face.sm .ic{width:24px;height:24px}
+.pick{display:grid;gap:6px}.pick div{display:flex;flex-wrap:wrap;gap:6px}.pick button{padding:5px 12px;font-size:15px;border:3px solid transparent}.pick button[aria-pressed=true]{background:var(--cream);color:var(--ink);border-color:var(--teal)}.pick button:has(.face){padding:2px 5px}
+#coach .role{font:400 22px/1.1 "Yeseva One",Georgia,serif;color:var(--gold)}#btns .dim{opacity:.6}
 #ui.over{background:#2b0a16b8;display:grid;place-items:center;padding:16px}
 .card{background:var(--wine);border-radius:16px;padding:26px;width:min(500px,100%);display:grid;gap:16px;box-shadow:0 12px 40px #1c0510aa}
 .row{display:flex;flex-wrap:wrap;gap:10px}
@@ -150,12 +161,15 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=8462732a"></script>
-<script src="js/core.js?v=8462732a"></script>
-<script src="js/minigames.js?v=8462732a"></script>
-<script src="js/world.js?v=8462732a"></script>
-<script src="js/actors.js?v=8462732a"></script>
-<script src="js/audio.js?v=8462732a"></script>
-<script src="js/ui.js?v=8462732a"></script>
-<script src="js/main.js?v=8462732a"></script>
+<script src="js/art.js?v=903678b1"></script>
+<script src="js/core.js?v=903678b1"></script>
+<script src="js/party.js?v=903678b1"></script>
+<script src="js/minigames.js?v=903678b1"></script>
+<script src="js/world.js?v=903678b1"></script>
+<script src="js/actors.js?v=903678b1"></script>
+<script src="js/audio.js?v=903678b1"></script>
+<script src="js/ui.js?v=903678b1"></script>
+<script src="js/net.js?v=903678b1"></script>
+<script src="js/team.js?v=903678b1"></script>
+<script src="js/main.js?v=903678b1"></script>
 </body></html>

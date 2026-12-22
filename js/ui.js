@@ -29,6 +29,7 @@ const PIC={
  key:'<circle cx="7.500" cy="12" r="4"/><path d="M11.500 12H21v4M17 12v3"/>',
  eye0:'<path d="M3 10c4 5.500 14 5.500 18 0M6 14l-1.500 2.500M12 15.500V18.500M18 14l1.500 2.500"/>',eye1:'<path d="M2.500 13c4-5 15-5 19 0-4 4.500-15 4.500-19 0z"/><circle class="f" cx="12" cy="13" r="2.500"/>',eye2:'<path d="M2 13C6 5 18 5 22 13 18 20 6 20 2 13z"/><circle class="f" cx="12" cy="13" r="4"/>',
  look:'<circle cx="12" cy="12" r="3"/><path d="M6 8l-4 4 4 4M18 8l4 4-4 4"/>',move:'<path d="M12 3v18M3 12h18M9.500 5.500L12 3l2.500 2.500M9.500 18.500L12 21l2.500-2.500M5.500 9.500L3 12l2.500 2.500M18.500 9.500L21 12l-2.500 2.500"/>',
+ whistle:'<path class="f" d="M3 9h9l8-3v5l-3.300 1A5.500 5.500 0 1 1 6 13.500V12H3z"/><path d="M13 3l1 2M9 2.500L9.500 5"/>',camera:'<path d="M4 8h3.500L9 5.500h6L16.500 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.500"/>',blend:'<circle class="f" cx="8" cy="8" r="3"/><circle class="f" cx="16.500" cy="9" r="2.500"/><path d="M2.500 19c0-3.500 2.500-5.500 5.500-5.500s5.500 2 5.500 5.500M15 14.200c3.500-.7 6.500 1.300 6.500 4.800"/>',run:'<circle class="f" cx="15" cy="4.500" r="2.200"/><path d="M6 10l4-2.500 4 1.500-2.500 5 3.500 2.500V21M11.500 14L9.500 17.500 5 18M14 9l2 3h3.500"/>',
  rope:'<path d="M12 2v14M9 6l6 2M9 10l6 2M7 17c0 5 10 5 10 0s-10-4-10 0z"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${PIC[n]}</svg>`;
 const stars=n=>`<span class="stars" role="img" aria-label="${n} of 3 stars">${[0,1,2].map(i=>i<n?ic('star'):`<span class="n">${ic('starO')}</span>`).join('')}</span>`;
@@ -46,7 +47,7 @@ function setMode(m){mode=m;if(m!='play')placeCard(false);body.classList.toggle('
 function show(cls,html){setMode('panel');ui.className=cls;ui.innerHTML=html;ui.hidden=false;shownAt=performance.now()}
 function hide(){ui.hidden=true;ui.innerHTML='';ui.className=''}
 const focusMain=()=>(ui.querySelector('.go')||ui.querySelector('button'))?.focus({preventScroll:true});
-function dialog(title,html){show('over',`<div class="card" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${title}</h2>${html}</div>`);ui.scrollTop=0;focusMain()}
+function dialog(title,html,quiet,same){const was=shownAt;show('over',`<div class="card" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${title}</h2>${html}</div>`);ui.scrollTop=0;if(!quiet)focusMain();if(same)shownAt=was}
 const controls=()=>`<dl class="ctl">${(touch?[['<kbd class="b">Stick</kbd>','Walk'],['<kbd class="b">Drag</kbd>','Look around, anywhere else on the screen'],[cap('E'),'Take, crack, switch or pose'],[cap('Shift'),'Walk without a sound'],[cap('F'),'Throw a lure where you look'],[cap('Q'),'One puff per job, shakes off a chase']]
  :[['<kbd>Mouse</kbd>','Look around, or left and right arrows'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk without a sound'],[kbd('E','Space'),'Take, crack, switch or pose'],[kbd('X'),'Back out of a stealing game'],[kbd('F','Click'),'Throw a lure where you look'],[kbd('Q'),'One smoke puff per job, shakes off a chase'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
@@ -60,7 +61,7 @@ function menu(s){
    shop:()=>`<p>The fence is holding <b>${save.cash|0} coins</b> for you.</p><div class="list">${UP.map(([k,n,d])=>{const v=save.up?.[k]||0,c=price(save,k);return`<button data-u="${k}" ${c==null||save.cash<c?'disabled':''}><b>${n}</b><span class="r"><b>${c==null?'Done':c+' coins'}</b><small>Level ${v} of 2</small></span><small>${d}</small></button>`}).join('')}</div>`,
    how:()=>`<div class="sheet">${controls()}<p>The Sergeants spot you by lantern light and hear normal footsteps. Lose one and he shuffles back to his round. Earn a star for getting out, one for taking everything and one for never being seen.</p></div>`};
   show('menu',`<div class="m"><span class="ears">${ic('ears')}</span><h1>Dibs After Dark</h1><p class="lead">The museum is shut, the Sergeants are in their slippers, and ${esc(me.name)} has called dibs on everything shiny.</p>
-<div class="row"><button class="go big" data-l="${nx}">Play ${esc(LV[nx]?.n||'')}</button>${fullBtn()}</div>
+<div class="row"><button class="go big" data-l="${nx}">Play ${esc(LV[nx]?.n||'')}</button>${MH.team?.ready()?'<button data-m="open">With friends</button>':''}${fullBtn()}</div>
 <div class="tabs" role="tablist" aria-label="Menu">${T.map(([k,n])=>`<button role="tab" id="t-${k}" data-t="${k}" aria-controls="pane" aria-selected="${tab==k}" tabindex="${tab==k?0:-1}">${n}</button>`).join('')}</div>
 <div id="pane" role="tabpanel" aria-labelledby="t-${tab}" style="display:grid;gap:10px">${pane[tab]()}</div></div>`);
   const f=refocus&&(ui.querySelector(refocus+':enabled')||ui.querySelector('[role=tab][aria-selected=true]'));refocus='';
@@ -82,11 +83,11 @@ const levelName=W=>W.L?.n||levels()[W.i]?.n||'',prizeOf=W=>W.loot.find(l=>l.priz
 
 function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;
   if(ui.className=='over'&&performance.now()-shownAt<350)return; // a key still held from play must not press the button
-  const d=b.dataset;MH.audio?.unlock();
+  const d=b.dataset;MH.audio?.unlock();if(d.m){refocus='';return MH.team?.click(d.m,b)}
   if(d.t){tab=d.t;refocus='#t-'+tab;menu();return}
   if(d.c!=null)return pick(+d.c);
   if(d.u){refocus=`[data-u=${d.u}]`;h.buy?.(d.u);if(refocus)menu();return}
-  if(d.l!=null)h.start?.(+d.l);else if(d.a=='resume'){hide();if(cur)play(cur);h.resume?.()}else if(d.a=='menu')h.menu?.();else if(d.a=='full')h.full?.();else if(d.a=='back')cur?pause(cur):menu()}
+  if(d.l!=null)h.start?.(+d.l);else if(d.a=='resume'){hide();if(cur)play(cur);h.resume?.()}else if(d.a=='menu')h.menu?.();else if(d.a=='full')h.full?.();else if(d.a=='back')MH.team?.back()||(cur?pause(cur):menu())}
 function pick(i){const c=cast()[i];if(!c)return;refocus=`[data-c="${i}"]`;h.pick?.(c.id);if(refocus){save.who=c.id;menu()}} // main.js normally redraws the menu itself
 function panelKeys(e){
   const rb=e.target.closest?.('[role=radio]');if(rb){const n={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.code],l=cast().length;if(n){e.preventDefault();return pick((+rb.dataset.c+n+l)%l)}}
@@ -97,7 +98,7 @@ function panelKeys(e){
 // ---------- play state and coaching ----------
 let C={},done={},okT=0,step=-1,tipT=0,sayT=0,hint=null,hintT=0,seenHint={},unlockT=0,lastYaw=null,lastP=null,cardKey='',stateN=0;
 const STEPS=['look','move','sneak','take','escape'];
-function play(W){hide();setMode('play');document.activeElement?.blur?.();
+function play(W){hide();setMode('play');document.activeElement?.blur?.();el.tT.hidden=el.tS.hidden=false;el.tT.classList.remove('dim');set(el.tN,ic('sneak')+'Sneak',1);
   if(cur===W)return; // resuming the same job
   const again=cur&&cur.i===W.i;cur=W;map=null;sayT=0;hintT=0;hint=null;okT=0;unlockT=0;lastYaw=lastP=null;cardKey='';
   $('#say').hidden=true;C={yaw:0,walk:0,sneak:0};if(!again&&W.i==0&&!save.best?.[0])done={};if(W.i==0){done.take=done.escape=false}
@@ -267,20 +268,23 @@ function minimap(W,view){const R=mapR,cx=vw-sa.r-R,cy=sa.t+R,p=W.p,span=R<60?7:8
   const fan=(o,c)=>{if(!o.range||!near(o))return;g.fillStyle=c;g.beginPath();g.moveTo(o.x,o.z);for(let i=0;i<=8;i++){const a=o.a+o.half*(i/4-1),d=sight(W,o.x,o.z,a,o.range);g.lineTo(o.x+Math.cos(a)*d,o.z+Math.sin(a)*d)}g.fill()};
   for(const o of W.gs)if(o.kind!='beetle')fan(o,o.st=='chase'?'#ff4d5eb0':o.st=='look'||o.sus>.06?'#ffb84db0':'#fff0b099');for(const c of W.cams)fan(c,c.sus>.06?'#ff4d5eb0':'#8fe6ff80');
   const dia=(o,r,c)=>{g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=.12;g.beginPath();g.moveTo(o.x,o.z-r);g.lineTo(o.x+r,o.z);g.lineTo(o.x,o.z+r);g.lineTo(o.x-r,o.z);g.closePath();g.fill();g.stroke()};
-  for(const l of W.loot)if(!l.got&&!l.prize)dia(l,.42,CREAM);
+  if(W.marks){for(const l of W.marks.dots)dia(l,.42,l.c);for(const o of W.marks.people){g.fillStyle=o.c;g.strokeStyle=INK;g.lineWidth=.14;g.beginPath();g.arc(o.x,o.z,.45,0,TAU);g.fill();g.stroke()}}
+  else for(const l of W.loot)if(!l.got&&!l.prize)dia(l,.42,CREAM);
   if(W.keyAt&&!W.key){const k=W.keyAt;g.strokeStyle=GOLD;g.lineWidth=.2;g.beginPath();g.arc(k.x-.2,k.z,.25,0,TAU);g.moveTo(k.x+.05,k.z);g.lineTo(k.x+.6,k.z);g.lineTo(k.x+.6,k.z+.25);g.stroke()}
   if(W.sw&&W.power){g.fillStyle=RED;g.fillRect(W.sw.x-.3,W.sw.z-.3,.6,.6)}
   for(const o of W.gs){if(!near(o))continue;const c=o.st=='chase'?RED:o.st=='look'||o.sus>.06?AMBER:o.kind=='beetle'?'#d9a441':'#fff0b0';g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=.14;g.beginPath();if(o.kind=='beetle')g.ellipse(o.x,o.z,.5,.32,o.a,0,TAU);else g.arc(o.x,o.z,.42,0,TAU);g.fill();g.stroke()}
   g.restore();
   // prize and rope stay on the rim when they are out of range
   const mark=(o,c,rope)=>{const dx=o.x-p.x,dz=o.z-p.z,a=Math.atan2(dz,dx)+rot,r=Math.min(R-9,Math.hypot(dx,dz)*s),x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=2;g.beginPath();if(rope)g.arc(x,y,6,0,TAU);else{g.moveTo(x,y-8);g.lineTo(x+7,y);g.lineTo(x,y+8);g.lineTo(x-7,y)}g.closePath();g.fill();g.stroke();if(rope)disc(x,y,2,INK)};
-  mark(W.ex,pz?.got?TEAL:'#8fb5ae',1);if(pz&&!pz.got)mark(pz,GOLD);
+  if(W.marks){for(const o of W.marks.rim)if(!o.hide||hyp(o,p)<span-.6)mark(o,o.c,o.rope)}else{mark(W.ex,pz?.got?TEAL:'#8fb5ae',1);if(pz&&!pz.got)mark(pz,GOLD)}
   g.save();g.translate(cx,cy);g.rotate(p.a+rot);g.fillStyle=TEAL;g.strokeStyle=INK;g.lineWidth=2;g.beginPath();g.moveTo(9,0);g.lineTo(-6,-6.5);g.lineTo(-3,0);g.lineTo(-6,6.5);g.closePath();g.fill();g.stroke();g.restore();
   g.lineWidth=4;g.strokeStyle=[CREAM,AMBER,RED][stateN];g.beginPath();g.arc(cx,cy,R-1,0,TAU);g.stroke();g.restore()}
 
 function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1);last=now;time+=dt;
   const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu')menu()}
-  size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;if(cur!==W)play(W);
+  size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;
+  if(view.team){if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;$('#talk').hidden=false;view.team.hud(W,view,dt);return}
+  if(cur!==W)play(W);
   viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W);if(W.status&&W.status!='play'){placeCard(false);$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
   coach(W,view,dt);if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;
   placeCard(!!view.game);body.classList.toggle('crack',!!W.crack);
@@ -301,5 +305,17 @@ function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('
   ui.addEventListener('click',click);ui.addEventListener('keydown',panelKeys);
   el.bP.onclick=()=>{el.bP.blur();h.pause?.()};el.bM.onclick=()=>{el.bM.blur();MH.audio?.unlock();h.mute?.()};pad()}
 
-MH.ui={init,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
+// ---------- what team.js draws with ----------
+function pointer(W,view,o,name,col,up){const p=W.p,q=view.project(o.x,(o.y||0)+up,o.z),m=touch?70:62;let x,y,a=null;
+  if(onScreen(q,m)){const c=clearOf(q);x=c.x;y=c.y;if(c!=q)a=Math.atan2(q.y-y,q.x-x)}else{const e=clearOf(edge(Math.atan2(o.z-p.z,o.x-p.x)-view.yaw,(vh<500&&vw>vh)?26:44));x=e.x;y=e.y;a=e.a}
+  g.save();g.translate(x,y);if(a!=null){g.save();g.rotate(a);g.fillStyle=col;g.beginPath();g.moveTo(31,0);g.lineTo(17,-11);g.lineTo(17,11);g.fill();g.restore()}
+  g.lineWidth=4;g.strokeStyle=INK;g.fillStyle=col;g.beginPath();g.moveTo(0,-13);g.lineTo(12,0);g.lineTo(0,13);g.lineTo(-12,0);g.closePath();g.stroke();g.fill();disc(0,0,3.5,INK);
+  font(14,800);g.textAlign='center';g.textBaseline='middle';const t=name+' '+Math.round(hyp(o,p))+' m',ty=a!=null&&Math.sin(a)>.5?-28:29,w=g.measureText(t).width+14;box(-w/2,ty-11,w,22,7,'#2b0a16e0');g.fillStyle=col;g.fillText(t,0,ty+1);g.restore()}
+function tag(q,text,col,arrow){if(!onScreen(q,20)||under(q))return;font(14,800);g.textAlign='center';g.textBaseline='middle';const w=g.measureText(text).width+14;box(q.x-w/2,q.y-22,w,22,7,'#2b0a16e0');g.fillStyle=col;g.fillText(text,q.x,q.y-10.5);if(arrow){g.beginPath();g.moveTo(q.x-8,q.y+3);g.lineTo(q.x+8,q.y+3);g.lineTo(q.x,q.y+13);g.fill()}}
+const kit={ic,esc,set,dialog,fullBtn,bubble,minimap,measure,pin:pointer,tag,card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
+  show(){cur=null;map=null;hide();setMode('play');document.activeElement?.blur?.();$('#say').hidden=true;sayT=0;cardKey='';$('#coach').innerHTML='';$('#coach').classList.remove('ok');$('#tN').setAttribute('aria-pressed','false');body.classList.remove('crack')},
+  coach(html,key){key=html?'t'+key:'';if(key==cardKey)return;cardKey=key;const c=$('#coach');c.innerHTML=html;c.hidden=!html},
+  mute(){const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m)}};
+
+MH.ui={init,kit,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
 })();

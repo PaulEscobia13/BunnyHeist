@@ -1,0 +1,156 @@
+// Dibs After Dark: the browser's side of Late Opening. See HOSTING.md for the server.
+// Load it after core.js and party.js. Each frame call MH.net.send({mx,mz,a,sneak}) (a is the camera heading) and draw what
+// MH.net.view() returns: the view from party.js, with everyone smoothed and your own bunny (view.me and its entry in
+// view.ents) answering at once. While a mini-game is open send no movement. MH.net.action({type:...}) returns an id.
+// Events: available(bool) state(text) lobby(room) start({level,round,me,again}) view(view) event(one of view.events)
+//   ack({id,ok,why,action}) end(results or null) lost() back() closed({code,text}: not after your own leave()) error({code,text})
+// state: off connecting online lobby play reconnecting. After a page reload, resume() goes back to the same seat.
+window.MH=window.MH||{};
+(function(){
+'use strict';
+const W=window,DT=1/30,TAU=Math.PI*2,KEY='dibs-seat',GIVEUP=30e3;
+const now=()=>performance.now(),clamp=(v,a,b)=>v<a?a:v>b?b:v,isN=v=>typeof v==='number'&&isFinite(v);
+const adiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
+const r3=v=>Math.round(v*1000)/1000;
+
+// ---------- where the server is ----------
+function base(){let s=W.DIBS_SERVER,l=W.location;if(s)return String(s).replace(/^ws/i,'http').replace(/\/+(ws)?$/,'');return l&&/^https?:$/.test(l.protocol)?l.protocol+'//'+l.host:null}
+let there=false,asked=null;
+function probe(){ // is a game server answering? (a plain file host is not enough)
+  const b=base();if(!b||typeof WebSocket==='undefined')return Promise.resolve(false);
+  return asked=asked||fetch(b+'/net',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>!!(j&&j.dibs)).catch(()=>false).then(v=>{asked=null;if(v!==there){there=v;emit('available',v)}return v})}
+
+// ---------- events ----------
+const subs={};
+function on(ev,fn){(subs[ev]=subs[ev]||[]).push(fn);return()=>{subs[ev]=subs[ev].filter(f=>f!==fn)}}
+function emit(ev,x){for(const f of subs[ev]||[])try{f(x)}catch(e){setTimeout(()=>{throw e})}}
+function setState(s){if(net.state!==s){net.state=s;emit('state',s)}}
+
+// ---------- the connection ----------
+let ws=null,token=null,opening=null,wantOpen=false,lostAt=0,tries=0,retryT=0,pingT=0,actId=0,waiting=new Map();
+const store=v=>{try{v?sessionStorage.setItem(KEY,v):sessionStorage.removeItem(KEY)}catch{}};
+const saved=()=>{try{return sessionStorage.getItem(KEY)}catch{return null}};
+function raw(o){if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}return false}
+function connect(){
+  wantOpen=true;if(ws&&ws.readyState===1)return Promise.resolve(true);if(opening)return opening;
+  const b=base();if(!b||typeof WebSocket==='undefined')return Promise.resolve(false);
+  if(net.state==='off')setState('connecting');
+  return opening=new Promise(done=>{
+    let s,ok=false;const end=v=>{clearTimeout(t);opening=null;done(v)},t=setTimeout(()=>{if(!ok){try{s.close()}catch{}lost(s,0)}},8000);
+    try{s=new WebSocket(b.replace(/^http/i,'ws')+'/ws')}catch{clearTimeout(t);opening=null;setState('off');return done(false)}
+    ws=s;
+    s.onopen=()=>{ok=true;tries=0;there=true;clearInterval(pingT);pingT=setInterval(()=>raw({t:'ping',c:Math.round(now())}),2000);raw({t:'ping',c:Math.round(now())});
+      if(token)raw({t:'resume',token});else setState('online');end(true)};
+    s.onmessage=e=>{if(ws!==s)return;let m;try{m=JSON.parse(e.data)}catch{return}got(m)};
+    s.onerror=()=>{};s.onclose=e=>{if(!ok)end(false);lost(s,e.code,e.reason)};
+  })}
+function lost(s,code,why){
+  if(ws!==s)return;ws=null;clearInterval(pingT);clearTimeout(retryT);
+  const fin=code===4001||code===4002||code===1008||!wantOpen; // sent away on purpose: do not come back by ourselves
+  if(token&&!fin){if(!lostAt){lostAt=now();emit('lost')}
+    if(now()-lostAt<GIVEUP){setState('reconnecting');retryT=setTimeout(connect,Math.min(4000,400*Math.pow(1.7,tries++))*(.8+Math.random()*.4));return}}
+  const was=net.state;if(code!==4001)store(null);reset();setState('off');
+  if(was!=='off'&&wantOpen)emit('closed',{code:code||0,text:code===4001?'You opened the game in another tab.':code===4002?'You were away for a while, so your place was given up.':'The connection was lost.'})}
+function reset(){token=null;lostAt=0;tries=0;net.code=null;net.me=null;net.room=null;stopRound()}
+function hangUp(){wantOpen=false;clearTimeout(retryT);const s=ws;if(s){s.close(1000);lost(s,1000)}else{store(null);reset();setState('off')}}
+async function enter(m){
+  if(net.code)return emit('error',{code:'inroom',text:'You are already in a room.'});
+  if(!await connect())return emit('error',{code:'offline',text:'Could not reach the game server.'});raw(m)}
+function got(m){switch(m.t){
+  case'joined':token=m.token;store(token);net.code=m.code;net.me=m.pid;if(lostAt){lostAt=0;emit('back')}break;
+  case'lobby':net.room=m;if(round&&m.state==='lobby'){stopRound();emit('end',null)} // it finished while we were cut off
+    if(m.state==='lobby'||!round)setState('lobby');emit('lobby',m);break;
+  case'start':startRound(m);break;
+  case'v':if(round&&m.r===round.r)snap(m);break;
+  case'ack':{const a=waiting.get(m.id);waiting.delete(m.id);emit('ack',{id:m.id,ok:!!m.ok,why:m.why,action:a});break}
+  case'end':stopRound();setState('lobby');emit('end',m.results);break;
+  case'left':break;
+  case'pong':{const r=now()-m.c;if(r>=0&&r<6e4)net.ping=Math.round(net.ping?net.ping*.7+r*.3:r);break}
+  case'err':if(m.code==='gone'){store(null);reset();setState('online');emit('closed',{code:0,text:m.text})}else emit('error',{code:m.code,text:m.text});break}}
+
+// ---------- a round ----------
+let round=null;
+function startRound(m){
+  const keep=m.again&&round&&round.r===m.r?round:null; // a dropped connection came back
+  round=keep||{r:m.r,level:m.level,view:null,pend:[],hist:new Map(),seq:0,own:null,prev:null,ox:0,oz:0,inp:{mx:0,mz:0,a:0,sneak:false},acc:0,rate:1,last:now(),
+    base:null,late:[],clock:null,cl:now(),stats:{snaps:0,fix:0,jumps:0,worst:0}};
+  round.seq=Math.max(round.seq,m.seq||0);round.last=now();actId=Math.max(actId,m.act||0);
+  if(keep){for(const [id,a] of waiting)raw({t:'act',r:round.r,id,a})}
+  else{actId=m.act||0;waiting.clear()}
+  setState('play');if(!keep)emit('start',{level:m.level,round:m.r,me:net.me,again:!!m.again})}
+function stopRound(){round=null;waiting.clear()}
+const P=()=>MH.party||{};
+// The view is what party.js apply() makes: ents (every bunny on the floor), me (your own state) and W (the building).
+const self=v=>v.ents.find(o=>o.id===v.me.eid);
+function snap(m){
+  const q=round,t=m.n*DT,at=now()/1000;q.stats.snaps++;
+  try{q.view=P().apply(q.view||{},m.v)}catch(e){console.error(e);return}
+  const v=q.view;if(!v||!v.ents||!v.me)return;
+  // The server clock: the quickest arrivals tell us the offset, the slow ones how much to hold back.
+  q.late.push([at,at-t]);while(q.late.length>2&&at-q.late[0][0]>3)q.late.shift();
+  const s=q.late.map(e=>e[1]).sort((a,b)=>a-b);q.base=s[0];q.hold=clamp(s[Math.floor((s.length-1)*.95)]-s[0]+.105,.12,.35);
+  for(const o of v.ents){if(o.id===v.me.eid)continue;let h=q.hist.get(o.id);if(!h)q.hist.set(o.id,h=[]);const l=h[h.length-1];
+    if(l&&(t<=l.t||Math.hypot(o.x-l.x,o.z-l.z)>2.5||t-l.t>1))h.length=0; // teleported, or away for a while
+    h.push({t,x:o.x,y:o.y,z:o.z,a:o.a});if(h.length>14)h.shift()}
+  if(q.stats.snaps%60===0)for(const [k,h] of q.hist)if(t-h[h.length-1].t>2)q.hist.delete(k);
+  // How full is our queue on the server? Tick a touch faster or slower to keep about two inputs there.
+  q.rate=clamp(1+(2-m.q)*.02,.94,1.06);
+  reconcile(q,v,m.a);emit('view',v);
+  for(const e of v.events||[])emit('event',e)}
+// Start from what the server says and play the inputs it has not used yet on top.
+function reconcile(q,v,ack){
+  const me=v.me,e=self(v),was=q.own;while(q.pend.length&&q.pend[0].seq<=ack)q.pend.shift();
+  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,on:null,stuck:!!(me.isLocked||me.stun||me.job||me.hold),busy:!!(e&&e.stage)};
+  if(e&&e.up){let d=1;for(const c of v.W.plinths){const k=Math.hypot(c.x-o.x,c.z-o.z);if(k<d){d=k;o.on=c}}}
+  if(!was){q.prev={x:o.x,z:o.z,a:o.a};for(const p of q.pend)walk(q,o,p);return}
+  for(const p of q.pend)walk(q,o,p);
+  // Whatever is left over is hidden by sliding there, unless the game really moved us.
+  const ex=o.x-was.x,ez=o.z-was.z,d=Math.hypot(ex,ez);
+  if(d>1.2){q.stats.jumps++;q.ox=q.oz=0;q.prev={x:o.x,z:o.z,a:o.a};return}
+  if(d>.03)q.stats.fix++;q.stats.worst=Math.max(q.stats.worst,d);
+  q.ox-=ex;q.oz-=ez;q.prev.x+=ex;q.prev.z+=ez;
+  if(Math.abs(adiff(was.a,o.a))<.3)o.a=was.a+adiff(was.a,o.a)*.3}
+function walk(q,o,i){ // the same rules as party.js: busy bunnies stay put until they walk away
+  if(o.stuck){o.vx=o.vz=0;return}
+  if(o.busy&&Math.hypot(i.mx,i.mz)>.3)o.busy=false;
+  P().move(q.view.W,o,o.busy?{}:i,DT)}
+function tick(q){
+  const i=q.inp,p={seq:++q.seq,mx:r3(i.mx),mz:r3(i.mz),a:r3(i.a),sneak:i.sneak},o=q.own;
+  raw({t:'in',r:q.r,s:p.seq,x:p.mx,z:p.mz,a:p.a,k:p.sneak?1:0});
+  if(!o||!ws)return;
+  q.prev={x:o.x,z:o.z,a:o.a};walk(q,o,p);q.pend.push(p);if(q.pend.length>90)q.pend.shift()}
+function pump(){const q=round;if(!q)return;const t=now();q.acc+=Math.min(.25,(t-q.last)/1000)*q.rate;q.last=t;while(q.acc>=DT){q.acc-=DT;tick(q)}}
+setInterval(pump,16); // keeps going when frames are slow
+// ---------- what to draw right now ----------
+function view(){
+  const q=round;if(!q||!q.view||!q.view.me)return null;pump();
+  const t=now(),dt=Math.min(.25,(t-q.cl)/1000);q.cl=t;
+  const goal=t/1000-q.base-q.hold;
+  if(q.clock===null||Math.abs(goal-q.clock)>.5)q.clock=goal;else{q.clock+=dt;q.clock+=clamp(goal-q.clock,-dt*.12,dt*.12)}
+  const v=q.view,me=v.me,c=q.clock;
+  for(const o of v.ents){if(o.id===me.eid)continue;const h=q.hist.get(o.id);if(!h||!h.length)continue;let i=h.length-1;while(i>0&&h[i].t>c)i--;
+    let g=h[i],d=h[i+1],f=0;
+    if(d)f=clamp((c-g.t)/(d.t-g.t),0,1);else if(i>0&&c>g.t){d=g;g=h[i-1];f=1+Math.min(.12,c-d.t)/(d.t-g.t)} // late news: carry on a little
+    if(!d){o.x=g.x;o.z=g.z;o.y=g.y;o.a=g.a;continue}
+    const k=Math.min(1,f);o.x=g.x+(d.x-g.x)*f;o.z=g.z+(d.z-g.z)*f;o.y=g.y+(d.y-g.y)*k;o.a=g.a+adiff(g.a,d.a)*k}
+  if(q.own){const o=q.own,p=q.prev,f=clamp(q.acc/DT,0,1),k=Math.exp(-dt*12),e=self(v);q.ox*=k;q.oz*=k;
+    me.x=p.x+(o.x-p.x)*f+q.ox;me.z=p.z+(o.z-p.z)*f+q.oz;me.a=p.a+adiff(p.a,o.a)*f;me.y=MH.core.floorY(v.W,me.x,me.z);
+    if(e){e.x=me.x;e.z=me.z;e.a=me.a;e.speed=o.speed;e.y=me.y+(o.on?MH.PLINTH:0);if(!o.busy&&!o.stuck&&e.stage&&o.speed>.3){e.stage=0;e.st='idle'}}}
+  return v}
+
+// ---------- the public face ----------
+const net=MH.net={state:'off',code:null,me:null,ping:0,room:null,
+  available:()=>there,probe,connect,on,view,
+  quick:(name,who,want)=>enter({t:'quick',name,who,want}),
+  create:(name,who,want)=>enter({t:'create',name,who,want}),
+  join:(code,name,who,want)=>enter({t:'join',code:String(code||''),name,who,want}),
+  canResume:()=>!!saved(),
+  resume(){token=saved();if(!token)return Promise.resolve(false);if(ws&&ws.readyState===1){raw({t:'resume',token});return Promise.resolve(true)}return connect()},
+  ready:b=>{raw({t:'ready',b:!!b})},
+  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name,who,want} while in the lobby
+  leave(){raw({t:'leave'});hangUp()},
+  send(i){const q=round;if(!q||!i)return;let mx=+i.mx||0,mz=+i.mz||0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}q.inp={mx,mz,a:isN(i.a)?clamp(adiff(0,i.a),-4,4):0,sneak:!!i.sneak};pump()},
+  action(a){if(!round||!a)return 0;const id=++actId;waiting.set(id,a);raw({t:'act',r:round.r,id,a});return id},
+  debug:()=>round};
+probe();
+})();

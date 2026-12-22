@@ -41,6 +41,8 @@ window.MH = window.MH || {};
   const look = new THREE.Vector3(), keys = {}, stick = { x: 0, y: 0 };
   let sneakT = false, holdT = false, locked = false, noLock = false;
   const isTouch = () => document.body.classList.contains('touch');
+  const live = () => mode === 'play' || mode === 'team'; // 'team', 'teampause' and 'teamend' are a round of Late Opening (team.js)
+  const inTeam = () => mode.startsWith('team'), rules = () => inTeam() ? MH.team : MH.core;
 
   function clear() {
     endGame(false);
@@ -68,12 +70,12 @@ window.MH = window.MH || {};
     const had = !!gameJob; game = gameJob = null; pressed = false; ptr.down = ptr.fresh = false; ptr.id = null;
     if (!had) return;
     still = .25; // a key still held from the game must not send the bunny running
-    if (back && relock && mode === 'play' && !document.hidden) { soft = true; lock(); }
+    if (back && relock && live() && !document.hidden) { soft = true; lock(); }
     relock = false;
   }
   function syncGame() {
-    if (mode === 'pause') return; // the game waits on its card
-    const job = mode === 'play' ? W.job : null; if (job === gameJob) return;
+    if (mode === 'pause' || mode === 'teampause') return; // the game waits on its card
+    const job = live() ? W.job : null; if (job === gameJob) return;
     if (!job) return endGame(true);
     if (game && !game.over) game.cancel();
     const w = W, copy = job.game === 'copycat' && MH.art.copyShapes ? MH.art.copyShapes(job.seed) : null;
@@ -81,13 +83,13 @@ window.MH = window.MH || {};
     game = MH.games.start(job.game, {
       seed: job.seed, ease: Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), // kinder after each miss
        touch: isTouch(), ...(copy ? { shapes: copy.shapes, palette: copy } : {}),
-      onNoise: r => { if (w === W) MH.core.jobNoise(W, r); },
-      onDone: (score, extra) => { if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) MH.core.finishJob(W, score, extra); }
+      onNoise: r => { if (w === W) rules().jobNoise(W, r); },
+      onDone: (score, extra) => { if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) rules().finishJob(W, score, extra); }
     });
-    if (!game) return MH.core.cancelJob(W);
+    if (!game) return rules().cancelJob(W);
     if (locked) { relock = true; unlock(); } // the mouse is needed on the card
   }
-  function leaveGame() { if (mode === 'play' && W.job && !(game && game.result !== null)) MH.core.cancelJob(W); }
+  function leaveGame() { if (live() && W.job && !(game && game.result !== null)) rules().cancelJob(W); }
   const gameInput = { ax: 0, ay: 0, act: false, hold: false, px: null, py: null, pdown: false, num: 0 };
   function readGame() {
     const i = gameInput;
@@ -99,7 +101,7 @@ window.MH = window.MH || {};
   }
   const onCard = (x, y) => { const c = MH.ui.card && MH.ui.card(); return !!c && x > c.x - 12 && x < c.x + c.w + 12 && y > c.y - 12 && y < c.y + c.h + 12; };
   addEventListener('pointerdown', e => {
-    if (mode !== 'play' || !gameJob || ptr.id !== null || e.button > 0 || !onCard(e.clientX, e.clientY) || e.target.closest?.('button')) return;
+    if (!live() || !gameJob || ptr.id !== null || e.button > 0 || !onCard(e.clientX, e.clientY) || e.target.closest?.('button')) return;
     ptr.id = e.pointerId; ptr.x = e.clientX; ptr.y = e.clientY; ptr.down = ptr.fresh = true;
   }, true);
   addEventListener('pointermove', e => { if (gameJob && (ptr.id === e.pointerId || (ptr.id === null && e.pointerType === 'mouse'))) { ptr.x = e.clientX; ptr.y = e.clientY; } }, true);
@@ -127,8 +129,14 @@ window.MH = window.MH || {};
     fill(); MH.audio.unlock(); build(i); resetInput(); sneakT = false;
     mode = 'play'; MH.ui.play(W); document.activeElement?.blur?.(); lock();
   }
-  function pause() { if (mode !== 'play') return; mode = 'pause'; resetInput(); unlock(); MH.ui.pause(W); }
-  function resume() { if (mode !== 'pause') return; mode = 'play'; resetInput(); MH.ui.play(W); document.activeElement?.blur?.(); if (W.job) relock = !isTouch(); else lock(); }
+  function pause() {
+    if (mode === 'team') { mode = 'teampause'; resetInput(); unlock(); return MH.team.pause(); } // the round itself does not stop
+    if (mode !== 'play') return; mode = 'pause'; resetInput(); unlock(); MH.ui.pause(W);
+  }
+  function resume() {
+    if (mode === 'teampause') { mode = 'team'; resetInput(); MH.ui.kit.show(); if (W.job) relock = !isTouch(); else lock(); return; }
+    if (mode !== 'pause') return; mode = 'play'; resetInput(); MH.ui.play(W); document.activeElement?.blur?.(); if (W.job) relock = !isTouch(); else lock();
+  }
   function addHero() {
     if (hero) { scene.remove(hero.group); hero.dispose?.(); }
     hero = MH.actors.hero(save.who); hero.group.position.set(W.p.x, W.p.y, W.p.z); scene.add(hero.group);
@@ -137,7 +145,18 @@ window.MH = window.MH || {};
     if (mode !== 'menu' || !(MH.CAST || []).some(c => c.id === id)) return;
     save.who = id; store(); addHero(); MH.ui.menu(save);
   }
+  // ---------- Late Opening: team.js decides what happens, this file shows it ----------
+  function enterTeam(w, a) {
+    clear(); W = w; missed.clear(); world = MH.world.build(W); actors = MH.team.actors(); scene.add(world.group, actors.group);
+    yaw = a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0; look.set(W.p.x, W.p.y + .9, W.p.z);
+    MH.audio.unlock(); resetInput(); sneakT = false; mode = 'team'; lock();
+  }
+  const teamHost = {
+    enter: enterTeam, menu, resume, pick, fill, who: () => save.who, menuShown: () => mode === 'menu', live: () => mode === 'team' || mode === 'teampause',
+    shake: () => { shake = .4; }, face: a => { yaw = a; pitch = .3; }, wait: () => { unlock(); }, freeze: () => { if (inTeam()) { mode = 'teamend'; resetInput(); unlock(); MH.ui.kit.card(false); } }, over: () => { if (inTeam()) mode = 'teamend'; }
+  };
   function menu() {
+    if (MH.team && inTeam()) MH.team.quit();
     mode = 'menu'; unlock(); resetInput(); build(0);
     actors.group.visible = false;
     addHero();
@@ -158,16 +177,17 @@ window.MH = window.MH || {};
   }
   const mute = () => MH.audio.setMuted(!MH.audio.muted);
   const turn = (dx, dy) => { yaw += dx; pitch = clamp(pitch + dy, -.05, 1.05); };
-  const act = down => { if (down && !holdT && mode === 'play') { if (W.job) pressed = true; else MH.core.act(W); } holdT = down; };
-  const toss = () => { if (mode === 'play') MH.core.toss(W, yaw); };
-  const smoke = () => { if (mode === 'play') MH.core.smoke(W); };
+  const act = down => { if (down && !holdT && live()) { if (W.job) pressed = true; else rules().act(W); } holdT = down; };
+  const toss = () => { if (mode === 'play') MH.core.toss(W, yaw); else if (mode === 'team' && !W.job) MH.team.first(); };
+  const smoke = () => { if (mode === 'play') MH.core.smoke(W); else if (mode === 'team' && !W.job) MH.team.second(); };
+  const tap = () => { if (mode === 'team') { act(true); act(false); } else toss(); }; // a click in the 3D view
 
   // ---------- keyboard and mouse ----------
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input')) return;
     const c = e.code === 'Space' ? 'KeyE' : e.code;
     if (c === 'KeyM' && !e.repeat) return mute();
-    if (mode !== 'play') {
+    if (!live()) {
       if (c === 'KeyP' && !e.repeat) resume();
       else if (e.repeat && e.code === 'Space') e.preventDefault(); // a key still held from play must not press a button
       return;
@@ -181,25 +201,25 @@ window.MH = window.MH || {};
     if (W.job && /^Digit[1-4]$/.test(c)) ptr.num = +c[5];
     if (c === 'KeyF') toss();
     if (c === 'KeyQ') smoke();
-    if (c === 'KeyR' && !W.job) start(W.i);
+    if (c === 'KeyR' && !W.job && mode === 'play') start(W.i);
   });
   addEventListener('keyup', e => { const c = e.code === 'Space' ? 'KeyE' : e.code; keys[c] = 0; if (c === 'KeyE') act(false); });
   addEventListener('blur', resetInput);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) mode === 'team' ? resetInput() : pause(); });
   document.addEventListener('pointerlockchange', () => {
     const was = locked; locked = document.pointerLockElement === cv;
     if (locked) soft = false;
-    if (was && !locked && !(mode === 'play' && W.job)) pause();
+    if (was && !locked && !(live() && W.job)) pause();
   });
   document.addEventListener('pointerlockerror', () => { if (!soft) noLock = true; });
   let drag = null;
   cv.addEventListener('pointerdown', e => {
-    if (mode !== 'play' || e.pointerType === 'touch' || (gameJob && onCard(e.clientX, e.clientY))) return;
-    if (locked) { if (e.button === 0) toss(); return; }
+    if (!live() || e.pointerType === 'touch' || (gameJob && onCard(e.clientX, e.clientY))) return;
+    if (locked) { if (e.button === 0) tap(); return; }
     drag = { x: e.clientX, y: e.clientY, far: 0 }; cv.setPointerCapture(e.pointerId);
   });
   addEventListener('pointermove', e => {
-    if (mode !== 'play') return;
+    if (!live()) return;
     if (locked) turn(clamp(e.movementX, -120, 120) * .0026, clamp(e.movementY, -120, 120) * .0022);
     else if (drag) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -208,7 +228,7 @@ window.MH = window.MH || {};
     }
   });
   addEventListener('pointerup', () => {
-    if (drag && drag.far < 6 && mode === 'play' && !W.job) { if (noLock) toss(); else lock(); }
+    if (drag && drag.far < 6 && live() && !W.job) { if (noLock) tap(); else lock(); }
     drag = null;
   });
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -275,7 +295,7 @@ window.MH = window.MH || {};
   }
   let last = 0, slow = 0, frames = 0, tickN = 0;
   function tune(raw) { // lower the resolution if the device cannot keep up
-    if (mode !== 'play' || raw > .25) return;
+    if (!live() || raw > .25) return;
     slow += raw; if (++frames < 90) return;
     const fps = frames / slow; slow = frames = 0;
     if (fps < 48 && scale > .75) { scale = Math.max(.75, scale * .8); size(); }
@@ -287,6 +307,10 @@ window.MH = window.MH || {};
       readInput(dt);
       for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { MH.core.step(W, Math.min(left, 1 / 60), input); drain(); }
     }
+    if (mode === 'team' || mode === 'teampause') {
+      if (mode === 'team') readInput(dt); else { input.mx = input.mz = 0; input.sneak = false; }
+      MH.team.tick(input, yaw, dt);
+    }
     syncGame();
     if (mode === 'end') {
       endT += dt;
@@ -294,22 +318,23 @@ window.MH = window.MH || {};
     }
     if (mode !== 'pause') { world.sync(W, dt, time); if (hero) hero.sync(time); else actors.sync(W, dt, time); }
     if (hero) menuCam(); else chaseCam(mode === 'pause' ? 0 : dt);
-    MH.audio.music(mode !== 'play' ? (mode === 'menu' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
+    MH.audio.music(inTeam() ? MH.team.mood() : mode !== 'play' ? (mode === 'menu' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
     ren.shadowMap.needsUpdate = (tickN++ & 1) === 0; // shadows every other frame
     ren.render(scene, cam);
     view.yaw = yaw; view.w = vw; view.h = vh; view.touch = isTouch(); view.locked = locked;
     view.near = mode === 'play' ? MH.core.near(W) : null;
-    view.game = game && !game.over ? game : null;
+    view.game = game && !game.over ? game : null; view.team = inTeam() ? MH.team : null;
     MH.ui.frame(mode === 'menu' ? null : W, view);
-    if (view.game) game.frame(MH.ui.ctx, MH.ui.card(), mode === 'play' ? dt : 0, mode === 'play' ? readGame() : null);
+    if (view.game) game.frame(MH.ui.ctx, MH.ui.card(), live() ? dt : 0, live() ? readGame() : null);
   }
   function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
 
   MH.ui.init({
     start, resume, menu, pick, buy, pause, mute, act, toss, smoke, leave: leaveGame, full,
-    sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (mode === 'play' && !(gameJob && ptr.id !== null)) turn(dx * .0062, dy * .005); }
+    sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (live() && !(gameJob && ptr.id !== null)) turn(dx * .0062, dy * .005); }
   });
   menu();
+  if (MH.team) MH.team.init(teamHost);
   requestAnimationFrame(t => { last = t; frame(t); });
   // Handle for testing from the console
   MH.dbg = { get W() { return W; }, get mode() { return mode; }, get game() { return game; }, start, tick, turn, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam, resize: size };
