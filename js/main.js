@@ -112,9 +112,16 @@ window.MH = window.MH || {};
     try { cv.requestPointerLock()?.catch?.(refused); } catch { refused(); }
   };
   const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
-  function fill() { // phones: use the whole screen where the browser allows it
-    const d = document.documentElement; if (!isTouch() || document.fullscreenElement || !d.requestFullscreen) return;
-    try { d.requestFullscreen({ navigationUI: 'hide' })?.catch?.(() => {}); } catch {}
+  // Full screen: asked for when a job starts on a phone, and by the button. iPhones refuse, so the button explains the way round.
+  let windowed = false;
+  function goFull(refused) {
+    const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (!f) return refused();
+    try { f.call(d, { navigationUI: 'hide' })?.catch?.(refused); } catch { refused(); }
+  }
+  function fill() { if (isTouch() && !windowed && !MH.ui.isFull()) goFull(() => {}); }
+  function full() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) { windowed = true; (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {}); }
+    else { windowed = false; goFull(() => MH.ui.fullHelp()); }
   }
   function start(i) {
     fill(); MH.audio.unlock(); build(i); resetInput(); sneakT = false;
@@ -299,11 +306,11 @@ window.MH = window.MH || {};
   function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
 
   MH.ui.init({
-    start, resume, menu, pick, buy, pause, mute, act, toss, smoke, leave: leaveGame,
+    start, resume, menu, pick, buy, pause, mute, act, toss, smoke, leave: leaveGame, full,
     sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (mode === 'play' && !(gameJob && ptr.id !== null)) turn(dx * .0062, dy * .005); }
   });
   menu();
   requestAnimationFrame(t => { last = t; frame(t); });
   // Handle for testing from the console
-  MH.dbg = { get W() { return W; }, get mode() { return mode; }, get game() { return game; }, start, tick, turn, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam };
+  MH.dbg = { get W() { return W; }, get mode() { return mode; }, get game() { return game; }, start, tick, turn, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam, resize: size };
 }

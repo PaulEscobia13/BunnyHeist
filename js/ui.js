@@ -60,13 +60,19 @@ function menu(s){
    shop:()=>`<p>The fence is holding <b>${save.cash|0} coins</b> for you.</p><div class="list">${UP.map(([k,n,d])=>{const v=save.up?.[k]||0,c=price(save,k);return`<button data-u="${k}" ${c==null||save.cash<c?'disabled':''}><b>${n}</b><span class="r"><b>${c==null?'Done':c+' coins'}</b><small>Level ${v} of 2</small></span><small>${d}</small></button>`}).join('')}</div>`,
    how:()=>`<div class="sheet">${controls()}<p>The Sergeants spot you by lantern light and hear normal footsteps. Lose one and he shuffles back to his round. Earn a star for getting out, one for taking everything and one for never being seen.</p></div>`};
   show('menu',`<div class="m"><span class="ears">${ic('ears')}</span><h1>Dibs After Dark</h1><p class="lead">The museum is shut, the Sergeants are in their slippers, and ${esc(me.name)} has called dibs on everything shiny.</p>
-<button class="go big" data-l="${nx}">Play ${esc(LV[nx]?.n||'')}</button>
+<div class="row"><button class="go big" data-l="${nx}">Play ${esc(LV[nx]?.n||'')}</button>${fullBtn()}</div>
 <div class="tabs" role="tablist" aria-label="Menu">${T.map(([k,n])=>`<button role="tab" id="t-${k}" data-t="${k}" aria-controls="pane" aria-selected="${tab==k}" tabindex="${tab==k?0:-1}">${n}</button>`).join('')}</div>
 <div id="pane" role="tabpanel" aria-labelledby="t-${tab}" style="display:grid;gap:10px">${pane[tab]()}</div></div>`);
   const f=refocus&&(ui.querySelector(refocus+':enabled')||ui.querySelector('[role=tab][aria-selected=true]'));refocus='';
   if(f)f.focus({preventScroll:true});else focusMain();ui.scrollTop=y}
+// ---------- full screen ----------
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement,installed=()=>navigator.standalone===true||!fsEl()&&matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches,isFull=()=>!!fsEl()||installed();
+const fullLabel=()=>fsEl()?'Leave full screen':'Full screen',fullBtn=()=>touch&&!installed()?`<button data-a="full">${fullLabel()}</button>`:'';
+function fullHelp(){const u=navigator.userAgent,inApp=/FBAN|FBAV|FB_IAB|Messenger|Instagram|TikTok|musical_ly|Line\//i.test(u),ios=/iP(hone|ad|od)/.test(u)||/Mac/.test(u)&&navigator.maxTouchPoints>1;
+  const steps=inApp?[`Tap the three dots in the corner of this app’s browser.`,`Choose the option to open the page in ${ios?'Safari or Chrome':'Chrome'}.`,'Tap Full screen again there.']:ios?['Tap your browser’s Share button.','Choose Add to Home Screen.','Open Dibs from the new icon. No bars at all.']:['Open your browser’s menu.','Choose Add to Home screen, or Install app.','Open Dibs from the new icon.'];
+  dialog('How to lose the bars',`<p>${inApp?'The browser inside this app cannot go full screen.':ios?'iPhone browsers do not let a page hide their bars, but a Home Screen icon does.':'This browser would not go full screen, but a Home screen icon will.'}</p><ol class="steps">${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${ios&&!inApp?'<p>The icon keeps its own save, so your coins and stars start fresh there.</p>':''}<div class="row"><button class="go" data-a="back">Got it</button></div>`)}
 function pause(W){dialog('Holding very still',`<p>${esc(levelName(W))}. ${prizeOf(W)?.got?'You have the prize. Get to the rope.':'You are here for '+esc(prizeOf(W)?.n||'the prize')+'.'}</p>
-<div class="row"><button class="go" data-a="resume">Resume</button><button data-l="${W.i}">Restart job</button><button data-a="menu">Leave museum</button></div>${controls()}`)}
+<div class="row"><button class="go" data-a="resume">Resume</button><button data-l="${W.i}">Restart job</button><button data-a="menu">Leave museum</button>${fullBtn()}</div>${controls()}`)}
 const TIPS=['Check the map. The pale fans show what the Sergeants can see.','Throw a trinket. No Sergeant can resist shuffling over to inspect it.','Pose on an empty plinth. The Sergeants think all modern art looks like that.','Use smoke before they reach you. They will stop to cough and complain.','Sneak when they are close. Those old ears still hear footsteps.'];let tipN=0;
 function lose(W){dialog(`${esc(who().name)} got nabbed`,`<p>The Sergeants put everything back and tutted the whole time.</p><p>${TIPS[tipN++%TIPS.length]}</p><div class="row"><button class="go" data-l="${W.i}">Try again</button><button data-a="menu">Leave museum</button></div>`)}
 function win(W,r){const LV=levels(),i=W.i,L=LV[i]||{},nx=LV[i+1];
@@ -80,7 +86,7 @@ function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;
   if(d.t){tab=d.t;refocus='#t-'+tab;menu();return}
   if(d.c!=null)return pick(+d.c);
   if(d.u){refocus=`[data-u=${d.u}]`;h.buy?.(d.u);if(refocus)menu();return}
-  if(d.l!=null)h.start?.(+d.l);else if(d.a=='resume'){hide();if(cur)play(cur);h.resume?.()}else if(d.a=='menu')h.menu?.()}
+  if(d.l!=null)h.start?.(+d.l);else if(d.a=='resume'){hide();if(cur)play(cur);h.resume?.()}else if(d.a=='menu')h.menu?.();else if(d.a=='full')h.full?.();else if(d.a=='back')cur?pause(cur):menu()}
 function pick(i){const c=cast()[i];if(!c)return;refocus=`[data-c="${i}"]`;h.pick?.(c.id);if(refocus){save.who=c.id;menu()}} // main.js normally redraws the menu itself
 function panelKeys(e){
   const rb=e.target.closest?.('[role=radio]');if(rb){const n={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.code],l=cast().length;if(n){e.preventDefault();return pick((+rb.dataset.c+n+l)%l)}}
@@ -127,7 +133,7 @@ const hintHTML=n=>n=='noticed'?`<span class="k">${ic('eye1')}</span><p>A warden 
 let card=null;
 function placeCard(on){
   if(!on){if(card){card=null;body.classList.remove('job')}return}
-  const low=vh<500,wide=vw>900&&!low,k=low?Math.min((vh-20)/276,(vw*.5)/320,1):touch||!wide?Math.min((vw-20)/320,vh*.44/276,1.35):clamp(Math.min(vw*.3/320,vh*.46/276),1,1.5);
+  const low=(vh<500&&vw>vh),wide=vw>900&&!low,k=low?Math.min((vh-20)/276,(vw*.5)/320,1):touch||!wide?Math.min((vw-20)/320,vh*.44/276,1.35):clamp(Math.min(vw*.3/320,vh*.46/276),1,1.5);
   const w=320*k,ht=276*k,x=low?vw-sa.r-w:wide?Math.min(vw-sa.r-w-24,vw/2+Math.max(150,vw*.12)):(vw-w)/2,y=low?(vh-ht)/2:wide?Math.min(vh-ht-90,Math.max(sa.t+mapR*2+70,(vh-ht)/2)):vh-sa.b-ht;
   if(!card){body.classList.add('job');set(el.lv,touch?'Back out':'<kbd>X</kbd>Back out',1)}
   if(!card||card.x!=x||card.y!=y||card.w!=w){card={x,y,w,h:ht};el.lv.style.left=(low?x-el.lv.offsetWidth-10:x)+'px';el.lv.style.top=(low?y+ht-48:y-54)+'px';document.documentElement.style.setProperty('--job',(vh-y)+'px');document.documentElement.style.setProperty('--jobw',(vw-x)+'px')}}
@@ -179,13 +185,13 @@ const font=(n,w=600)=>{g.font=`${w} ${n}px Figtree,system-ui,sans-serif`};
 const box=(x,y,w,ht,r,c)=>{g.fillStyle=c;g.beginPath();if(g.roundRect)g.roundRect(x,y,w,ht,r);else g.rect(x,y,w,ht);g.fill()};
 const disc=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
 function size(w,ht){const d=Math.min(2,devicePixelRatio||1),W=Math.round(w*d),H=Math.round(ht*d);if(ov.width!=W||ov.height!=H||vw!=w||vh!=ht){ov.width=W;ov.height=H;vw=w;vh=ht;const s=getComputedStyle($('#hud'));sa={t:parseFloat(s.paddingTop)||12,r:parseFloat(s.paddingRight)||12,b:parseFloat(s.paddingBottom)||14,l:parseFloat(s.paddingLeft)||12};
-    const m=Math.min(w,ht);mapR=m<440?52:m<760?66:88;document.documentElement.style.setProperty('--map',mapR*2+'px')}g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,ht);g.lineCap=g.lineJoin='round'}
+    const m=Math.min(w,ht);mapR=ht<280?40:m<330?44:m<440?52:m<760?66:88;document.documentElement.style.setProperty('--map',mapR*2+'px')}g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,ht);g.lineCap=g.lineJoin='round'}
 
 // "Hold [E] to take" bubble. parts: strings and {k:key}
 function bubble(x,y,parts,sub,prog=0,tail=true){
   font(16);const ws=parts.map(p=>p.k?(font(15,800),Math.max(28,g.measureText(p.k).width+16)):(font(16),g.measureText(p).width));let w=ws.reduce((a,b)=>a+b+7,-7)+28,sw=0;
   if(sub){font(14);sw=g.measureText(sub).width+28}w=Math.max(w,sw);const ht=sub?64:44,k=Math.min(1,(vw-20)/w);
-  const low=touch&&vh>=500?190:touch?20:80;x=clamp(x,w*k/2+10,vw-w*k/2-10);y=clamp(y,sa.t+70+ht,vh-sa.b-low);
+  const low=touch&&!(vh<500&&vw>vh)?190:touch?20:80;x=clamp(x,w*k/2+10,vw-w*k/2-10);y=clamp(y,sa.t+70+ht,vh-sa.b-low);
   g.save();g.translate(x,y);g.scale(k,k);box(-w/2,-ht-9,w,ht,12,'#2b0a16f2');if(tail){g.fillStyle='#2b0a16f2';g.beginPath();g.moveTo(-9,-10);g.lineTo(9,-10);g.lineTo(0,2);g.fill()}
   if(prog>0){g.save();g.beginPath();if(g.roundRect)g.roundRect(-w/2,-ht-9,w,ht,12);else g.rect(-w/2,-ht-9,w,ht);g.clip();g.fillStyle='#17908a';g.fillRect(-w/2,-ht-9,w*Math.min(1,prog),ht);g.restore()}
   let cx=-ws.reduce((a,b)=>a+b+7,-7)/2,cy=-ht-9+22;g.textBaseline='middle';g.textAlign='center';
@@ -198,9 +204,9 @@ function eye(x,y,s,lvl,hot){const c=hot?RED:AMBER,o=.25+.75*lvl;g.save();g.trans
   g.fillStyle=c;g.beginPath();g.moveTo(-s,0);g.quadraticCurveTo(0,-s*1.35*o,s,0);g.quadraticCurveTo(0,s*1.35*o,-s,0);g.fill();disc(0,0,s*.34*Math.min(1,o+.25),INK);g.restore()}
 // where a world direction leaves the screen, seen from the camera's heading
 // (kept clear of the HUD: extra is how far inside the outer ring to stay)
-function edge(rel,extra){const low=vh<500,ix=(touch&&low?192:52)+extra,top=(touch&&!low?160:46)+extra,bot=(touch&&!low?276:low?84:96)+extra,dx=Math.sin(rel),dy=-Math.cos(rel),cx=vw/2,cy=(top+vh-bot)/2,k=Math.min((cx-ix)/Math.max(1e-4,Math.abs(dx)),(vh-bot-top)/2/Math.max(1e-4,Math.abs(dy)));return{x:cx+dx*k,y:cy+dy*k,a:Math.atan2(dy,dx)}}
+function edge(rel,extra){const low=(vh<500&&vw>vh),ix=(touch&&low?192:52)+extra,top=(touch&&!low?160:46)+extra,bot=(touch&&!low?276:low?84:96)+extra,dx=Math.sin(rel),dy=-Math.cos(rel),cx=vw/2,cy=(top+vh-bot)/2,k=Math.min((cx-ix)/Math.max(1e-4,Math.abs(dx)),(vh-bot-top)/2/Math.max(1e-4,Math.abs(dy)));return{x:cx+dx*k,y:cy+dy*k,a:Math.atan2(dy,dx)}}
 let blocks=[],blockT=0;
-function measure(dt){if((blockT-=dt)>0)return;blockT=.4;const m=mapR*2;blocks=[{l:vw-sa.r-m,r:vw,t:0,b:sa.t+m+(touch&&vh<500?0:52)}];for(const n of ['#obj','#state','#kc','#sys']){const r=$(n).getBoundingClientRect();if(r.width)blocks.push({l:r.left,r:r.right,t:r.top,b:r.bottom})}}
+function measure(dt){if((blockT-=dt)>0)return;blockT=.4;const m=mapR*2;blocks=[{l:vw-sa.r-m,r:vw,t:0,b:sa.t+m+(touch&&(vh<500&&vw>vh)?0:52)}];for(const n of ['#obj','#state','#kc','#sys']){const r=$(n).getBoundingClientRect();if(r.width)blocks.push({l:r.left,r:r.right,t:r.top,b:r.bottom})}}
 const PX=46,PY=44,under=q=>blocks.find(b=>q.x>b.l-PX&&q.x<b.r+PX&&q.y>b.t-PY&&q.y<b.b+PY);
 function clearOf(q){for(let i=0;i<3;i++){const b=under(q);if(!b)break;const c=[[b.l-PX-q.x,0],[b.r+PX-q.x,0],[0,b.b+PY-q.y]].filter(([x])=>q.x+x>40&&q.x+x<vw-40).sort((m,n)=>Math.hypot(...m)-Math.hypot(...n))[0];if(!c)break;q={...q,x:q.x+c[0],y:q.y+c[1]}}return q}
 const onScreen=(q,m)=>q&&!q.behind&&q.x>m&&q.x<vw-m&&q.y>m&&q.y<vh-m;
@@ -214,7 +220,7 @@ function wardens(W,view){const p=W.p,ps=view.project(p.x,p.y+.8,p.z);
 
 function pin(W,view){const pz=prizeOf(W);if(!pz||W.crack||W.job)return;const out=pz.got,o=out?W.ex:pz,p=W.p,d=hyp(o,p);if(d<(out?1.2:2.4))return;
   const col=out?TEAL:GOLD,q=view.project(o.x+(out?0:(o.nx||0)*.5),o.y+(out?1.6:pz.k=='f'?2.7:2.1),o.z+(out?0:(o.nz||0)*.5)),bob=calm.matches?0:Math.sin(time*3)*3,m=touch?70:62;let x,y,a=null;
-  if(onScreen(q,m)){const c=clearOf(q);x=c.x;y=c.y;if(c==q)y+=bob;else a=Math.atan2(q.y-y,q.x-x)}else{const e=clearOf(edge(Math.atan2(o.z-p.z,o.x-p.x)-view.yaw,vh<500?26:44));x=e.x;y=e.y;a=e.a}
+  if(onScreen(q,m)){const c=clearOf(q);x=c.x;y=c.y;if(c==q)y+=bob;else a=Math.atan2(q.y-y,q.x-x)}else{const e=clearOf(edge(Math.atan2(o.z-p.z,o.x-p.x)-view.yaw,(vh<500&&vw>vh)?26:44));x=e.x;y=e.y;a=e.a}
   g.save();g.translate(x,y);if(a!=null){g.save();g.rotate(a);g.fillStyle=col;g.beginPath();g.moveTo(31,0);g.lineTo(17,-11);g.lineTo(17,11);g.fill();g.restore()}
   g.lineWidth=4;g.strokeStyle=INK;g.fillStyle=col;g.beginPath();g.moveTo(0,-13);g.lineTo(12,0);g.lineTo(0,13);g.lineTo(-12,0);g.closePath();g.stroke();g.fill();
   if(out){g.strokeStyle=INK;g.lineWidth=2.5;g.beginPath();g.moveTo(-4,1);g.lineTo(0,-4);g.lineTo(4,1);g.moveTo(0,-4);g.lineTo(0,6);g.stroke()}else disc(0,0,3.5,INK);
@@ -233,13 +239,13 @@ function prompts(W,view){const p=W.p,n=view.near,at=(o,up)=>{const q=view.projec
   if(!W.key)for(const d of W.doors)if(!d.open&&hyp(d,p)<2){const q=at(d,2);return bubble(q.x,q.y,['Locked. Find the brass key'])}
   if(hyp(W.ex,p)<1.6&&!prizeOf(W)?.got){const q=at(W.ex,2);return bubble(q.x,q.y,['Take the prize first'])}}
 
-function dial(W){const c=W.crack,R=vh<500?62:touch?74:84,x=vw/2+(vw>900?250:0),y=vh<500?vh*.4:vw>900?vh/2:vh*.42,hit=Math.abs(adiff(c.a,c.n))<c.w;
+function dial(W){const c=W.crack,R=vh<280?52:(vh<500&&vw>vh)?62:touch?74:84,x=vw/2+(vw>900?250:0),y=(vh<500&&vw>vh)?vh*.4:vw>900?vh/2:vh*.42,hit=Math.abs(adiff(c.a,c.n))<c.w;
   disc(x,y+6,R+24,'#1c051088');disc(x,y,R+24,INK);disc(x,y,R+14,'#a8702c');disc(x,y,R+8,'#d9a441');disc(x,y,R,'#fbeee3');
   g.strokeStyle='#8a5a3c';g.lineWidth=2;g.beginPath();for(let i=0;i<48;i++){const a=i*TAU/48,k=i%4?7:13;g.moveTo(x+Math.cos(a)*(R-3),y+Math.sin(a)*(R-3));g.lineTo(x+Math.cos(a)*(R-k),y+Math.sin(a)*(R-k))}g.stroke();
   g.lineCap='butt';g.strokeStyle=hit?'#0fae78':'#138f87';g.lineWidth=hit?24:20;g.beginPath();g.arc(x,y,R-13,c.n-c.w,c.n+c.w);g.stroke();g.lineCap='round';
   g.save();g.translate(x,y);g.rotate(c.a);g.fillStyle='#c9203a';g.beginPath();g.moveTo(R-2,0);g.lineTo(R*.3,-8);g.lineTo(R*.3,8);g.fill();g.restore();
   disc(x,y,R*.42,INK);for(let i=0;i<3;i++){const px=x+(i-1)*R*.25;g.lineWidth=2;g.strokeStyle='#c98a86';disc(px,y,R*.09,i<c.i?TEAL:'#4a1226');g.beginPath();g.arc(px,y,R*.09,0,TAU);g.stroke()}
-  bubble(x,y+R+84,touch?['Tap',{k:'Act'},'on the green notch']:['Press',{k:'E'},'on the green notch'],'',0,false)}
+  const lw=vh<300;bubble(lw?x+R+165:x,lw?y+40:y+R+84,touch?['Tap',{k:'Act'},'on the green notch']:['Press',{k:'E'},'on the green notch'],'',0,false)}
 
 const WALLS='#f',ch=(W,x,z)=>W.R[z]?.[x]??'#';
 function bake(W){const s=16,c=document.createElement('canvas');c.width=W.w*s;c.height=W.h*s;const b=c.getContext('2d');b.scale(s,s);const FL=["#74384a","#97525f","#b8707a"];
@@ -273,7 +279,7 @@ function minimap(W,view){const R=mapR,cx=vw-sa.r-R,cy=sa.t+R,p=W.p,span=R<60?7:8
   g.lineWidth=4;g.strokeStyle=[CREAM,AMBER,RED][stateN];g.beginPath();g.arc(cx,cy,R-1,0,TAU);g.stroke();g.restore()}
 
 function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1);last=now;time+=dt;
-  const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu'&&tab=='how')menu()}
+  const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu')menu()}
   size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;if(cur!==W)play(W);
   viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W);if(W.status&&W.status!='play'){placeCard(false);$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
   coach(W,view,dt);if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;
@@ -288,8 +294,12 @@ function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('
   el.bP.innerHTML=ic('pause');el.kc.innerHTML=ic('key')+'<span>Key</span>';el.tT.innerHTML=ic('trinket')+'Trinket';el.tS.innerHTML=ic('smoke')+'Smoke';el.tN.innerHTML=ic('sneak')+'Sneak';el.tA.innerHTML=ic('act')+'Act';
   touch=matchMedia('(pointer:coarse)').matches;body.classList.toggle('touch',touch);
   addEventListener('pointerdown',e=>{if(e.pointerType=='touch')body.classList.add('touch');else if(e.pointerType=='mouse')body.classList.remove('touch')},true);
+  for(const t of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(t,()=>{const b=ui.querySelector('[data-a=full]');if(b)b.textContent=fullLabel()});
+  // some phone browsers draw their bars over the page: keep the controls inside the part that can be seen
+  const vv=window.visualViewport,clip=()=>{const z=vv.scale>1.02,s=document.documentElement.style;s.setProperty('--cr',(z?0:Math.max(0,Math.round(innerWidth-vv.offsetLeft-vv.width)))+'px');s.setProperty('--cb',(z?0:Math.max(0,Math.round(innerHeight-vv.offsetTop-vv.height)))+'px');vw=0};
+  if(vv){vv.addEventListener('resize',clip);vv.addEventListener('scroll',clip);clip()}addEventListener('orientationchange',()=>setTimeout(()=>{vw=0},300));
   ui.addEventListener('click',click);ui.addEventListener('keydown',panelKeys);
   el.bP.onclick=()=>{el.bP.blur();h.pause?.()};el.bM.onclick=()=>{el.bM.blur();MH.audio?.unlock();h.mute?.()};pad()}
 
-MH.ui={init,menu,play,pause,win,lose,frame,say,hide,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
+MH.ui={init,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
 })();

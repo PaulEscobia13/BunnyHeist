@@ -3,11 +3,11 @@
 <title>Dibs After Dark</title>
 <meta name="claude:search" content="A third-person 3D stealth heist game set in a museum at night. Pick one of six knitted bunny thieves, such as Dibs, who calls dibs on everything shiny. Roam galleries, mezzanines and stairs, sneak past the Sergeants, grumpy old hares with lanterns and slippers, pose as a statue, slip through laser beams, crack safes and leave by a rope through the glass roof. Every piece is stolen in its own quick mini-game, and a painting needs a second one, copying it in poster paint to leave a dummy on the wall. Six jobs with stars, upgrades, coaching and a minimap. Works with mouse and keyboard or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dibs"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#2b0a16">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dibs"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#2b0a16">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Yeseva+One&display=swap">
 <style>
 :root{color-scheme:dark;--ink:#2b0a16;--wine:#4a1226;--red:#74203a;--cream:#fbeee3;--dim:#e3bfb4;--teal:#2fd0c4;--gold:#ffcf6b;--danger:#ff4d5e;--map:168px;
---st:max(12px,env(safe-area-inset-top));--sr:max(12px,env(safe-area-inset-right));--sb:max(14px,env(safe-area-inset-bottom));--sl:max(12px,env(safe-area-inset-left))}
+--st:max(12px,env(safe-area-inset-top));--cr:0px;--cb:0px;--sr:calc(max(12px,env(safe-area-inset-right)) + var(--cr));--sb:calc(max(14px,env(safe-area-inset-bottom)) + var(--cb));--sl:max(12px,env(safe-area-inset-left))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -31,8 +31,8 @@ kbd.b{background:var(--teal);color:#06282a;box-shadow:none;border-radius:13px;pa
 #hud{position:fixed;inset:0;pointer-events:none;padding:var(--st) var(--sr) var(--sb) var(--sl)}
 #hud button{pointer-events:auto}
 .playing.touch #look{display:block}
-#leave{position:absolute;left:0;top:0;display:none;align-items:center;gap:8px;background:#2b0a16f2}.job #leave{display:flex}
-.job.touch #pad{display:none}.job #talk,.job.touch #talk{bottom:calc(var(--job,300px) + 62px)}
+#leave{position:absolute;left:0;top:0;display:none;align-items:center;gap:8px;background:#2b0a16f2;white-space:nowrap}.job #leave{display:flex}
+.job.touch #pad{display:none}.job #talk,.job.touch #talk{bottom:calc(var(--job,300px) + 66px)}
 @media(min-width:901px) and (min-height:500px){.job #talk,.job.touch #talk{bottom:calc(var(--sb) + 8px)}}
 body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig{display:none}
 /* objective: a museum label on a string */
@@ -84,6 +84,7 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig{display:
 .line{min-height:2.9em}
 .sheet{background:var(--wine);border-radius:12px;padding:14px 16px;display:grid;gap:12px}
 .ctl{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;align-items:center;margin:0;font-size:15px}.ctl dt{display:flex;gap:4px;flex-wrap:wrap}.ctl dd{margin:0}
+.steps{margin:0;padding-left:22px;display:grid;gap:6px}
 #ui.over{background:#2b0a16b8;display:grid;place-items:center;padding:16px}
 .card{background:var(--wine);border-radius:16px;padding:26px;width:min(500px,100%);display:grid;gap:16px;box-shadow:0 12px 40px #1c0510aa}
 .row{display:flex;flex-wrap:wrap;gap:10px}
@@ -94,15 +95,20 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig{display:
 .touch #talk{bottom:calc(var(--sb) + 172px)}
 @media(max-width:700px){#obj{padding:6px 12px 7px 28px}#obj::before{left:9px}#obj b{font-size:16px}}
 @media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:1/1){#ui.menu{background:linear-gradient(180deg,#2b0a1600 24%,#2b0a16ea 42%,#2b0a16)}.m{width:min(620px,100%);margin:auto;padding:33vh 16px 20px;align-content:start;gap:12px}.m h1{font-size:min(11vw,64px)}.m .ears{display:none}.m .lead{font-size:16px;line-height:1.35;max-width:none}.cast button{padding:7px 4px;gap:3px}.face{width:42px;height:42px}.m h1{text-shadow:0 2px 16px #2b0a16,0 0 4px #2b0a16}}
-@media(max-height:499px){.touch #talk{bottom:var(--sb);left:calc(var(--sl) + 150px);right:calc(var(--sr) + 164px);width:auto;transform:none}#coach{padding:8px 12px;gap:10px;font-size:15px;line-height:1.3}.card{padding:16px 20px;gap:10px;width:min(620px,100%)}h1{font-size:40px}h2{font-size:26px}.card .stars .ic{width:34px;height:34px}}
+@media(max-height:499px) and (orientation:landscape){.touch #talk{bottom:var(--sb);left:calc(var(--sl) + 150px);right:calc(var(--sr) + 164px);width:auto;transform:none}#coach{padding:8px 12px;gap:10px;font-size:15px;line-height:1.3}.card{padding:16px 20px;gap:10px;width:min(620px,100%)}h1{font-size:40px}h2{font-size:26px}.card .stars .ic{width:34px;height:34px}}
 @media(max-height:499px) and (orientation:landscape){.m{width:min(400px,56%);padding:16px 12px 20px var(--sl);gap:10px;align-content:start}.m h1{font-size:36px}.m .ears{display:none}.m .ears .ic{width:52px;height:52px;color:var(--teal);margin-bottom:-12px}.m .lead{font-size:16px}}
 /* phones held sideways: the browser's own bars can leave under 300px of height */
-@media(max-height:499px){.touch #sys{top:var(--st);right:calc(var(--sr) + var(--map) + 8px);width:auto}
-.job #sys{display:none}.job #talk,.job.touch #talk{left:var(--sl);right:calc(var(--jobw,320px) + 24px);bottom:calc(var(--sb) + 54px);transform:none;width:auto}}
-@media(max-height:499px) and (orientation:landscape){@supports(-webkit-touch-callout:none){:root{--sr:max(36px,env(safe-area-inset-right))}}} /* Chrome on iPhone covers the right edge with its toolbar */
-@media(max-height:380px) and (orientation:landscape){.m{width:min(440px,60%);padding:8px 10px 10px var(--sl);gap:7px}.m h1{font-size:28px}.m .lead{display:none}.m .go.big{font-size:17px;padding:9px 18px}.tabs button{min-height:40px;padding:5px 4px}
+@media(max-height:499px) and (orientation:landscape){.touch #sys{top:var(--st);right:calc(var(--sr) + var(--map) + 8px);width:auto}
+.job #sys{display:none}.job #talk,.job.touch #talk{left:var(--sl);right:calc(var(--jobw,320px) + 24px);bottom:calc(var(--sb) + 60px);transform:none;width:auto}}
+@media(max-height:499px) and (orientation:landscape){@supports(-webkit-touch-callout:none){:root{--sr:max(36px,env(safe-area-inset-right),12px + var(--cr))}}} /* Chrome on iPhone covers the right edge with its toolbar */
+@media(max-height:430px) and (orientation:landscape){.m{width:min(440px,60%);padding:8px 10px 10px var(--sl);gap:7px}.m h1{font-size:28px}.m .lead{display:none}.m .go.big{font-size:17px;padding:9px 18px}.tabs button{min-height:40px;padding:5px 4px}
 .cast{grid-template-columns:repeat(6,1fr);gap:5px}.cast button{padding:5px 1px;gap:2px;font-size:13px;border-width:2px}.face{width:32px;height:32px}.face .ic{width:23px;height:23px}.line{min-height:0;font-size:15px;line-height:1.3}
 #coach{padding:6px 10px}#coach p{line-height:1.25}#dots{margin-top:4px}}
+@media(max-height:499px) and (orientation:landscape){.touch:not(.job) #tag{grid-auto-flow:column;align-items:start}} /* status beside the label, clear of the stick */
+@media(max-height:279px) and (orientation:landscape){#base{width:104px;height:104px}#nub{left:24px;top:24px;width:50px;height:50px}#zone{height:150px}#btns{grid-template-columns:repeat(4,60px);gap:6px}#btns button{width:60px;height:56px;border-radius:14px;font-size:12.5px;gap:1px}
+.touch #talk{left:calc(var(--sl) + 126px);right:calc(var(--sr) + 268px)}#coach,#say{font-size:14px}.m{padding-top:6px;gap:5px}.m h1{font-size:24px}.m .go.big{padding:7px 16px}.m .row button{min-height:40px;padding-block:6px}.cast button{padding:3px 1px}.face{width:28px;height:28px}.face .ic{width:20px;height:20px}.line{font-size:14px}}
+@media(max-height:760px) and (orientation:portrait){.m{padding-top:20vh;gap:10px}}
+@media(max-width:340px){.tabs button{font-size:13px;padding:6px 1px}.m{padding-inline:8px;gap:8px}.m .lead{font-size:14px}.m .go.big{font-size:16px;padding:10px 14px}#base{width:104px;height:104px}#nub{left:24px;top:24px;width:50px;height:50px}#btns{grid-template-columns:60px 60px}#btns button{width:60px;height:60px;font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <canvas id="gl" tabindex="-1" aria-label="The museum in 3D, seen from behind your bunny"></canvas>
