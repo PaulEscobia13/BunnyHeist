@@ -1,0 +1,249 @@
+window.MH = window.MH || {};
+{
+  const KEY = 'magpie-hour', UPS = { claw: 300, talon: 400, bag: 350, pocket: 250 };
+  const cv = document.getElementById('gl');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- saves (damaged or missing data falls back to a fresh start) ----------
+  const save = { who: 'dibs', cash: 0, best: {}, up: { claw: 0, talon: 0, bag: 0, pocket: 0 } };
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s) {
+      if ((MH.CAST || []).some(c => c.id === s.who)) save.who = s.who;
+      save.cash = Math.max(0, +s.cash || 0);
+      for (const i in MH.LEVELS) { const b = s.best?.[i]; if (b) save.best[i] = { s: clamp(b.s | 0, 1, 3), t: +b.t || 0 }; }
+      for (const k in save.up) save.up[k] = clamp(s.up?.[k] | 0, 0, 2);
+    }
+  } catch {}
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+
+  // ---------- renderer ----------
+  const ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  ren.outputEncoding = THREE.sRGBEncoding;
+  ren.shadowMap.enabled = true;
+  ren.shadowMap.autoUpdate = false;
+  ren.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  scene.background = MH.col('#2b0a26');
+  const cam = new THREE.PerspectiveCamera(60, 1, .05, 140);
+  let vw = 1, vh = 1, scale = Math.min(1.5, devicePixelRatio || 1);
+  function size() {
+    vw = cv.clientWidth || innerWidth; vh = cv.clientHeight || innerHeight;
+    ren.setPixelRatio(scale); ren.setSize(vw, vh, false);
+    cam.aspect = vw / vh; cam.fov = vw < vh ? 72 : 60; cam.updateProjectionMatrix();
+  }
+  new ResizeObserver(size).observe(cv); size();
+
+  // ---------- state ----------
+  let W = null, world = null, actors = null, hero = null, mode = 'menu', time = 0;
+  let yaw = 0, pitch = .3, camD = 3, camY = 0, shake = 0, kick = 0, endT = 0;
+  const look = new THREE.Vector3(), keys = {}, stick = { x: 0, y: 0 };
+  let sneakT = false, holdT = false, locked = false, noLock = false;
+  const isTouch = () => document.body.classList.contains('touch');
+
+  function clear() {
+    for (const o of [world, actors]) if (o) { scene.remove(o.group); o.dispose(); }
+    if (hero) { scene.remove(hero.group); hero.dispose?.(); }
+    world = actors = hero = null;
+  }
+  function build(i) {
+    clear();
+    W = MH.core.create(i, save.up);
+    world = MH.world.build(W); actors = MH.actors.create(W, save.who);
+    scene.add(world.group, actors.group);
+    yaw = W.start.a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0;
+    look.set(W.p.x, W.p.y + .9, W.p.z);
+  }
+  function resetInput() { for (const k in keys) keys[k] = 0; stick.x = stick.y = 0; holdT = false; }
+
+  // ---------- flow ----------
+  const lock = () => {
+    if (noLock || isTouch() || !cv.requestPointerLock) return;
+    try { cv.requestPointerLock()?.catch?.(() => { noLock = true; }); } catch { noLock = true; }
+  };
+  const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+  function start(i) {
+    MH.audio.unlock(); build(i); resetInput(); sneakT = false;
+    mode = 'play'; MH.ui.play(W); document.activeElement?.blur?.(); lock();
+  }
+  function pause() { if (mode !== 'play') return; mode = 'pause'; resetInput(); unlock(); MH.ui.pause(W); }
+  function resume() { if (mode !== 'pause') return; mode = 'play'; resetInput(); MH.ui.play(W); document.activeElement?.blur?.(); lock(); }
+  function addHero() {
+    if (hero) { scene.remove(hero.group); hero.dispose?.(); }
+    hero = MH.actors.hero(save.who); hero.group.position.set(W.p.x, W.p.y, W.p.z); scene.add(hero.group);
+  }
+  function pick(id) { // swap the bunny in the menu scene
+    if (mode !== 'menu' || !(MH.CAST || []).some(c => c.id === id)) return;
+    save.who = id; store(); addHero(); MH.ui.menu(save);
+  }
+  function menu() {
+    mode = 'menu'; unlock(); resetInput(); build(0);
+    actors.group.visible = false;
+    addHero();
+    MH.ui.menu(save);
+  }
+  function finish(won) {
+    mode = 'end'; resetInput(); endT = 0;
+    if (!won) { shake = .5; return; }
+    const r = MH.core.result(W), b = save.best[W.i];
+    save.cash += r.sum;
+    save.best[W.i] = { s: Math.max(r.stars, b?.s || 0), t: Math.min(W.t, b?.t || 1e9) };
+    store(); W.res = r;
+  }
+  function buy(k) {
+    const cost = UPS[k] * (save.up[k] + 1);
+    if (!(k in UPS) || save.up[k] > 1 || save.cash < cost) return;
+    save.cash -= cost; save.up[k]++; store(); MH.audio.play('take'); MH.ui.menu(save);
+  }
+  const mute = () => MH.audio.setMuted(!MH.audio.muted);
+  const turn = (dx, dy) => { yaw += dx; pitch = clamp(pitch + dy, -.05, 1.05); };
+  const act = down => { if (down && !holdT && mode === 'play') MH.core.act(W); holdT = down; };
+  const toss = () => { if (mode === 'play') MH.core.toss(W, yaw); };
+  const smoke = () => { if (mode === 'play') MH.core.smoke(W); };
+
+  // ---------- keyboard and mouse ----------
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const c = e.code === 'Space' ? 'KeyE' : e.code;
+    if (c === 'KeyM' && !e.repeat) return mute();
+    if (mode !== 'play') {
+      if (c === 'KeyP' && !e.repeat) resume();
+      else if (e.repeat && e.code === 'Space') e.preventDefault(); // a key still held from play must not press a button
+      return;
+    }
+    if (c === 'Escape' || c === 'KeyP') return pause();
+    if (/^(Arrow|Shift|Key[WASDEFQR])/.test(c)) e.preventDefault();
+    if (e.repeat) return;
+    keys[c] = 1;
+    if (c === 'KeyE') act(true);
+    if (c === 'KeyF') toss();
+    if (c === 'KeyQ') smoke();
+    if (c === 'KeyR') start(W.i);
+  });
+  addEventListener('keyup', e => { const c = e.code === 'Space' ? 'KeyE' : e.code; keys[c] = 0; if (c === 'KeyE') act(false); });
+  addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('pointerlockchange', () => {
+    const was = locked; locked = document.pointerLockElement === cv;
+    if (was && !locked) pause();
+  });
+  document.addEventListener('pointerlockerror', () => { noLock = true; });
+  let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    if (mode !== 'play' || e.pointerType === 'touch') return;
+    if (locked) { if (e.button === 0) toss(); return; }
+    drag = { x: e.clientX, y: e.clientY, far: 0 }; cv.setPointerCapture(e.pointerId);
+  });
+  addEventListener('pointermove', e => {
+    if (mode !== 'play') return;
+    if (locked) turn(clamp(e.movementX, -120, 120) * .0026, clamp(e.movementY, -120, 120) * .0022);
+    else if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.x = e.clientX; drag.y = e.clientY; drag.far += Math.abs(dx) + Math.abs(dy);
+      turn(dx * .006, dy * .005);
+    }
+  });
+  addEventListener('pointerup', () => {
+    if (drag && drag.far < 6 && mode === 'play') { if (noLock) toss(); else lock(); }
+    drag = null;
+  });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- camera ----------
+  const want = new THREE.Vector3(), pt = new THREE.Vector3();
+  function clearDist(px, py, pz, dx, dy, dz, max) { // furthest free distance along a ray, with some padding
+    const R = .16;
+    for (let d = .25; d <= max; d += .08) {
+      const x = px + dx * d, y = py + dy * d, z = pz + dz * d;
+      if (MH.world.blocks(W, x, y, z) || MH.world.blocks(W, x + R, y, z) || MH.world.blocks(W, x - R, y, z) ||
+          MH.world.blocks(W, x, y, z + R) || MH.world.blocks(W, x, y, z - R) || MH.world.blocks(W, x, y - R, z)) return Math.max(.3, d - .1);
+    }
+    return max;
+  }
+  function chaseCam(dt) {
+    const p = W.p, chased = W.gs.some(g => g.st === 'chase');
+    camY += (p.y - camY) * Math.min(1, dt * 9);
+    const max = p.sneak ? 2.9 : 3.5, hy = camY + 1.02;
+    const cp = Math.cos(pitch), dx = -Math.cos(yaw) * cp, dy = Math.sin(pitch), dz = -Math.sin(yaw) * cp;
+    const free = clearDist(p.x, hy, p.z, dx, dy, dz, max);
+    camD += (free - camD) * Math.min(1, dt * (free < camD ? 22 : 4)); // pull in fast, ease out slowly
+    want.set(p.x + dx * camD, hy + dy * camD + (max - camD) * .12, p.z + dz * camD);
+    if (shake > 0 && !calm) { shake -= dt; want.y += Math.sin(time * 70) * shake * .06; }
+    cam.position.copy(want);
+    const near = camD / max; // aim closer to the bird when a wall pushes the camera in
+    look.set(p.x - dx / cp * (.3 + .5 * near), hy - .42 + .1 * near, p.z - dz / cp * (.3 + .5 * near));
+    cam.lookAt(look);
+    kick += ((chased && !calm ? 5 : 0) - kick) * Math.min(1, dt * 3);
+    const fov = (vw < vh ? 72 : 60) + kick;
+    if (Math.abs(fov - cam.fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  }
+  function menuCam() {
+    const p = W.p, a = W.start.a + (calm ? .45 : .45 + Math.sin(time * .25) * .22), wide = vw > 820;
+    let d = clearDist(p.x, p.y + .9, p.z, Math.cos(a), .12, Math.sin(a), wide ? 2.7 : 2.9);
+    cam.position.set(p.x + Math.cos(a) * d, p.y + 1.05, p.z + Math.sin(a) * d);
+    // put the bird right of the title on wide screens, above it on narrow ones
+    const side = wide ? .8 : 0;
+    cam.lookAt(p.x - Math.sin(a) * side, p.y + (wide ? .72 : vw < vh ? -.65 : .3), p.z + Math.cos(a) * side);
+    hero.group.rotation.y = -(a - .25);
+  }
+
+  // ---------- loop ----------
+  const project = (x, y, z) => { pt.set(x, y, z).project(cam); return { x: (pt.x + 1) / 2 * vw, y: (1 - pt.y) / 2 * vh, behind: pt.z > 1 }; };
+  const view = { project, yaw: 0, w: 0, h: 0, touch: false, locked: false, near: null };
+  const input = { mx: 0, mz: 0, sneak: false, hold: false };
+  function readInput(dt) {
+    turn(((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2.4 + stick.x * dt * .9, 0);
+    let r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x, f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y;
+    const m = Math.hypot(r, f); if (m > 1) { r /= m; f /= m; }
+    input.mx = Math.cos(yaw) * f - Math.sin(yaw) * r;
+    input.mz = Math.sin(yaw) * f + Math.cos(yaw) * r;
+    input.sneak = !!(keys.ShiftLeft || keys.ShiftRight || sneakT);
+    input.hold = holdT;
+  }
+  function drain() {
+    for (const e of W.events.splice(0)) {
+      if (e.type === 'say') MH.ui.say(e.text);
+      else if (e.type === 'sfx') MH.audio.play(e.name);
+      else if (e.type === 'spotted') shake = .25;
+      else if (e.type === 'won' || e.type === 'caught') { if (mode === 'play') finish(e.type === 'won'); }
+    }
+  }
+  let last = 0, slow = 0, frames = 0, tickN = 0;
+  function tune(raw) { // lower the resolution if the device cannot keep up
+    if (mode !== 'play' || raw > .25) return;
+    slow += raw; if (++frames < 90) return;
+    const fps = frames / slow; slow = frames = 0;
+    if (fps < 48 && scale > .75) { scale = Math.max(.75, scale * .8); size(); }
+    else if (fps < 26 && ren.shadowMap.enabled) { ren.shadowMap.enabled = false; scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
+  }
+  function tick(raw) {
+    const dt = Math.min(.1, raw); time += dt;
+    if (mode === 'play') {
+      readInput(dt);
+      for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { MH.core.step(W, Math.min(left, 1 / 60), input); drain(); }
+    }
+    if (mode === 'end') {
+      endT += dt;
+      if (endT > .7 && !W.shown) { W.shown = true; unlock(); W.res ? MH.ui.win(W, W.res) : MH.ui.lose(W); }
+    }
+    if (mode !== 'pause') { world.sync(W, dt, time); if (hero) hero.sync(time); else actors.sync(W, dt, time); }
+    if (hero) menuCam(); else chaseCam(mode === 'pause' ? 0 : dt);
+    MH.audio.music(mode !== 'play' ? (mode === 'menu' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
+    ren.shadowMap.needsUpdate = (tickN++ & 1) === 0; // shadows every other frame
+    ren.render(scene, cam);
+    view.yaw = yaw; view.w = vw; view.h = vh; view.touch = isTouch(); view.locked = locked;
+    view.near = mode === 'play' ? MH.core.near(W) : null;
+    MH.ui.frame(mode === 'menu' ? null : W, view);
+  }
+  function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
+
+  MH.ui.init({
+    start, resume, menu, pick, buy, pause, mute, act, toss, smoke,
+    sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (mode === 'play') turn(dx * .0062, dy * .005); }
+  });
+  menu();
+  requestAnimationFrame(t => { last = t; frame(t); });
+  // Handle for testing from the console
+  MH.dbg = { get W() { return W; }, get mode() { return mode; }, start, tick, turn, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam };
+}
