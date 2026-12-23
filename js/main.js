@@ -54,7 +54,7 @@ window.MH = window.MH || {};
   const inTeam = () => mode.startsWith('team'), rules = () => inTeam() ? MH.team : MH.core;
 
   function clear() {
-    MH.replay?.stop?.(); endGame(false);
+    MH.replay?.stop?.(); endGame(false); shutWig();
     for (const o of [world, actors]) if (o) { scene.remove(o.group); o.dispose(); }
     for (const h of heroes.values()) { scene.remove(h.group); h.dispose?.(); }
     heroes.clear(); world = actors = hero = null;
@@ -135,11 +135,13 @@ window.MH = window.MH || {};
   // click), and says so twice: in the promise and in an event. A no is never the end: the next key or click asks again, and until
   // it works, moving the mouse over the museum turns the camera anyway. Only clicks that never once worked make us stop asking on keys.
   let locked = false, letGo = false, everLocked = false, noLock = false, noes = 0, asking = null;
-  const free = () => live() && !W.job && !gameJob && !document.hidden && !isTouch() && !MH.team?.cut;
+  const watching = () => shown !== null; // the cameras are open: the mouse belongs to the plan
+  const carried = () => !!MH.wiggle?.on && (mode === 'play' ? W.arrest?.phase === 'carry' : mode === 'team' && !!MH.team.view?.me?.held); // over a shoulder: A and D wiggle
+  const free = () => live() && !W.job && !gameJob && !watching() && !document.hidden && !isTouch() && !MH.team?.cut;
   const refused = a => { if (!a || a.done) return; a.done = true; if (asking === a) asking = null; if (a.click && !everLocked && ++noes >= 3) setNoLock(true); };
   const setNoLock = v => { noLock = v; document.body.classList.toggle('nolock', v); };
   function lock(click) {
-    if (locked || !free() || !cv.requestPointerLock || (noLock && !click)) return;
+    if (locked || !free() || carried() || !cv.requestPointerLock || (noLock && !click)) return;
     if (asking && performance.now() - asking.t < 700) { asking.click = asking.click || click; return; }
     const a = asking = { t: performance.now(), click: !!click, done: false };
     try { cv.requestPointerLock()?.catch?.(() => refused(a)); } catch { refused(a); }
@@ -273,7 +275,8 @@ window.MH = window.MH || {};
     if (mode === 'play') return W.p.dance ? .8 : 0; if (mode !== 'team' || !MH.team.view) return 0;
     let v = 0; for (const e of MH.team.view.ents) if (e.st === 'dance') v = Math.max(v, .8 - Math.hypot(e.x - W.p.x, e.z - W.p.z) / 14); return v;
   }
-  const phone = () => { if (mode === 'team') MH.team.togglePhone(); };
+  let hungUp = -1e9; // a double click on "Get up" must not sit you down again
+  const phone = () => { if (mode !== 'team') return; if (watching()) { const t = performance.now(); if (t - hungUp < 500) return; hungUp = t; } MH.team.togglePhone(); };
   const nextCam = d => { if (mode === 'team') MH.team.nextCam(d); };
   const tap = () => { if (mode === 'team') { act(true); act(false); } else toss(); }; // a click in the 3D view
 
@@ -289,7 +292,9 @@ window.MH = window.MH || {};
       return;
     }
     if (W.job && (c === 'KeyX' || c === 'Escape' && W.job.step !== 'jail')) return leaveGame(); // in jail leaving costs a try, so Escape only pauses
+    if (c === 'Escape' && watching()) { if (!e.repeat) phone(); return; } // puts the phone away, or gets up; P still pauses
     if (c === 'Escape' || c === 'KeyP') return pause();
+    if (carried() && (e.repeat ? /^(Key[AD]|Arrow(Left|Right))$/.test(c) : MH.wiggle.key(c))) { e.preventDefault(); return; }
     lock(); // a key is as good as a click for asking
     if (/^(Space|Arrow|Shift|Digit[1-9]|Key[WASDEFQRCB])/.test(c)) e.preventDefault();
     if (board() && /^(Backspace|Enter|Bracket)/.test(c)) { e.preventDefault(); if (c === 'Backspace') tools.undo = true; else if (e.repeat) return; else if (c[0] === 'E') tools.done = true; else tools.brush = c === 'BracketLeft' ? -1 : 1; return; }
@@ -321,7 +326,8 @@ window.MH = window.MH || {};
   document.addEventListener('pointerlockerror', () => refused(asking));
   cv.addEventListener('pointerleave', () => { mouse = null; });
   cv.addEventListener('pointerdown', e => {
-    if (!live() || e.pointerType === 'touch' || (gameJob && onCard(e.clientX, e.clientY))) return;
+    if (!live() || e.pointerType === 'touch' || watching() || performance.now() - putAway < 500 || (gameJob && onCard(e.clientX, e.clientY))) return;
+    if (carried()) { if (locked && e.button !== 1) MH.wiggle.key(e.button ? 'KeyD' : 'KeyA'); return; } // never a click that also skips the walk
     if (locked) { if (e.button === 0) tap(); return; }
     drag = { x: e.clientX, y: e.clientY, far: 0 }; cv.setPointerCapture(e.pointerId);
   });
@@ -339,7 +345,7 @@ window.MH = window.MH || {};
     mouse = null;
   });
   addEventListener('pointerup', () => {
-    if (drag && drag.far < 6 && live() && !W.job) { if (noLock) tap(); lock(true); } // this click only catches the mouse, it throws nothing
+    if (drag && drag.far < 6 && live() && !W.job && !watching()) { if (noLock) tap(); lock(true); } // this click only catches the mouse, it throws nothing
     drag = null;
   });
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -393,13 +399,14 @@ window.MH = window.MH || {};
     if (Math.abs(fov - cam.fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
   // The cameras, by phone or at the Security desk: team.js says which one, cctv.js draws the frame and the floor plan, and the museum is drawn into its window only.
-  let shown = null, tv = null; const nearZ = cam.near;
+  let shown = null, tv = null, putAway = -1e9; const nearZ = cam.near;
   function cctv(cm, c, a) { const top = W.L.tall || MH.WALL, h = (W.L.roof || []).some(r => r[4] === 'low' && c.x >= r[0] && c.x < r[2] + 1 && c.z >= r[1] && c.z < r[3] + 1) ? 2.75 : 3.1, y = Math.min(c.y + h, top - .5 > c.y + 1.8 ? top - .5 : c.y + h); const x = c.x + Math.cos(c.a) * .5, z = c.z + Math.sin(c.a) * .5; cm.position.set(x, y, z); cm.lookAt(x + Math.cos(a) * 3, y - 1.7, z + Math.sin(a) * 3); }
   function phoneCam() {
     const c = (mode === 'team' || mode === 'teampause') && MH.team.phone ? MH.team.phone() : null, T = MH.cctv, key = c ? c.i + (c.desk ? 'd' : '') : null;
     if (key !== shown) {
       const was = shown; shown = key; MH.ui.phone(!!c);
       if (!c) T?.shut(); else if (was === null || !T.on) T?.open(document.getElementById('phone'), { W, cam: c.i, desk: c.desk, touch: isTouch(), alerts: c.alerts, power: c.power, battery: c.battery, pick: i => nextCam(100 + i), close: phone });
+      if (!c) { putAway = performance.now(); drag = null; lock(); } else if (was === null) { drag = null; unlock(); } // free to click on the plan, and caught again afterwards
       MH.audio.play(c ? was === null ? 'phone' : 'click' : 'click');
     }
     if (!c) { if (tv) { tv = null; cam.near = nearZ; cam.aspect = vw / vh; cam.fov = vw < vh ? 72 : 60; cam.updateProjectionMatrix(); } return false; }
@@ -412,6 +419,7 @@ window.MH = window.MH || {};
   function menuCam() {
     const p = W.p, a = W.start.a + (calm ? .45 : .45 + Math.sin(time * .25) * .22), wide = vw > 820 || vw > vh * 1.3;
     const r = MH.ui.room?.() || { x: 0, y: 0 }, t = Math.tan(cam.fov * Math.PI / 360), far = r.y ? clamp(.86 / ((1 - r.y) * t), 2.9, 4) : wide ? 2.7 : 2.9; // the whole bunny fits above the panel
+    hero.group.visible = !r.empty; // nobody stands in the lobby of a room: disguises are random
     const d = clearDist(p.x, p.y + .9, p.z, Math.cos(a), .12, Math.sin(a), far);
     cam.position.set(p.x + Math.cos(a) * d, p.y + 1.05, p.z + Math.sin(a) * d);
     // put the bird right of the title on wide screens, above it on narrow ones
@@ -419,6 +427,20 @@ window.MH = window.MH || {};
     cam.lookAt(p.x - Math.sin(a) * side, p.y + (r.y ? (r.y > .7 ? .8 : .68) - r.y * d * t : .6), p.z + Math.cos(a) * side);
     hero.group.rotation.y = -(a - .25); const hi = time - (hero.hi ?? -9);
     hero.group.position.y = p.y + (hi < .42 && !calm ? Math.sin(hi / .42 * Math.PI) * .16 : 0); // a little hop, hello
+  }
+
+  // ---------- over the warden's shoulder, alone ---------- (online, and for guards, team.js does this)
+  let wig = null; // the arrest it belongs to, and when to take it away after breaking free
+  function shutWig() { if (wig) { wig = null; MH.wiggle?.shut(); } }
+  function syncWig() {
+    if (mode === 'pause') return;
+    const a = mode === 'play' && MH.wiggle && MH.core.wiggle && W.arrest?.phase === 'carry' ? W.arrest : null;
+    if (!a) { if (wig && !(mode === 'play' && time < wig.end)) shutWig(); return; }
+    if (wig?.a !== a) {
+      shutWig(); wig = { a, end: 0 };
+      MH.wiggle.open(document.getElementById('wig') || document.getElementById('phone'), { touch: isTouch(), calm, role: 'thief', send: d => { if (mode === 'play' && W.arrest === a) MH.core.wiggle(W, d); } });
+    }
+    MH.wiggle.update({ wig: a.wig || 0 });
   }
 
   // ---------- loop ----------
@@ -452,6 +474,7 @@ window.MH = window.MH || {};
       else if (e.type === 'spotted') shake = .25;
       else if (e.type === 'nabbed') { shake = .4; MH.ui.pop('bad', 'Busted!', 'Over the shoulder you go'); }
       else if (e.type === 'cut') MH.ui.fade?.();
+      else if (e.type === 'wriggle') { shake = .25; if (wig) { wig.end = time + .7; MH.wiggle?.update({ wig: 1, free: true }); } MH.ui.pop('good', 'Free!', 'Run before he gets up'); }
       else if (e.type === 'jailed') { shake = .3; MH.ui.pop('', 'Clonk!', 'You are in jail'); }
       else if (e.type === 'jailfail') { if (e.left) MH.ui.pop('bad', 'Nope!', e.left === 1 ? 'One last try' : `${e.left} tries left`); }
       else if (e.type === 'snatch') MH.ui.pop('good', 'Swipe!', 'He did not notice');
@@ -482,7 +505,7 @@ window.MH = window.MH || {};
       if (mode === 'team') { readInput(dt); hopping(dt); } else { input.mx = input.mz = 0; input.sneak = false; }
       MH.team.tick(input, yaw, dt);
     }
-    syncGame();
+    syncGame(); syncWig();
     if (mode === 'end') {
       endT += dt;
       if (endT > .7 && !W.shown) { // first the film, if there is one
@@ -519,5 +542,5 @@ window.MH = window.MH || {};
   if (MH.team) MH.team.init(teamHost);
   requestAnimationFrame(t => { last = t; frame(t); });
   // Handle for testing from the console
-  MH.dbg = { get W() { return W; }, get mode() { return mode; }, get game() { return game; }, start, tick, turn, get yaw() { return yaw; }, get mouse() { return { locked, letGo, noLock, noes, asking: !!asking }; }, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam, resize: size, get hero() { return hero; }, heroes, setScale: v => { scale = v; size(); } };
+  MH.dbg = { get W() { return W; }, get mode() { return mode; }, get game() { return game; }, start, tick, turn, get yaw() { return yaw; }, get mouse() { return { locked, free: free(), watching: watching(), letGo, noLock, noes, asking: !!asking }; }, setYaw: a => { yaw = a; }, setPitch: a => { pitch = a; }, keys, save, ren, scene, cam, resize: size, get hero() { return hero; }, heroes, setScale: v => { scale = v; size(); } };
 }

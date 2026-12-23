@@ -208,8 +208,8 @@ function noise(W,x,z,r,loud){const y=floorY(W,x,z);W.rings.push({x,z,y,r,t:0,lou
     else if(o.lost>.25){o.goal={x,z};o.rep=0;o.lost=Math.min(o.lost,1)}}} // a chaser who has lost sight follows his ears
 // A mistake in a game gives you away a little: a circle with you somewhere in it, and the nearest free warden looks at some spot in there.
 function alertAt(W){
-  const p=W.p,o=W.alerts[W.alerts.length-1];if(W.calmT>0)return;if(o&&W.t-o.last<4){o.last=W.t;o.t=0;return}
-  const r=5+rnd(W)*2,a=rnd(W)*TAU,d=rnd(W)*.6*r,c={x:p.x+Math.cos(a)*d,z:p.z+Math.sin(a)*d,r,t:0,last:W.t};W.alerts.push(c);ev(W,'alert',{x:c.x,z:c.z,r});sfx(W,'alert');
+  const p=W.p,o=W.alerts[W.alerts.length-1];if(W.calmT>0)return;if(o&&W.t-o.last<4){o.last=W.t;o.t=0;if(W.t-o.told>4){o.told=W.t;ev(W,'alert',{x:o.x,z:o.z,r:o.r,mine:1})}return}
+  const r=5+rnd(W)*2,a=rnd(W)*TAU,d=rnd(W)*.6*r,c={x:p.x+Math.cos(a)*d,z:p.z+Math.sin(a)*d,r,t:0,last:W.t,told:W.t};W.alerts.push(c);ev(W,'alert',{x:c.x,z:c.z,r,mine:1});sfx(W,'alert');
   const g=W.gs.filter(g=>g.kind=='owl'&&g.st=='patrol'&&!g.fix&&g.daze<=0&&dist(g,c)<18).sort((a,b)=>dist(a,c)-dist(b,c))[0];if(!g)return;
   for(let k=0;k<14;k++){const a=rnd(W)*TAU,d=Math.sqrt(rnd(W))*r,q={x:c.x+Math.cos(a)*d,z:c.z+Math.sin(a)*d};if(!solid(W,Math.floor(q.x),Math.floor(q.z))&&Math.abs(floorY(W,q.x,q.z)-floorY(W,p.x,p.z))<.7&&!(W.jail&&inStall(W.jail,q))){investigate(W,g,q,2.6);return}}}
 function investigate(W,o,pt,look){o.insp=null;if(o.st=='patrol'){sfx(W,'hoo');o.alert=0;o.spots=null;o.peeked=false}
@@ -305,7 +305,7 @@ function phone(W,o,dt,vis){
   return true}
 function guard(W,o,dt){
   const p=W.p,x0=o.x,z0=o.z,owl=o.kind=='owl';o.speed=0;o.seen+=dt;o.wary=Math.max(0,o.wary-dt);
-  if(o.daze>0){o.daze-=dt;o.grab=0;o.a+=Math.sin(W.t*5)*dt*.8;return}
+  if(o.daze>0){o.daze-=dt;o.grab=0;if(o.slip&&o.daze<=0){o.slip=false;o.goal={x:p.x,z:p.z};o.mem={x:p.x,z:p.z,vx:p.vx,vz:p.vz};o.lost=o.rep=0}o.a+=Math.sin(W.t*5)*dt*.8;return}
   const fog=o.st!='patrol'&&smoked(W,o)?.35:1; // groping about in the smoke
   const ch=o.st=='chase',d=dist(o,p),level=Math.abs(o.y-floorY(W,p.x,p.z))<.7,shut=p.stall,fooled=(p.pose||!!shut)&&p.cover,off=!!W.arrest||W.calmT>0; // off: nobody is after a thief in jail, or for a moment after he got out
   const vis=owl&&!off&&!fooled&&sees(W,o,p,ch?false:true);let arm=GRAB;
@@ -372,6 +372,21 @@ function guard(W,o,dt){
 // and you have three tries at the break-out game ('cell'). p.held says the same for the figures: 'carried', 'thrown' or 'cell'.
 // Out again, nobody notices you for W.calmT seconds. Three failures or a second catch: the job is lost.
 const HAUL=2.7,TOSS=.7,CALM=7,RETRY=6;
+// Wiggling on the shoulder, the same online (party.js) and alone: hit left and right in turn. o.wig goes from 0 to 1 and leaks away again.
+// gain: what a hit adds. leak: what a second takes. rate: hits counted a second. slow: how fast the guard still is while it goes on, up to
+// 'last' seconds after a hit. safe: seconds without a whistle afterwards. far: how much longer it takes in each museum, as the walks to the jail differ,
+// alone: and on your own, where they are longer still. harder: the same after each escape. o.wigK is all of that together.
+const WIG={gain:.0225,leak:.05,rate:9,slow:.8,last:.4,safe:2,harder:1.4,stun:1.5,far:{6:.8,7:1.35},alone:1.25},heavy=(level,n)=>(WIG.far[level]||1)*Math.pow(WIG.harder,n);
+function squirm(o,t,d){
+  d=d===1?1:d===-1?-1:0;const T=o.wigT;if(!d||d==o.wigD)return false;o.wigD=d;if(T.length>=WIG.rate&&t-T[0]<.999)return false; // too fast: the rhythm stays, the hit does not count
+  T.push(t);if(T.length>WIG.rate)T.shift();o.wigAt=t;o.wig=Math.min(1,o.wig+WIG.gain/o.wigK);if(o.wig>.9999)o.wig=1;return true}
+const unsquirm=(o,dt)=>{o.wig=Math.max(0,o.wig-WIG.leak*dt/o.wigK)};
+// Hit left (-1) or right (1) while a warden carries you. At 1 you are free: he is dizzy for a moment, then he comes after you again.
+function wiggle(W,d){
+  const a=W.arrest;if(!a||a.phase!='carry'||W.status!='play'||!squirm(a,W.t,d))return false;if(a.wig<1)return true;
+  const p=W.p,g=W.gs.find(g=>g.id==a.guard);W.arrest=null;W.jailed--;W.wigN=(W.wigN||0)+1;W.calmT=WIG.safe;p.held=null;p.foot=0;push(W,p);p.y=floorY(W,p.x,p.z);
+  g.carry=g.toss=false;rest(W,g);Object.assign(g,{st:'chase',sus:1,daze:WIG.stun,slip:true,path:[],goal:{x:p.x,z:p.z},call:1.2});
+  ev(W,'wriggle',{guard:g.id});say(W,'You wriggled free! Run, he will be after you in a second.');return true}
 const jailFront=W=>{const j=W.jail;for(let k=j.d/2+.5;;k++){const x=j.x+j.dx*k,z=j.z+j.dz*k;if(k>j.d/2+3||!solid(W,Math.floor(x),Math.floor(z)))return{x,z}}}; // the free floor in front of the bars
 const jailOpen=W=>W.jail&&!W.jailed&&!!MH.games&&!!MH.games.has&&MH.games.has('jailbreak');
 function lost(W){W.status='caught';W.job=null;sfx(W,'lose');ev(W,'caught',{prison:W.jailed>0})} // from the second time on it is prison
@@ -386,7 +401,7 @@ function nab(W,o){
   for(const id of ids){const l=W.loot[id];if(l.prize||l.state=='real')putBack(W,l);else l.back=true}
   for(const g of W.gs)rest(W,g);if(p.key){p.key=false;const g=W.gs.find(g=>g.kind=='owl'&&!g.key);if(g)g.key=1}
   const owl=o.kind=='owl',g=owl?o:W.gs.filter(g=>g.kind=='owl').sort((a,b)=>dist(a,p)-dist(b,p))[0];
-  const a=W.arrest={phase:'carry',t:0,k:0,guard:g?g.id:-1,tries:3,wait:0,seed:1+W._r%99991,all:0,far:0,from:null};p.held='carried';sfx(W,'spot');ev(W,'nabbed',{guard:o.id,ids});
+  const a=W.arrest={phase:'carry',t:0,k:0,guard:g?g.id:-1,tries:3,wait:0,seed:1+W._r%99991,all:0,far:0,from:null,wig:0,wigD:0,wigAt:-9,wigT:[],wigK:heavy(W.i,W.wigN||0)*WIG.alone};p.held='carried';sfx(W,'spot');ev(W,'nabbed',{guard:o.id,ids});
   if(g){g.carry=true;g.path=route(W,g,f);let q=g;for(const n of g.path){a.far+=dist(q,n);q=n}if(!owl||dist(q,f)>.1)a.far=99} // a beetle holds on to you until a warden is there
   say(W,ids.length?'Got you! Off to jail, and your bag stays with them.':'Got you! Off to jail.');if(!g)cell(W)}
 function cell(W){ // the door shuts behind you
@@ -397,13 +412,13 @@ function haul(W,dt){
   const a=W.arrest,p=W.p,j=W.jail,g=W.gs.find(g=>g.id==a.guard);a.t+=dt;a.all+=dt;p.speed=p.vx=p.vz=0;p.sneak=false;
   if(a.phase=='cell'){if(!W.job)a.wait=Math.max(0,a.wait-dt);return}
   if(a.phase=='carry'){
-    const long=a.far>HAUL*4,f=jailFront(W);
-    if(long&&a.t>(a.far==99?.9:2)){ // a long way: show how he sets off and how he arrives
+    const long=a.far>HAUL*4,f=jailFront(W),busy=W.t-a.wigAt<WIG.last;unsquirm(a,dt);
+    if(long&&a.t>(a.far==99?.9:2)&&(a.far==99||W.t-a.wigAt>1)){ // whoever wiggles gets the whole way to do it // a long way: show how he sets off and how he arrives
       let q=[{x:g.x,z:g.z},...g.path];if(a.far==99){const from=route(W,f,wp(g,0));q=[f,...from].reverse()}q[q.length-1]=f;let l=4,i=q.length-1;
       for(;i>0;i--){const d=dist(q[i],q[i-1]);if(d>=l)break;l-=d}
       if(i>0){const d=dist(q[i],q[i-1]);g.x=q[i].x+(q[i-1].x-q[i].x)*l/d;g.z=q[i].z+(q[i-1].z-q[i].z)*l/d;g.path=q.slice(i)}else{g.x=q[0].x;g.z=q[0].z;g.path=q.slice(1)}
       if(g.path.length)g.a=facing(g,g.path[0]);a.far=0;a.up=1;ev(W,'cut')}
-    let s=a.far==99?0:HAUL*dt;g.speed=s?HAUL:0;
+    const v=a.far==99?0:HAUL*(busy?WIG.slow:1);let s=v*dt;g.speed=v;
     while(g.path.length&&s>0){const n=g.path[0],d=dist(g,n);if(d>1e-4)turn(g,facing(g,n),dt*9);if(d<=s){g.x=n.x;g.z=n.z;s-=d;g.path.shift()}else{g.x+=(n.x-g.x)/d*s;g.z+=(n.z-g.z)/d*s;s=0}}
     g.y=floorY(W,g.x,g.z);if(a.far!=99){const d=dist(p,g),k=a.up||d<9*dt?1:9*dt/d;if(k==1){a.up=1;p.x=g.x;p.z=g.z;p.y=g.y}else{p.x+=(g.x-p.x)*k;p.z+=(g.z-p.z)*k;p.y+=(g.y-p.y)*k}p.a=g.a} // lifted onto his shoulder first, then always exactly where he is
     if(!g.path.length&&a.far!=99){a.phase='throw';a.t=0;a.from={x:p.x,z:p.z};p.held='thrown';g.toss=true;g.speed=0;j.open=true;sfx(W,'door')}
@@ -613,7 +628,7 @@ function step(W,dt,inp){dt=clamp(dt||0,0,.1);const n=Math.max(1,Math.ceil(dt/.03
 function result(W){const taken=W.loot.filter(l=>W.van?l.van:l.got).length,total=W.loot.length,unseen=!W.seen,fast=W.t-W.drawT<W.L.par; // time at the drawing board does not count
   const jail=W.escaped?150:0; // breaking out is worth something
   return{stars:1+(taken==total?1:0)+(unseen?1:0),cash:W.cash,taken,total,unseen,fast,escaped:W.escaped,jail,sum:W.cash+(unseen?150:0)+(fast?100:0)+jail}}
-MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,dance,drop,inStall,frontOf,jailFront,
+MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,dance,drop,inStall,frontOf,jailFront,wiggle,squirm,unsquirm,heavy,WIG,
   // extras for tests
   route,sees,walkable,adiff,clear,push, // clear(W,a,b,false) ignores floor levels, push(W,p) slides p out of walls
   K:{WALK,SNEAK,RAD,FOOT,BEAM,BEAMON,GRAB,PEER,JV,JG}};

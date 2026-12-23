@@ -2,6 +2,7 @@
 // Load it after core.js and party.js. Each frame call MH.net.send({mx,mz,a,sneak}) (a is the camera heading) and draw what
 // MH.net.view() returns: the view from party.js, with everyone smoothed and your own bunny (view.me and its entry in
 // view.ents) answering at once. While a mini-game is open send no movement. MH.net.action({type:...}) returns an id.
+// action({type:'wiggle',d:-1|1}), over a guard's shoulder, returns 0 if it was too fast (10 a second) and gives no ack.
 // A jump, action({type:'jump'}), shows at once: add view.me.air (and the air of every entry in view.ents) to y when drawing.
 // Events: available(bool) state(text) lobby(room) start({level,time,round,me,again}) view(view) event(one of view.events)
 //   lobby's room.need is how many more people are needed before a round can start (nobody plays alone, and no computer helps out)
@@ -129,14 +130,14 @@ function got(m){switch(m.t){
     if(m.state==='lobby'||!round)setState('lobby');emit('lobby',m);break;
   case'start':startRound(m);break;
   case'v':if(round&&m.r===round.r)snap(m);break;
-  case'ack':{const a=waiting.get(m.id);waiting.delete(m.id);emit('ack',{id:m.id,ok:!!m.ok,why:m.why,action:a});break}
+  case'ack':{const a=waiting.get(m.id);waiting.delete(m.id);if(a)emit('ack',{id:m.id,ok:!!m.ok,why:m.why,action:a});break}
   case'end':stopRound();setState('lobby');emit('end',m.results);break;
   case'left':break;
   case'pong':{const r=now()-m.c;if(r>=0&&r<6e4)net.ping=Math.round(net.ping?net.ping*.7+r*.3:r);break}
   case'err':if(m.code==='gone'){store(null);reset();setState('online');emit('closed',{code:0,text:m.text})}else emit('error',{code:m.code,text:m.text});break}}
 
 // ---------- a round ----------
-let round=null;
+let round=null,hits=[];
 function startRound(m){
   const keep=m.again&&round&&round.r===m.r?round:null; // a dropped connection came back
   round=keep||{r:m.r,level:m.level,time:m.time,hop:0,hopId:0,oy:0,view:null,pend:[],hist:new Map(),seq:0,own:null,prev:null,ox:0,oz:0,inp:{mx:0,mz:0,a:0,sneak:false},acc:0,rate:1,last:now(),
@@ -167,7 +168,7 @@ function snap(m){
 // Start from what the server says and play the inputs it has not used yet on top.
 function reconcile(q,v,ack){
   const me=v.me,e=self(v),was=q.own;while(q.pend.length&&q.pend[0].seq<=ack)q.pend.shift();
-  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,over:!!me.over,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,slow:me.load!==null&&me.load!==undefined?P().JAIL.slow:1,stuck:!!(me.isLocked||me.desk||me.stun||me.job||me.hold&&me.hold.type!=='snatch'),busy:!!(e&&e.stage)};
+  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,over:!!me.over,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,slow:me.load!==null&&me.load!==undefined?P().JAIL.slow*(me.loadSlow?MH.core.WIG.slow:1):1,stuck:!!(me.isLocked||me.desk||me.stun||me.job||me.hold&&me.hold.type!=='snatch'),busy:!!(e&&e.stage)};
   if(e&&e.up){let d=1;for(const c of v.W.plinths){const k=Math.hypot(c.x-o.x,c.z-o.z);if(k<d){d=k;o.on=c}}}
   if(!was){q.prev={x:o.x,z:o.z,a:o.a,air:o.air};for(const p of q.pend)walk(q,o,p);return}
   for(const p of q.pend)walk(q,o,p);
@@ -243,10 +244,12 @@ const net=MH.net={state:'off',local:false,code:null,me:null,ping:0,room:null,
   run(s){const q=round;if(q&&q.G&&s>0){q.acc+=s;turns(q)}},
   resume(){if(net.local)endSolo();token=saved();if(!token)return Promise.resolve(false);if(ws&&ws.readyState===1){raw({t:'resume',token});return Promise.resolve(true)}return connect()},
   ready:b=>{raw({t:'ready',b:!!b})},
-  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name,who} while in the lobby
+  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name} in the lobby, or while you wait for a running round to end
   leave(){if(net.local)return endSolo();raw({t:'leave'});hangUp()},
   send(i){const q=round;if(!q||!i)return;let mx=+i.mx||0,mz=+i.mz||0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}q.inp={mx,mz,a:isN(i.a)?clamp(adiff(0,i.a),-4,4):0,sneak:!!i.sneak};pump()},
-  action(a){if(!round||!a)return 0;if(a.type==='jump'&&P().leap&&!(round.view&&round.view.me&&round.view.me.desk)){round.hop=now();return round.hopId=++actId}
+  action(a){if(!round||!a)return 0;
+    if(a.type==='wiggle'){const q=round,t=now();if(hits.length>9&&t-hits[0]<1000)return 0;hits.push(t);if(hits.length>10)hits.shift(); // a little more than the 9 that count, no ack, and never sent again after a lost line
+      const id=++actId;if(q.G)return !q.paused&&P().action(q.G,net.me,a)?id:0;return raw({t:'act',r:q.r,id,a})?id:0}if(a.type==='jump'&&P().leap&&!(round.view&&round.view.me&&round.view.me.desk)){round.hop=now();return round.hopId=++actId}
     const id=++actId,q=round;if(q.G){const ok=!q.paused&&P().action(q.G,net.me,a)!==false;setTimeout(()=>{if(round===q)emit('ack',{id,ok,action:a})});return id}
     waiting.set(id,a);raw({t:'act',r:round.r,id,a});return id},
   get slow(){return!!slowAt},

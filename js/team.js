@@ -18,45 +18,63 @@ const link=/[?&]room=([a-z]{4})\b/i.exec(location.search);if(link)code=link[1].t
 
 // ---------- screens ----------
 const me=()=>N.room&&N.room.players.find(p=>p.pid===N.me);
-function open(){screen='enter';err='';draw()}
-function close(){screen=null;err='';busy=false}
-const face=(who,small)=>`<span class="face${small?' sm':''}" style="background:${esc(bunny(who).color)}">${K.face?K.face(who):ic('ears')}</span>`;
+function open(){screen='enter';err='';bad=null;draw();if(link&&code&&!clean(name))document.getElementById('tmName')?.focus({preventScroll:true})} // from a friend's link only the name is missing
+function close(){screen=null;err='';bad=null;busy=false;editing=false}
+// What is missing on the page: {of:'name'|'code',t}. Shown under its box, in red with a shake, until you type.
+const NONAME='Put your name first',NOCODE='The code has 4 letters';let bad=null;
+const clean=s=>Array.from(String(s||'').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}<>&"`]/gu,'').replace(/\s+/g,' ').trim()).slice(0,16).join('').trim(); // as the server does it
+const shake=e=>{e.classList.remove('shk');void e.offsetWidth;e.classList.add('shk')};
+function missing(of,t){bad={of,t};err='';drawn='enter?';draw();const e=document.getElementById(of==='name'?'tmName':'tmCode');if(e){e.focus({preventScroll:true});e.scrollIntoView?.({block:'nearest'});shake(e)}MH.audio.play('miss')}
+function typed(e){if(!bad||(bad.of==='name')!==(e.id==='tmName'))return;bad=null;drawn='enter?';e.classList.remove('bad','shk');e.removeAttribute('aria-invalid');e.removeAttribute('aria-describedby');document.getElementById('tmBad')?.remove()}
+const wrong=of=>bad&&bad.of===of?`<p class="no" id="tmBad" role="alert">${bad.t}</p>`:'',badBox=of=>bad&&bad.of===of?' class="bad" aria-invalid="true" aria-describedby="tmBad"':'';
 function draw(){
   if(!screen)return;if(screen==='room')return drawRoom();const html=screen==='enter'?enterHTML():resultHTML();if(!html)return;
   const alone=screen==='results'&&solo(),title=screen==='enter'?'Play with friends':alone?(tally.won?'The museum is safe!':'The thieves got away!'):resTitle(),key=screen+title+html;if(key===drawn&&document.querySelector('#ui .team'))return;
   const a=document.activeElement,f=a&&a.closest&&a.closest('#ui .team')&&(a.id?'#'+a.id:a.dataset.m?`[data-m="${a.dataset.m}"]${a.dataset.v?`[data-v="${a.dataset.v}"]`:''}`:''),ui=document.getElementById('ui'),same=drawn.startsWith(screen)&&!!ui.querySelector('.team'),y=same?ui.scrollTop:0;
   drawn=key;K.dialog(title,`<div class="team">${html}</div>`,!!f,same,alone?tally.won?'won':'lost':'');tick1();const e=f&&ui.querySelector(f);if(e){e.focus({preventScroll:true});if(e.setSelectionRange)e.setSelectionRange(99,99)}ui.scrollTop=y;
-  for(const i of ui.querySelectorAll('.team input'))i.oninput=()=>{if(i.id==='tmName'){name=i.value;keep('dibs-name',name)}else{const v=i.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);if(v!==i.value)i.value=v;code=v}}}
+  for(const i of ui.querySelectorAll('.team input')){i.onkeydown=e=>{if(e.key!=='Enter'||e.isComposing||e.repeat)return;e.preventDefault();if(i.id==='tmCode'||code)go('join');else if(!clean(name))missing('name',NONAME);else ui.querySelector('[data-m=create]').focus()}; // a second Enter makes the room
+  i.oninput=()=>{typed(i);if(i.id==='tmName'){name=i.value;keep('dibs-name',name)}else{const v=i.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);if(v!==i.value)i.value=v;code=v}}}}
 const enterHTML=()=>`<p>Thieves hide among the museum visitors. Can the Sergeant spot them? For 2 to 8 players.</p>
-<label for="tmName">Your name</label><input id="tmName" maxlength="16" autocomplete="nickname" placeholder="Bunny" value="${esc(name)}">
+<label for="tmName">Your name</label><input id="tmName" maxlength="16" autocomplete="nickname" placeholder="Type your name" value="${esc(name)}"${badBox('name')}>${wrong('name')}
 ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
-<div class="join"><div><label for="tmCode">Room code</label><input id="tmCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${esc(code)}"></div><button data-m="join" class="${code?'go':''}" ${busy?'disabled':''}>Join</button></div>
+<div class="join"><div><label for="tmCode">Room code</label><input id="tmCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${esc(code)}"${badBox('code')}></div><button data-m="join" class="${code?'go':''}" ${busy?'disabled':''}>Join</button></div>${wrong('code')}
 <div class="row"><button data-m="create" class="${code?'':'go'}" ${busy?'disabled':''}>Make a room</button><button data-m="quick" ${busy?'disabled':''}>Play with anyone</button><button data-m="close">Back</button></div>`;
 // The room is built once and then only touched where something changed: no blink, no lost tap, focus and scroll stay.
 let errT=0,errWas='',wish={},rm=null; // wish: what you just tapped, shown at once until the server says the same (or has had time enough)
-const mineNow=m=>{const t=performance.now();for(const k of ['who','ready'])if(wish[k]&&(wish[k].v===m[k]||t-wish[k].t>4000))delete wish[k];return{who:wish.who?wish.who.v:m.who,ready:wish.ready?wish.ready.v:m.ready}};
-let whoT=0;const tellWho=()=>{clearTimeout(whoT);whoT=setTimeout(()=>{if(wish.who&&N.room)N.set({who:wish.who.v})},160)}; // quick browsing sends only the last bunny
+const mineNow=m=>{const t=performance.now();for(const k of ['name','ready'])if(wish[k]&&(wish[k].v===m[k]||t-wish[k].t>4000))delete wish[k];return{name:wish.name?wish.name.v:m.name,ready:wish.ready?wish.ready.v:m.ready}};
 const put=(e,t)=>{if(e.textContent!==t)e.textContent=t},flag=(e,k,v)=>{v=String(v);if(e.getAttribute(k)!==v)e.setAttribute(k,v)},veil=(e,v)=>{if(e.hidden!==v)e.hidden=v};
 const split=n=>{const s=n>5?2:1,t=n-s;return`${n} players: ${s} ${s===1?'Sergeant':'Sergeants'}, ${t} ${t===1?'thief':'thieves'}.`};
-function buildRoom(){
-  const ui=K.stage(`<div class="rm" role="region" aria-labelledby="dt"><div class="hi"><b></b><span></span></div><header><h2 id="dt"></h2><div class="code"><b></b><button data-m="share"></button></div></header>
-<div class="mid"><p class="err" role="alert" hidden></p><ul class="who" aria-label="Players"></ul><div class="pick"><span id="tmB">Your bunny</span><div role="group" aria-labelledby="tmB">${cast().map(c=>`<button data-m="who" data-v="${c.id}" aria-label="${esc(c.name)}">${face(c.id,1)}</button>`).join('')}</div></div></div>
+const PAW=['#ff7d6b','#2fd0c4','#ffc94d','#7fa8f0','#c78bea','#8fd36b','#ff9fc4','#e79a55'],SEATS=8;
+function buildRoom(){editing=false;
+  const ui=K.stage(`<div class="rm" role="region" aria-labelledby="dt"><header><h2 id="dt"></h2><div class="code"><small>Room code</small><b></b></div><button data-m="share"></button></header>
+<div class="mid"><p class="err" role="alert" hidden></p><ul class="who" aria-label="Players"></ul></div>
 <footer><p class="now" aria-live="polite"><span></span><b id="tmLeft"></b></p><div class="row"><button data-m="ready" class="go"></button><button data-m="share" class="go" hidden></button><button data-m="leave">Leave room</button>${K.fullBtn()}</div><p class="lot"></p></footer></div>`),q=s=>ui.querySelector(s);
-  rm={ui,box:q('.rm'),hi:q('.hi'),title:q('h2'),code:q('.code b'),share:q('.code button'),call:q('.go[data-m=share]'),err:q('.err'),who:q('.who'),pick:[...ui.querySelectorAll('[data-m=who]')],now:q('.now span'),left:q('#tmLeft'),ready:q('[data-m=ready]'),lot:q('.lot'),rows:new Map()};
-  H.rehearse()}
+  rm={ui,box:q('.rm'),title:q('h2'),code:q('.code b'),share:q('header button'),call:q('.go[data-m=share]'),err:q('.err'),who:q('.who'),now:q('.now span'),left:q('#tmLeft'),ready:q('[data-m=ready]'),lot:q('.lot'),rows:new Map(),free:[]};
+  for(let i=0;i<SEATS;i++){const li=document.createElement('li');li.className='free';li.innerHTML=`<i class="paw">${ic('act')}</i><b>Free</b>`;rm.free.push(li);rm.who.append(li)}}
+// Your own name: tap it and it turns into a box, right there. Messages about the others never touch the box.
+let editing=false;
+function rename(){const li=rm&&rm.rows.get(N.me),m=me();if(!li||!m||editing)return;editing=true;
+  const b=li.children[1],i=document.createElement('input');i.id='tmMine';i.maxLength=16;i.autocomplete='nickname';i.spellcheck=false;i.setAttribute('aria-label','Your name');i.value=mineNow(m).name;b.hidden=true;b.after(i);li.classList.add('ed');i.focus({preventScroll:true});i.select();
+  const say=li.lastChild,off=focus=>{if(!editing)return;editing=false;i.onblur=null;i.remove();b.hidden=false;li.classList.remove('ed','bad');draw();if(focus)b.focus({preventScroll:true})};
+  const save=focus=>{if(!editing)return;const v=clean(i.value);if(!v){li.classList.add('bad');i.setAttribute('aria-invalid','true');put(say,NONAME);shake(i);if(focus)i.focus();MH.audio.play('miss');return}
+    name=v;keep('dibs-name',v);const p=me();if(p&&v!==mineNow(p).name){wish.name={v,t:performance.now()};N.set({name:v});MH.audio.play('pop')}off(focus)};
+  i.oninput=()=>{if(li.classList.contains('bad')){li.classList.remove('bad');i.removeAttribute('aria-invalid');draw()}};
+  i.onkeydown=e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();save(true)}else if(e.key==='Escape'){e.preventDefault();off(true)}};
+  i.onblur=()=>{if(i.isConnected&&document.hasFocus())save(false)}}
 function drawRoom(){const r=N.room,m=me();if(!r||!m)return;if(err!==errWas){errWas=err;errT=performance.now()}const fresh=!rm||!rm.box.isConnected;if(fresh)buildRoom();drawn='room';
-  const my=mineNow(m),b=bunny(my.who),n=r.players.length,lonely=(r.need===undefined?n<2:r.need>0)&&r.state!=='play';put(rm.title,r.pub?'Public room':'Your room');put(rm.code,r.code);flag(rm.code,'aria-label','Room code '+r.code.split('').join(' '));put(rm.share,note||'Share link');put(rm.call,note||'Share the link');
-  veil(rm.err,!err);put(rm.err,err);put(rm.hi.firstChild,b.name);put(rm.hi.lastChild,b.line||'');
-  const seen=new Set();r.players.forEach((p,i)=>{seen.add(p.pid);let li=rm.rows.get(p.pid);const own=p.pid===N.me,who=own?my.who:p.who,ready=own?my.ready:p.ready;
-    if(!li){li=document.createElement('li');li.innerHTML='<span class="face sm"></span><b></b><small></small>';rm.rows.set(p.pid,li)}
+  const my=mineNow(m),n=r.players.length,lonely=(r.need===undefined?n<2:r.need>0)&&r.state!=='play';put(rm.title,r.pub?'Public room':'Your room');put(rm.code,r.code);flag(rm.code,'aria-label',r.code.split('').join(' '));put(rm.share,note||'Share link');put(rm.call,note||'Share the link');
+  veil(rm.err,!err);put(rm.err,err);
+  const seen=new Set(r.players.map(p=>p.pid));for(const [k,li] of rm.rows)if(!seen.has(k)){li.remove();rm.rows.delete(k)} // first out, then in: so nobody else ever moves
+  r.players.forEach((p,i)=>{let li=rm.rows.get(p.pid);const own=p.pid===N.me,ready=own?my.ready:p.ready,no=Math.max(0,(parseInt(p.pid.slice(1))||1)-1);
+    if(!li){li=document.createElement('li');li.innerHTML=`<i class="paw" style="background:${PAW[no%PAW.length]}">${ic('act')}</i>${own?`<button class="nm" data-m="rename"><span></span>${ic('pencil')}</button>`:'<b></b>'}<small></small>`;if(own)li.classList.add('own');rm.rows.set(p.pid,li)}
     if(rm.who.children[i]!==li)rm.who.insertBefore(li,rm.who.children[i]||null);
-    if(li.dataset.who!==who){li.dataset.who=who;const f=document.createElement('i');f.innerHTML=face(who,1);li.firstChild.replaceWith(f.firstChild)}
-    const on=ready?'on':'';if(li.className!==on)li.className=on;put(li.children[1],p.name+(own?' (you)':''));put(li.children[2],!p.on?'Away':p.playing?'Playing':ready?'Ready':'Getting ready')});
-  for(const [k,li] of rm.rows)if(!seen.has(k)){li.remove();rm.rows.delete(k)}
-  for(const e of rm.pick)flag(e,'aria-pressed',e.dataset.v===my.who);
+    if(li.classList.contains('on')!==!!ready)li.classList.toggle('on',!!ready);
+    if(own){const b=li.children[1];put(b.firstChild,my.name);flag(b,'aria-label',`Your name is ${my.name}. Change it`)}else put(li.children[1],p.name);
+    if(!li.classList.contains('bad'))put(li.lastChild,own?ready?'You: ready':'You: not ready':!p.on?'Away':p.playing?'Playing':ready?'Ready':'Getting ready')});
+  rm.free.forEach((li,i)=>veil(li,i>=Math.max(0,(r.max||SEATS)-n)));
   const count=startsAt&&!lonely&&r.state!=='play';put(rm.now,r.state==='play'?'A round is running. You join the next one.':lonely?r.pub?'Waiting for one more bunny to join.':'You need one more bunny. Share the code!':count?'Doors open in ':my.ready?'Waiting for everyone to be ready.':'The round starts when everyone is ready.');if(!count)put(rm.left,'');
   put(rm.ready,my.ready?'Not ready yet':'I am ready');const had=document.activeElement===rm.ready||document.activeElement===rm.call;veil(rm.ready,lonely);veil(rm.call,!lonely);veil(rm.share,lonely);if(fresh||had)(lonely?rm.call:rm.ready).focus({preventScroll:true}); // alone, the thing to do is to share
-  put(rm.lot,lonely?'2 to 8 players. Thieves get a random disguise.':split(n)+' Roles and disguises are random.');tick1()}
+  put(rm.lot,(lonely?'':split(n)+' ')+'You get a random disguise and role.');tick1()}
 function tick1(){const e=screen==='room'&&startsAt&&rm&&rm.now.textContent.startsWith('Doors')&&document.getElementById('tmLeft');if(e){const s=String(Math.max(0,Math.ceil((startsAt-performance.now())/1000)));if(e.textContent!==s)e.textContent=s}} // only the number changes, so a tap is never lost
 
 const resTitle=()=>!res?'The round is over':res.winner==='thieves'?'The thieves got away':'The Sergeants kept the art';
@@ -77,15 +95,15 @@ function resultHTML(){if(res&&solo())return aloneHTML();if(!res)return`<p>You we
   const fun=new Map((MH.fun&&MH.fun.awards?MH.fun.awards(res):[]).map(a=>[a.pid,a])),did=p=>p.left?'<small>Went home early</small>':fun.has(p.pid)?`<span class="aw">${esc(fun.get(p.pid).title)}</span><small>${esc(fun.get(p.pid).why)}</small>`:'<small>'+(p.role==='thief'?`${p.stole} taken, ${p.caught?`${jailMap()?'in jail':'caught'} ${p.caught===1?'once':p.caught+' times'}`:'never caught'}`:`${p.right} caught, ${p.found} ${p.found===1?'copy':'copies'} found`)+'</small>';
   return`<p>${mine?`<b>${mine.won?'You won':'You lost'} as ${ROLE[mine.role]}.</b> `:''}${why}</p><ul class="who res">${res.players.slice().sort((a,b)=>(a.role<b.role?1:-1)).map(p=>`<li class="${p.won?'on':''}"><i class="r ${p.role}">${ROLE[p.role]}</i><b>${esc(p.name)}${p.pid===N.me?' (you)':''}</b>${was(p)}${did(p)}</li>`).join('')}</ul>
 <div class="row"><button data-m="room" class="go">Back to the room</button><button data-m="leave">Leave room</button></div>`}
-async function go(kind){if(busy)return;if(kind==='join'&&code.length!==4){err='A room code has four letters.';return draw()}
-  busy=true;err='';draw();const n=name.trim()||'Bunny',w=H.who();
-  try{await(kind==='join'?N.join(code,n,w):N[kind](n,w))}finally{busy=false;if(screen==='enter')draw()}}
+async function go(kind){if(busy)return;const n=clean(name);if(!n)return missing('name',NONAME);if(kind==='join'&&code.length!==4)return missing('code',NOCODE);
+  busy=true;err='';bad=null;draw();
+  try{await(kind==='join'?N.join(code,n):N[kind](n))}finally{busy=false;if(screen==='enter')draw()}}
 function share(){const url=location.origin+location.pathname+'?room='+N.code,done=()=>{note='Copied';draw();setTimeout(()=>{note='';if(screen==='room')draw()},1800)};
   if(navigator.share&&K.touch)navigator.share({title:'BunnyHeist',text:'Join my room: '+N.code,url}).catch(()=>{});
   else if(navigator.clipboard)navigator.clipboard.writeText(url).then(done,()=>{err='Copying was blocked. Tell your friends the code instead.';draw()});else{err='Tell your friends the code: '+N.code;draw()}}
-function click(m,b){const v=b.dataset.v;err=m==='share'?err:'';
+function click(m){err=m==='share'?err:'';
   if(m==='open')open();else if(m==='close'){close();H.menu()}else if(m==='create'||m==='quick'||m==='join')go(m);
-  else if(m==='share')share();else if(m==='who'){wish.who={v,t:performance.now()};MH.audio.play('pop');H.pick(v);tellWho();draw()}
+  else if(m==='share')share();else if(m==='rename')rename();
   else if(m==='ready'){const p=me();if(p){H.fill();const v=!mineNow(p).ready;wish.ready={v,t:performance.now()};N.ready(v);draw()}}
   else if(m==='room'){H.menu();screen='room';drawn='';draw()}
   else if(m==='leave'){close();N.leave();H.menu()}
@@ -102,7 +120,7 @@ function controls(r){r=r||(view&&view.me?view.me.role:'thief');const t=K.touch,k
 let view=null,W=null,rig=null,sent=null,mark=null,tip='',tipT=0,tipKey='',introT=0,lastSay=0;
 const ent=()=>view.ents.find(e=>e.id===view.me.eid),pname=pid=>pid===N.me?'You':((view.roster.find(r=>r.pid===pid)||{}).name||'Someone');
 function begin(v){ // the first view of a round is here: build the place
-  view=v;W=v.W;sent=null;mark=null;tip=tipKey='';tipT=0;introT=7;lastSay=0;learnt();myRole=v.me.role;screen=null;drawn='';res=null;W.job=null;W.marks={dots:[],people:[],rim:[]};W.rings.length=0;W.clouds.length=0;
+  wigOff();view=v;W=v.W;sent=null;mark=null;tip=tipKey='';tipT=0;introT=7;lastSay=0;learnt();myRole=v.me.role;screen=null;drawn='';res=null;W.job=null;W.marks={dots:[],people:[],rim:[]};W.rings.length=0;W.clouds.length=0;
   shut=false;H.enter(W,v.me.a);place();K.show();hint(true)}
 function place(){const m=view.me,e=ent(),p=W.p;p.x=m.x;p.z=m.z;p.a=m.a;p.y=e?e.y:C.floorY(W,m.x,m.z);p.speed=e?e.speed:0;p.held=m.held==='jailed'?'cell':m.held||null;p.dance=e&&e.st==='dance'?1:0;
   if(m.prison){const f=friend();p.held=f?null:'cell';const q=f||view.jail||e||m;p.x=q.x;p.z=q.z;p.y=q.y;p.speed=f?f.speed:0;if(f){p.a=f.a;p.air=f.air||0;p.vy=0}}
@@ -112,6 +130,14 @@ let shut=false; // locked in: watch the cupboard from outside
 const shouts=new Map(); // who shouts what
 const wall=()=>[[1,0],[-1,0],[0,1],[0,-1]].find(([x,z])=>C.solid(W,Math.floor(view.cup.x)+x,Math.floor(view.cup.z)+z))||[1,0];
 const friend=()=>view.me.prison&&view.me.watch!==null&&view.me.watch!==undefined&&view.ents.find(e=>e.id===view.me.watch)||null;
+// ---------- over the shoulder: wiggle.js draws the paws and the bar ----------
+let wigKey='',wigEnd=0,slipped=false;const calm=matchMedia('(prefers-reduced-motion: reduce)');
+function wigOff(){if(wigKey)MH.wiggle?.shut();wigKey='';wigEnd=0;slipped=false}
+function wiggling(){const G=MH.wiggle,m=view.me,role=m.held==='carried'?'thief':num(m.load)?'guard':'',now=performance.now();if(!G)return;
+  if(role){const key=role+(role==='thief'?'':m.load)+K.touch;if(key!==wigKey){wigOff();wigKey=key;const g=view.ents.find(q=>role==='thief'?q.carry===m.eid:q.id===m.load);
+      G.open(document.getElementById('wig'),{touch:K.touch,calm:calm.matches,role,name:g&&g.name||'',send:d=>N.action({type:'wiggle',d})})}
+    G.update({wig:(role==='thief'?m.wig:m.loadWig)||0,free:false})}
+  else if(wigKey){if(!wigEnd){if(!slipped)return wigOff();wigEnd=now+700;G.update({wig:1,free:true})}if(now>=wigEnd)wigOff()}} // free: the full bar stays for a moment
 const LOOKS={idle:null,sit:'sit'};
 function makeRig(){ // every bunny in the building, plus baskets, cupboard and paint prints
   const T=THREE,group=new T.Group(),figs=new Map(),junk=[],own=o=>{junk.push(o);return o},f=(x,z)=>C.floorY(W,x,z);
@@ -126,14 +152,14 @@ function makeRig(){ // every bunny in the building, plus baskets, cupboard and p
   for(const x of [-.09,.09])add(new T.SphereGeometry(.035,10,8),trim,cup,x,1.05,.26);
   const cv=document.createElement('canvas');cv.width=256;cv.height=64;const q=cv.getContext('2d');q.fillStyle='#fbeee3';q.fillRect(0,0,256,64);q.fillStyle='#2b0a16';q.font='800 40px Figtree,system-ui,sans-serif';q.textAlign='center';q.textBaseline='middle';q.fillText('BROOMS',128,34);const tx=own(new T.CanvasTexture(cv));tx.encoding=T.sRGBEncoding;add(new T.PlaneGeometry(.56,.14),own(new T.MeshStandardMaterial({map:tx,roughness:.8})),cup,0,1.72,.236)}
   const pawG=own(new T.CircleGeometry(.1,12)),pawM=own(new T.MeshBasicMaterial({color:MH.col('#2fd0c4'),transparent:true,opacity:.75,depthWrite:false})),paws=Array.from({length:40},()=>{const m=new T.Mesh(pawG,pawM);m.rotation.x=-Math.PI/2;m.visible=false;group.add(m);return m});
-  return{group,sync(_,dt,t){
+  return{group,sync(_,dt,t){if(!view)return; // between two rounds
       const on=new Set();
       for(const e of view.ents){const key=e.id+'/'+e.who+'/'+e.hue+'/'+e.sgt;on.add(key);let o=figs.get(key);
         if(!o){const h=HUE[e.hue]||HUE[0];o={q:{},f:MH.actors.figure(e.sgt?'sergeant':'bunny',e.who,e.sgt?{floor:f,W}:{floor:f,outfit:{seed:e.who+e.hue,neck:'scarf',scarf:h[1],bag:'none'}})};figs.set(key,o);group.add(o.f.group)}
         const a=o.q;a.x=e.x;a.z=e.z;a.y=e.y;a.a=e.a;a.speed=e.speed;a.act=e.st in LOOKS?LOOKS[e.st]:e.st;a.pose=e.st==='pose';a.own=e.id===view.me.eid;if(a.act==='stall'){const s=a.own&&view.stalls[view.me.stall]||view.stalls.find(s=>hyp(s,e)<1.2);if(s)a.a=Math.atan2(s.dz,s.dx)} // on the seat, facing the door
         a.phone=e.st==='phone';a.air=e.air;a.food=e.food;a.carry=e.sgt?e.carry:e.tote;
         const g=e.st==='carried'&&view.ents.find(q=>q.carry===e.id);if(g){a.x=g.x;a.z=g.z;a.y=g.y;a.a=g.a}
-        a.k=e.k||0;if(e.sgt){a.key=e.key;a.torch=!!(view.power&&!view.power.on)}
+        a.k=e.k||0;a.wig=e.wig||0;if(e.sgt){a.key=e.key;a.torch=!!(view.power&&!view.power.on)}
         o.f.sync(a,dt,t)}
       for(const [k,o] of figs)if(!on.has(k)){group.remove(o.f.group);o.f.dispose();figs.delete(k)}
       const thief=view.me.role==='thief',lk=view.roster.some(r=>r.kind==='locked');for(const h of halos)h.visible=thief;ring.opacity=view.me.carry!==null?.55+.3*Math.sin(t*4):.3;
@@ -143,7 +169,7 @@ function makeRig(){ // every bunny in the building, plus baskets, cupboard and p
 
 function tick(input,yaw,dt){ // main.js calls this every frame of a round, before it draws
   if(!view)return;const v=N.view();if(!v)return;view=v;const m=v.me,run=input.sneak,k=run?1:P.STROLL;
-  const still=m.phone!==null||!!m.prison;W.alerts=view.alerts||[];W.elec=view.power||null;N.send({mx:still?0:input.mx*k,mz:still?0:input.mz*k,a:yaw,sneak:false});place();
+  const still=m.phone!==null||!!m.prison;W.alerts=view.alerts||[];W.elec=view.power||null;N.send({mx:still?0:input.mx*k,mz:still?0:input.mz*k,a:yaw,sneak:false});place();wiggling();
   for(let i=W.rings.length;i--;)if((W.rings[i].t+=dt*1.3)>1)W.rings.splice(i,1);for(let i=W.clouds.length;i--;)if((W.clouds[i].t-=dt)<=0)W.clouds.splice(i,1);
   if(!m.job)sent=null; // stealing games: the server says when one starts, main.js runs it
   const key=m.job?m.job.id+m.job.step+(m.job.step==='jail'?m.job.seed:'')+(m.job.id===null?'!':''):null;
@@ -210,7 +236,8 @@ function news(e){if(!view||!H.live())return;const mine=e.pid===N.me||e.by===N.me
     case'left':if(!mine)tell(`${pname(e.pid)} went home.`);break;
     case'rope':if(e.down){sfx('win');tell('That is enough loot. One of you must climb the rope.')}else tell('Somebody is on the rope!');break;
     case'jailed':{const v=pname(e.pid);sfx('clang');if(e.pid===N.me){H.shake();K.pop('','Clonk!',MH.fun.line('jailed',jokes++))}else tell(`${pname(e.by)} threw ${v} in jail.`);break}
-    case'wriggle':sfx('pop');if(e.pid===N.me)K.pop('good','Wriggle!','You are free. Run!');else tell(e.by===N.me?'They wriggled free! Next time, walk faster.':`${pname(e.pid)} wriggled free.`);break;
+    case'wriggle':if(!mine||!MH.wiggle)sfx('pop');if(mine)slipped=true;if(e.pid===N.me)K.pop('good','Wriggle!','You are free. Run!');else tell(e.by===N.me?'They wriggled free! Next time, walk faster.':`${pname(e.pid)} wriggled free.`);break;
+    case'alerted':U.heard(1);break;
     case'alert':alarm=1.3;sfx('alert');break;
     case'taped':sfx('tape');if(thief)tell('A guard put caution tape on some art.');break;
     case'power':sfx(e.on?'poweron':'poweroff');K.pop(e.on?'':thief?'good':'bad',e.on?'Ding!':'Zap!',e.on?'The lights are back':'Lights out');if(!e.on)tell(thief?'Dark! The cameras are blind.':'Somebody cut the power. Fix it!');break;
@@ -253,7 +280,7 @@ function hint(now){ // one line of help that follows what is going on
   const m=view.me,r=m.role;let key='',html='',t=7;const line=(i,s)=>`<span class="k">${ic(i)}</span><p>${s}</p>`;
   if(m.prison){K.coach('','');return}
   if(introT>0){const[a,b]=INTRO[r](m);key='intro';html=`<div><p><b class="role">You are ${solo()?'the':'a'} ${a}</b></p><p>${b}</p></div>`;t=1e9}
-  else if(m.held==='carried'){key='held';html=line('eye2',`A Sergeant carries you to jail. ${K.touch?'Tap Shout':'Press F'} to make a scene.`);t=1e9}
+  else if(m.held==='carried'){key='held'+!!MH.wiggle;html=MH.wiggle?'':line('eye2',`A Sergeant carries you to jail. ${K.touch?'Tap Shout':'Press F'} to make a scene.`);t=1e9}
   else if(m.held){const n=m.tries;key='cell'+n;html=line('key',`${n===1?'Your last try! After that it is prison.':n>1?`You have ${n} tries to break out.`:'You are in jail.'} Or shout for a friend: they can open the door.`);t=1e9}
   else if(m.isLocked){key='lock'+m.pins;html=line('key',m.pins?`Locked in the broom cupboard. You have ${m.pins>1?m.pins+' hairpins':'a hairpin'}, so pick the lock.`:'Locked in the broom cupboard. A teammate can let you out.');t=1e9}
   else if(r==='thief'){
@@ -323,11 +350,11 @@ N.on('available',()=>H&&H.menuShown()&&!screen&&(link&&code?open():U.menu()));
 const here=new Map();let ending=false; // ending: the picture stands still, or the replay runs, and the results are not up yet
 N.on('lobby',r=>{if(cutAt)mended();if(r.state==='play'&&H&&H.live())for(const p of r.players){const was=here.get(p.pid);if(p.pid!==N.me&&p.playing&&was!==undefined&&was!==p.on)tell(p.on?`${p.name} is back.`:`${p.name} lost the line.`)}here.clear();for(const p of r.players)here.set(p.pid,p.on);
   startsAt=r.startIn===null?0:performance.now()+r.startIn*1000;if(!H||H.live()||ending||screen==='results')return;if(screen!=='room'){screen='room';drawn='';if(!H.menuShown())H.menu()}if(r.state==='play'&&me()&&me().playing)return;draw()});
-N.on('start',()=>{ending=false;view=null;res=null;H.wait()});
+N.on('start',()=>{wigOff();ending=false;view=null;res=null;H.wait()});
 N.on('view',v=>{if(cutAt)mended();if(!view&&v.me)begin(v)});
 N.on('event',news);
 N.on('ack',a=>{if(a.ok||!a.action||!view)return;const t=a.action.type;if(t==='gaze'||t==='chat')N.action({type:'sit'});else if(t==='whistle')tell('Not close enough.');else if(t==='job')sent=null});
-N.on('end',r=>{const was=H.live();res=r;view&&(W.job=null);if(solo()&&r){tally=count(r);H.reward(level,tally.stars,tally.sum,r.time)}ending=true;const show=()=>{if(N.state==='off'||res!==r)return;ending=false;screen='results';drawn='';H.over();draw()};if(!was)return show();const w=r&&r.players.find(p=>p.pid===N.me);sfx(w&&w.won?'win':'lose');H.freeze();setTimeout(()=>{if(N.state==='off'||res!==r)return;if(!(r&&r.reveal&&H.film(r,show)))show()},1100)}); // first the replay and who was who, then the results
+N.on('end',r=>{wigOff();const was=H.live();res=r;view&&(W.job=null);if(solo()&&r){tally=count(r);H.reward(level,tally.stars,tally.sum,r.time)}ending=true;const show=()=>{if(N.state==='off'||res!==r)return;ending=false;screen='results';drawn='';H.over();draw()};if(!was)return show();const w=r&&r.players.find(p=>p.pid===N.me);sfx(w&&w.won?'win':'lose');H.freeze();setTimeout(()=>{if(N.state==='off'||res!==r)return;if(!(r&&r.reveal&&H.film(r,show)))show()},1100)}); // first the replay and who was who, then the results
 // No internet: one big message over everything, for as long as nothing arrives. It goes away by itself.
 let cutAt=0,cutT=0;const netBox=()=>document.getElementById('net');
 function cut(since){if(solo()||!N.room||cutAt)return;clearTimeout(cutT);cutAt=performance.now()-Math.min(6e4,Math.max(0,since||0));const b=netBox();b.className='';b.innerHTML='<div><i class="spin" aria-hidden="true"></i><p role="alert"><b>No internet</b><span>Reconnecting...</span></p><small></small><button hidden>Leave</button></div>';b.hidden=false;
@@ -339,13 +366,13 @@ N.on('slow',e=>{const s=e&&e.since;cut(s>1e11?Date.now()-s:s>0?performance.now()
 N.on('lost',()=>cut(0));
 N.on('back',()=>{err='';mended();if(!H.live()&&screen)draw()});
 N.on('error',e=>{busy=false;err=e.text||'Something went wrong.';if(H.live())tell(err);else if(screen)draw()});
-N.on('closed',e=>{mended(true);ending=false;view=null;close();H.menu();screen='enter';err=e.text;drawn='';draw()});
-setInterval(()=>{tick1();if(screen==='room'&&(wish.who||wish.ready))draw()},250);
-setInterval(()=>{if(screen==='room'&&wish.who&&performance.now()-wish.who.t>900)tellWho();if(screen==='room'&&err&&performance.now()-errT>6000){err='';draw()}},1100);
+N.on('closed',e=>{wigOff();mended(true);ending=false;view=null;close();H.menu();screen='enter';err=e.text;drawn='';draw()});
+setInterval(()=>{tick1();if(screen==='room'&&(wish.name||wish.ready))draw()},250);
+setInterval(()=>{if(screen==='room'&&err&&performance.now()-errT>6000){err='';draw()}},1100);
 
 MH.team={dance,watch,get watching(){return!!(view&&view.me&&view.me.prison)},click,back,open,pause,tick,hud,act,first,second,jump,phone,togglePhone,nextCam,finishJob,cancelJob,jobNoise,
   init(h){H=h;if(N.canResume())N.resume();else if(N.available())link&&code?open():U.menu()},
-  ready:()=>N.available(),canSolo:()=>!!N.solo,solo:start,resume(){if(solo())N.pause(false)},controls,get level(){return level},actors:makeRig,get cut(){return cutAt>0},quit(){ending=false;mended(true);if(solo())N.leave();view=null;W=null},
+  ready:()=>N.available(),canSolo:()=>!!N.solo,solo:start,resume(){if(solo())N.pause(false)},controls,get level(){return level},actors:makeRig,get cut(){return cutAt>0},quit(){wigOff();ending=false;mended(true);if(solo())N.leave();view=null;W=null},
   mood:()=>!view?null:view.left<30||view.me.heat>.55?'alert':'calm',
   get view(){return view},get screen(){return screen}};
 })();

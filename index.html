@@ -46,7 +46,7 @@ kbd.b{background:var(--sun);border-radius:14px;padding:0 10px}
 /* the drawing board: nothing else on the screen but a way out and what somebody says */
 .draw #obj,.draw #state,.draw #got,.draw #sys,.draw #bag,.draw #coach,.draw.touch #pad{display:none}.draw #leave{padding:6px 12px}
 body.draw #talk,body.draw.touch #talk{top:var(--jobt,60px);bottom:auto;left:var(--jobl,120px);right:var(--jobr,12px);width:auto;transform:none;justify-items:start}.draw #say{padding:5px 12px;font-size:15px;line-height:1.2}
-body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not(.playing) #phone,body:not(.playing) #pops{display:none}
+body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not(.playing) #phone,body:not(.playing) #pops,body:not(.playing) #wig,body:not(.playing) #heard{display:none}
 
 /* ---------- in play: the goal, how noticed you are, the bag, the dares ---------- */
 #tag{width:fit-content;max-width:min(430px,calc(100% - max(var(--map),100px) - 12px));display:grid;gap:8px;justify-items:start}
@@ -98,7 +98,7 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 .pop.bad{--t:4deg}.pop.bad b{color:#fff;background:var(--red);border:4px solid var(--ink);border-radius:18px;padding:.12em .4em;text-shadow:none}.pop.good b{color:var(--mint)}
 .pop.stamp{--t:-10deg}.pop.stamp b{color:var(--ink);background:#fff6eaf2;border:5px double var(--ink);border-radius:12px;padding:.12em .4em;text-shadow:none}
 @keyframes pop{0%{opacity:0;transform:scale(.3) rotate(12deg)}12%{opacity:1;transform:scale(1.18) rotate(var(--t))}20%,78%{opacity:1;transform:scale(1) rotate(var(--t))}100%{opacity:0;transform:translateY(-26px) scale(.9) rotate(var(--t))}}
-.jolt #tag,.jolt #sys{animation:jolt .4s}@keyframes jolt{20%{transform:translate(-7px,3px) rotate(-1deg)}40%{transform:translate(6px,-4px)}60%{transform:translate(-4px,2px) rotate(1deg)}80%{transform:translate(3px,0)}}
+.jolt #obj,.jolt #need,.jolt #sys{animation:jolt .4s}@keyframes jolt{20%{transform:translate(-7px,3px) rotate(-1deg)}40%{transform:translate(6px,-4px)}60%{transform:translate(-4px,2px) rotate(1deg)}80%{transform:translate(3px,0)}}
 
 /* ---------- touch pad ---------- */
 #pad{position:fixed;inset:auto 0 0;height:0;display:none}.touch #pad{display:block}
@@ -178,17 +178,14 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 .tally,.tally>div{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
 .sum{display:grid;grid-template-columns:1fr auto;gap:5px 0;margin:0;font-size:16px}.sum dd{margin:0;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}.sum .t{border-top:3px solid var(--ink);padding-top:7px;font:400 22px/1.2 var(--fun)}
 .fail{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.fail .mug{width:104px;height:104px}.fail div{display:grid;gap:8px}
-.team{display:grid;gap:14px}.team label,.pick span{font-weight:800;font-size:15px}.team label+input{margin-top:-8px}
+.team{display:grid;gap:14px}.team label{font-weight:800;font-size:15px}.team label+input{margin-top:-8px}
 .team input{font:800 18px/1.2 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;border:var(--o);border-radius:14px;padding:9px 14px;min-height:48px;width:100%;user-select:text;-webkit-user-select:text}.team input:focus-visible{outline:4px solid var(--coral);outline-offset:0}
 .team input::placeholder{color:#8c6469;font-weight:600}#tmCode{text-transform:uppercase;letter-spacing:.2em}.join{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}.join>div{display:grid;gap:12px}
 .err{background:var(--red);color:#fff;border:var(--o);border-radius:14px;padding:7px 14px;font-weight:800}
 .code{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.code b{font:400 44px/1 var(--fun);letter-spacing:.1em;background:#fff;border:3px dashed var(--ink);border-radius:14px;padding:6px 8px 8px 14px;user-select:text;-webkit-user-select:text}
-.who{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.who li{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;padding:6px 10px}.who li.on{background:var(--mint)}.who .face,.who .r{grid-row:span 2}.who b,.who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who b{font-weight:800}.who small{font-size:14px;color:#54232f}
+.who{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.who li{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;padding:6px 10px}.who li.on{background:var(--mint)}.who .r{grid-row:span 2}.who b,.who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who b{font-weight:800}.who small{font-size:14px;color:#54232f}
 .who li>.ic{grid-row:span 2;width:30px;height:30px}.who.res{grid-template-columns:1fr}.who .r{font:800 14px/1 Figtree,sans-serif;min-width:84px;text-align:center;background:var(--cream);border:2px solid var(--ink);border-radius:10px;padding:5px 6px}.who .r.sergeant{background:var(--sun)}
 .who.res .r{grid-row:1/span 3}.who.res b,.who.res .aw,.who.res small{grid-column:2}.who.res small{white-space:normal}.who .aw{grid-column:2;font:400 16px/1.2 var(--fun);color:#a8122b;white-space:normal}.who li.on .aw{color:#8c1029}
-.face{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center;overflow:hidden;color:var(--ink)}.face .ic,.face .mug{width:36px;height:36px}
-.face.sm{width:38px;height:38px}.face.sm .ic,.face.sm .mug{width:30px;height:30px}
-.pick{display:grid;gap:7px}.pick div{display:flex;flex-wrap:wrap;gap:8px}.pick button{padding:3px 10px}.pick button[aria-pressed=true]{background:var(--coral)}.pick button:has(.face){padding:1px 4px}
 #nogl{position:fixed;inset:0;z-index:9;background:var(--sun);display:grid;place-items:center;padding:24px;text-align:center}#nogl div{max-width:42ch;display:grid;gap:14px}
 
 #load{position:fixed;inset:0;z-index:8;background:var(--sun);display:grid;place-content:center;justify-items:center;gap:18px;font:400 24px/1.2 var(--fun);text-align:center;padding:20px}#load img{border:4px solid var(--ink);border-radius:32px;animation:wait .7s cubic-bezier(.4,0,.6,1) infinite alternate}@keyframes wait{to{transform:translateY(-22px) rotate(8deg)}}
@@ -218,16 +215,37 @@ body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) an
 .phone #tag,.phone #sys,.phone #bag,.phone #coach,.phone #pops,.phone.touch #pad,.phone #vig{display:none}
 .phone #talk,.phone.touch #talk,.phone.touch:not(.job) #talk{left:var(--phl);right:var(--phr);bottom:var(--phb);top:auto;width:auto;transform:none}
 
-/* ---------- the room: a panel on one side, your bunny on the other ---------- */
-#ui.stage{overflow:hidden;pointer-events:none}.stage .rm{pointer-events:auto}
-.rm{position:absolute;left:0;top:0;bottom:0;width:clamp(430px,44vw,760px);display:flex;flex-direction:column;justify-content:center;gap:18px;padding:max(24px,var(--st)) 32px max(24px,var(--sb)) max(32px,var(--sl));background:var(--sun);border-right:6px solid var(--ink)}
-.rm header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px}.rm h2{font-size:40px}.rm .code{gap:10px;flex-wrap:nowrap}.rm .code b{font-size:34px}
-.rm .mid{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;overflow-y:auto;overscroll-behavior:contain;padding:3px 3px 6px;margin:-3px;scrollbar-width:thin;scrollbar-color:var(--ink) transparent}
-.rm .who li{background:var(--cream)}.rm .who li.on{background:var(--mint)}
-.rm .pick div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.rm .pick button{min-width:0;min-height:52px;padding:4px 0;display:grid;place-items:center;border-radius:16px}.rm .pick .face{width:100%;max-width:64px;height:auto;aspect-ratio:1;border:0;background:none!important;overflow:visible}.rm .pick .face .mug{width:88%;height:88%}.rm .pick button[aria-pressed=true]{background:#fff;box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--coral)}
-.rm footer{flex:none;display:grid;gap:10px}.rm .now{font-weight:800;min-height:1.4em}.rm .now b{font:400 22px/1 var(--fun)}.rm .row .go{font-size:26px;min-height:58px;border-width:4px;border-radius:20px}.rm .lot{font-size:14px;color:#54232f}
-.hi{position:absolute;left:100%;width:calc(100vw - 100%);bottom:max(28px,var(--sb));display:grid;justify-items:center;gap:8px;padding:0 20px;text-align:center;pointer-events:none}
-.hi b{font:400 34px/1 var(--fun);background:var(--ink);color:var(--sun);border-radius:14px;padding:7px 18px 9px;rotate:-2deg}.hi span{background:#fff;border:var(--o);border-radius:16px;padding:7px 14px;font-weight:600;max-width:420px}
+/* ---------- a mistake in a stealing game ---------- */
+#heard{position:fixed;left:0;top:0;z-index:5;pointer-events:none;width:max-content}#heard,#heard b{white-space:nowrap}
+#heard b,#heard svg{position:relative;z-index:1}#heard{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;color:#fff;font:400 22px/1.1 var(--fun)}#heard b{font-weight:400}
+#heard::before{content:"";position:absolute;inset:0;background:var(--red);border:var(--o);border-radius:16px;box-shadow:0 4px 0 var(--ink)}
+#heard svg{width:30px;height:30px;flex:none;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+#heard.in{animation:heard .5s}@keyframes heard{0%{opacity:0;scale:.5}20%{opacity:1;scale:1.08;translate:-9px 0}38%{translate:8px 0;scale:1}56%{translate:-6px 0}74%{translate:4px 0}}
+@media(max-width:480px),(max-height:499px){#heard{font-size:18px;padding:5px 11px 5px 6px;gap:6px}#heard svg{width:26px;height:26px}}#heard.two{font-size:15px;padding:5px 8px}#heard.two b{white-space:normal}#heard.two svg{width:20px;height:20px}@media(max-width:340px){#heard{font-size:15px}#heard svg{width:20px;height:20px}}
+/* ---------- carried by a guard: wiggle.js draws in here, our own buttons make room ---------- */
+#wig{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.wig #coach,.wig #dc,.wig.touch #base,.wig.touch #zone,.wig.touch #btns button{display:none}
+.wig.shout.touch #btns #tT{display:grid;position:fixed;left:50%;bottom:calc(var(--sb) + 14px);width:72px;height:72px;margin-left:-36px;border-radius:50%}
+/* ---------- a name or a code is missing ---------- */
+.no{color:#a8122b;font-weight:800;margin:-8px 0 0}.join+.no{margin-top:-6px}
+.team input.bad,.who .bad input{border-color:var(--red);background:#ffe3e3;box-shadow:0 0 0 3px var(--red)}.team input.bad:focus-visible,.who .bad input:focus-visible{outline:0}
+.shk{animation:shk .45s}@keyframes shk{15%{translate:-9px 0}32%{translate:8px 0}49%{translate:-6px 0}66%{translate:5px 0}83%{translate:-2px 0}}
+
+/* ---------- the room: one big ticket over the museum ---------- */
+#ui.stage{overflow:hidden;background:#2b0a1673;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:max(16px,var(--st)) max(16px,var(--sr)) max(26px,var(--sb)) max(16px,var(--sl))}
+.rm{width:min(880px,100%);max-height:100%;display:flex;flex-direction:column;gap:18px;padding:24px 32px 22px;background:var(--sun);border:6px solid var(--ink);border-radius:32px;box-shadow:0 10px 0 var(--ink)}
+.rm header{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px 18px}.rm h2{font-size:32px}.rm header button{justify-self:end}
+.rm .code{display:grid;justify-items:center;gap:4px}.rm .code small{font-size:15px;font-weight:800}.rm .code b{font-size:68px;padding:8px 12px 12px 22px;letter-spacing:.16em}
+.rm .mid{flex:0 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:-3px;scrollbar-width:thin;scrollbar-color:var(--ink) transparent}
+.rm .who{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.rm .who li{grid-template-columns:auto minmax(0,1fr);background:var(--cream);min-height:78px;padding:8px 10px;gap:0 10px}.rm .who li.on{background:var(--mint)}
+.rm .who li.free{background:#ffffff40;border-style:dashed;color:#54232f}.paw{grid-row:span 2;width:44px;height:44px;border-radius:50%;border:2.5px solid var(--ink);display:grid;place-items:center}.paw .ic{width:28px;height:28px}.free .paw{border-style:dashed}.free .paw .ic{opacity:.3}.rm .free b{grid-row:span 2}
+.rm .who li b,.rm .nm{align-self:end}.rm .who li small{align-self:start}.rm .free b{align-self:center!important}
+.rm .own{box-shadow:inset 0 0 0 3px var(--coral)}
+.rm li{position:relative}.rm .nm{display:block;width:100%;min-width:0;min-height:0;padding:0 22px 0 0;border:0;border-radius:0;background:none!important;box-shadow:none;text-align:left}.rm .nm:active:not(:disabled){transform:none}
+.rm .nm::after{content:"";position:absolute;inset:0;border-radius:11px}.rm .nm:hover::after{background:#ffffff59}.rm .nm:focus-visible{outline:0}.rm .nm:focus-visible::after{outline:4px solid #fff;outline-offset:3px}.rm .nm .ic{position:absolute;right:6px;top:6px;width:24px;height:24px}
+.rm .who li b,.rm .nm span{font:800 16px/1.12 Figtree,system-ui,sans-serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere}.rm .who li.free b{display:block}
+.who li.ed{grid-template-columns:1fr!important}.who li.ed .paw{display:none}.who li.ed input{font:800 16px/1.2 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:10px;padding:4px 8px;height:38px;width:100%;user-select:text;-webkit-user-select:text}.who li.ed input:focus-visible{outline:3px solid var(--coral);outline-offset:0}.who li.bad small{color:#a8122b;font-weight:800}
+.rm footer{flex:none;display:grid;justify-items:center;text-align:center;gap:10px}.rm .now{font-weight:800;min-height:1.4em}.rm .now b{font:400 22px/1 var(--fun)}.rm .row{justify-content:center}.rm .row .go{font-size:26px;min-height:58px;border-width:4px;border-radius:20px}.rm .lot{font-size:15px;color:#54232f}
 
 /* ---------- fitting every screen ---------- */
 @media(min-width:1000px) and (min-height:500px){#state{position:absolute;top:var(--st);left:50%;transform:translateX(-50%)}
@@ -278,21 +296,23 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 /* no room for the long words under your role */
 @media(max-height:259px) and (orientation:landscape),(max-height:400px) and (max-width:500px),(max-height:525px) and (orientation:portrait){#coach p:has(.role)~p{display:none}#coach .role{font-size:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-/* the room upright: your bunny on top, the panel below; the big button is always there, the middle scrolls */
-@media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:1/1){.rm{width:100%;top:auto;max-height:64%;gap:10px;padding:24px max(16px,calc(50% - 320px)) max(14px,var(--sb));border:0;border-top:6px solid var(--ink);border-radius:28px 28px 0 0;justify-content:flex-start}
-.rm header{flex-wrap:nowrap;gap:8px}.rm h2{font-size:24px}.rm .code b{font-size:23px;padding:4px 5px 5px 9px}.rm .code{gap:8px}.rm .code button{padding-inline:12px;font-size:15px}.rm .mid{gap:10px}.rm .pick{order:-1}.rm .err{order:-2}.rm .pick #tmB{display:none}.rm .row{gap:10px}.rm .row .go{font-size:22px;min-height:52px}
-.hi{left:0;width:100%;bottom:calc(100% - 10px);padding:0 12px;gap:0}.hi b{font-size:24px;padding:4px 14px 6px}.hi span{order:-1;font-size:14px;line-height:1.25;padding:4px 12px 8px;margin-bottom:-4px;display:none}}
-@media(min-height:900px) and (max-aspect-ratio:1/1){.hi span{display:block}}
-@media(max-height:660px) and (orientation:portrait),(max-width:340px){.rm{gap:7px;max-height:66%;padding-top:22px}.rm h2{font-size:20px}.rm .code b{font-size:19px;letter-spacing:.08em}.rm .code{gap:6px}.rm .code button{min-height:42px;padding:5px 9px;font-size:14px}.rm .pick div{gap:4px}.rm .pick button{min-height:44px;border-radius:12px}.rm .now{font-size:14px;min-height:0}.rm .lot{font-size:13px;line-height:1.25}.rm .who{grid-template-columns:1fr 1fr;gap:5px}.rm .who li{padding:3px 6px;gap:0 6px}.rm .who .face{width:30px;height:30px}.rm .who .face .mug{width:24px;height:24px}.rm .who b{font-size:14px}.rm .who small{font-size:13px}.rm footer{gap:6px}}
-@media(max-height:499px) and (orientation:landscape){.rm{width:62%;gap:7px;padding:10px 14px 12px var(--sl);border-right-width:4px}.rm h2{font-size:22px}.rm header{flex-wrap:nowrap}.rm .code b{font-size:20px;padding:3px 5px 4px 9px}.rm .code button{min-height:40px;padding:4px 10px;font-size:14px}.rm .mid{gap:7px}.rm .pick{order:-1}.rm .err{order:-2}.rm .pick #tmB{display:none}.rm .pick div{gap:5px}.rm .pick button{min-height:44px;border-radius:12px}.rm .pick .face{max-width:38px}.rm .who{gap:5px}.rm .who li{padding:2px 8px}.rm .who .face{width:30px;height:30px}.rm .who .face .mug{width:24px;height:24px}.rm .who b{font-size:14px}.rm .who small{font-size:13px}.rm footer{gap:5px}.rm .now{font-size:14px;line-height:1.2;min-height:0}.rm .lot{font-size:13px;line-height:1.2}.rm .row{flex-wrap:nowrap}.rm .row button{min-height:44px;padding-block:4px}.rm .row .go{font-size:20px;min-height:44px;border-width:3px}
-.hi{padding:0 var(--sr) 0 10px;bottom:var(--sb);gap:4px}.hi b{font-size:20px;padding:3px 10px 5px}.hi span{font-size:13px;line-height:1.2;padding:3px 9px}}
-@media(max-height:360px) and (orientation:landscape){.hi span,.rm .lot{display:none}}
-@media(max-height:360px) and (max-width:600px) and (orientation:landscape){.rm .row button{font-size:14px;padding-inline:10px}}
-@media(max-height:520px) and (orientation:portrait),(max-width:300px){.rm{max-height:71%;padding-inline:10px}.rm .lot{display:none}.rm .row{gap:6px}.rm .row button{padding-inline:8px;min-height:44px}.rm .row .go{font-size:18px}}
+/* the room upright: two seats side by side, the list scrolls if it must, the big button is always there */
+@media(max-width:760px),(max-aspect-ratio:1/1){.rm{gap:14px;padding:18px 18px 16px;border-radius:28px;width:min(620px,100%)}.rm .who{grid-template-columns:1fr 1fr;gap:9px}.rm header{grid-template-columns:1fr auto}.rm .code{grid-column:1/-1;grid-row:2}.rm h2{font-size:27px}.rm .code b{font-size:clamp(48px,16vw,76px)}.rm .who li{min-height:64px;padding:6px 8px;gap:0 8px}.rm .paw{width:38px;height:38px}.rm .paw .ic{width:24px;height:24px}}
+@media(max-height:700px) and (min-height:500px){.rm{gap:10px;padding-block:14px}.rm .code small{display:none}.rm .code b{font-size:44px;padding:4px 8px 7px 16px}.rm .who{gap:7px}.rm .who li{min-height:56px;padding-block:3px}.rm footer{gap:7px}.rm .row .go{min-height:48px;font-size:22px}}
+@media(max-width:400px){.rm{padding-inline:12px}.rm .row{gap:8px}.rm .row button{padding-inline:12px}.rm .nm .ic{width:20px;height:20px}.rm .who li b,.rm .nm span{font-size:15px}.rm .who li small{font-size:13px}.rm .paw{width:32px;height:32px}.rm .paw .ic{width:20px;height:20px}.rm .lot{font-size:14px;line-height:1.3}}
+/* the room sideways on a phone: the code and the buttons on the left, the seats on the right */
+@media(max-height:499px) and (orientation:landscape){#ui.stage{padding:8px max(8px,var(--sr)) 12px max(8px,var(--sl))}.rm{display:grid;width:min(860px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto minmax(0,1fr);gap:8px 14px;padding:10px 12px;border-width:4px;border-radius:22px;box-shadow:0 5px 0 var(--ink)}
+.rm header{grid-template-columns:1fr auto;gap:6px 8px}.rm h2{font-size:22px}.rm .code{grid-column:1/-1;grid-row:2}.rm .code small{display:none}.rm .code b{font-size:clamp(28px,13vh,54px);padding:3px 8px 6px 16px}.rm header button{min-height:42px;padding:4px 12px;font-size:15px}
+.rm .mid{grid-column:2;grid-row:1/span 2;align-content:center}.rm .who{grid-template-columns:1fr 1fr;gap:7px}.rm .who li{min-height:min(72px,18vh);padding:3px 8px;gap:0 8px}.rm .paw{width:32px;height:32px}.rm .paw .ic{width:21px;height:21px}.rm .who li b,.rm .nm span{font-size:14px}.rm .who li small{font-size:13px;line-height:1.2}.rm .nm .ic{width:20px;height:20px;right:4px;top:4px}
+.rm footer{align-content:end;gap:6px}.rm .now{font-size:15px;line-height:1.2;min-height:0}.rm .lot{font-size:13px;line-height:1.25}.rm .row{gap:7px;flex-wrap:nowrap}.rm .row button{min-height:44px;padding:4px 12px;font-size:15px}.rm .row .go{font-size:20px;min-height:46px;border-width:3px;border-radius:16px}}
+@media(max-height:330px) and (orientation:landscape){.rm .lot,.rm h2{display:none}.rm .code{grid-column:1;grid-row:1}.rm .code b{font-size:28px;letter-spacing:.08em;padding-left:10px}.rm .row button{padding-inline:7px;font-size:14px}.rm .row .go{font-size:17px}.rm .who li{min-height:44px}}
+@media(max-height:499px) and (max-width:620px) and (orientation:landscape){.rm .row button{padding-inline:6px;font-size:13px}.rm .row .go{font-size:15px}.rm .now{font-size:14px}}
+@media(max-height:660px) and (orientation:portrait){#ui.stage{padding:8px 10px 16px}.rm{gap:7px;padding:8px 10px;border-width:4px;border-radius:22px}.rm .who li{min-height:46px}.rm .row{gap:6px}.rm .row button{padding-inline:9px;font-size:14px;min-height:44px}.rm .row .go{font-size:19px;min-height:46px}.rm .now{font-size:14px;min-height:0;line-height:1.2}.rm .lot{font-size:13px;line-height:1.2}}
+@media(max-height:520px) and (orientation:portrait),(max-width:300px){.rm .lot,.rm h2{display:none}.rm header{grid-template-columns:auto auto}.rm .code{grid-column:1;grid-row:1}.rm .code b{font-size:26px;padding:2px 6px 4px 10px;letter-spacing:.06em}}@media(max-width:300px){.rm .code b{font-size:20px;letter-spacing:.02em}.rm header button{padding-inline:7px;font-size:14px}}
 /* small and upright, with all the buttons: smaller museums, no small icons */
 @media(max-width:340px),(max-height:600px) and (max-width:480px){.dn.rl .ic{display:none}.dn.rl button{padding-inline:6px}.maps .pic{height:62px;object-fit:cover}.foot{gap:8px}}
 @media(max-height:500px) and (orientation:portrait){.maps .pic{height:32px}}
-@media(max-width:300px){.rm h2{display:none}.dn.rl .ic{display:none}.opts .dn button{padding-inline:4px}}
+@media(max-width:300px){.dn.rl .ic{display:none}.opts .dn button{padding-inline:4px}}
 </style></head><body>
 <div id="load" role="status"><img src="icon-192.png?v=2" alt="" width="120" height="120"><b>Ironing the ears...</b></div>
 <canvas id="gl" tabindex="-1" aria-label="The museum in 3D, seen from behind your bunny"></canvas>
@@ -314,7 +334,9 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 </div>
 <div id="pad"><div id="zone"><div id="base"><div id="nub"></div></div></div>
  <div id="btns"><button id="tT"></button><button id="tS"></button><button id="tC" hidden></button><button id="tN" aria-pressed="false"></button><button id="tJ"></button><button id="tA" class="go"></button></div></div>
+<div id="wig"></div>
 <div id="pops" aria-hidden="true"></div>
+<div id="heard" role="alert" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 13a7.5 7.5 0 0 1 15 0c0 5-5 6-5.500 10-.4 3.500-5 4.500-7 1.500M12.500 13.500a4 4 0 0 1 7.500-1c.5 3-3 3-3 6"/><path d="M4.500 8.500a11 11 0 0 0-1 8M28 8.500a11 11 0 0 1 1 8"/></svg><b>The guard heard that!</b></div>
 <main id="ui" hidden></main>
 <div id="nogl" hidden><div><h2>BunnyHeist needs 3D graphics</h2><p id="why"></p></div></div>
 <noscript><p style="position:fixed;z-index:9;inset:0;margin:0;padding:24px;background:#ffc94d">BunnyHeist needs JavaScript to run.</p></noscript>
@@ -327,19 +349,20 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('load').remove();document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=710f142a"></script>
-<script src="js/maps.js?v=710f142a"></script>
-<script src="js/core.js?v=710f142a"></script>
-<script src="js/party.js?v=710f142a"></script><script src="js/replay.js?v=710f142a"></script>
-<script src="js/fun.js?v=710f142a"></script>
+<script src="js/art.js?v=6b9ed1b0"></script>
+<script src="js/maps.js?v=6b9ed1b0"></script>
+<script src="js/core.js?v=6b9ed1b0"></script>
+<script src="js/party.js?v=6b9ed1b0"></script><script src="js/replay.js?v=6b9ed1b0"></script>
+<script src="js/fun.js?v=6b9ed1b0"></script>
 <script>document.querySelector("#load b").textContent=MH.fun?.line("loading",Date.now()%997)||"Ironing the ears..."</script>
-<script src="js/minigames.js?v=710f142a"></script>
-<script src="js/world.js?v=710f142a"></script>
-<script src="js/actors.js?v=710f142a"></script>
-<script src="js/audio.js?v=710f142a"></script>
-<script src="js/cctv.js?v=710f142a"></script>
-<script src="js/ui.js?v=710f142a"></script>
-<script src="js/net.js?v=710f142a"></script>
-<script src="js/team.js?v=710f142a"></script>
-<script src="js/main.js?v=710f142a"></script>
+<script src="js/minigames.js?v=6b9ed1b0"></script>
+<script src="js/world.js?v=6b9ed1b0"></script>
+<script src="js/actors.js?v=6b9ed1b0"></script>
+<script src="js/audio.js?v=6b9ed1b0"></script>
+<script src="js/cctv.js?v=6b9ed1b0"></script>
+<script src="js/wiggle.js?v=6b9ed1b0"></script>
+<script src="js/ui.js?v=6b9ed1b0"></script>
+<script src="js/net.js?v=6b9ed1b0"></script>
+<script src="js/team.js?v=6b9ed1b0"></script>
+<script src="js/main.js?v=6b9ed1b0"></script>
 </body></html>

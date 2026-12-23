@@ -87,7 +87,7 @@ function cut(G,R,m){
     for(let k=k0;k<=k1;k++){if(m.kind=='caught'&&T(k)>=m.t-.01)break;const p=at(k,a),q=at(k,R.ix[g]);if(p.gone||q.gone)continue;const d=hyp(p.x,p.z,q.x,q.z);if(best&&d>=best.d-.02&&(best.see||d>9))continue;
       const see=m.kind=='knock'||d<9&&same(G,p,q)&&(m.kind=='escape'||clear(G,p,q));if(!best||(see&&!best.see)||(see==best.see&&d<best.d))best={d,see,g,t:T(k),look:see&&q.st!=13&&facing(q,p)}}}
   if(m.gi>=0&&!best)return;
-  const see=!!best&&best.see,c=see?clamp((8-best.d)/7,0,1):0,worth=m.id===null?0:G.loot[m.id].worth,watched=see&&best.look;let key=m.t,s=0;
+  const see=!!best&&best.see,c=see?clamp((8-best.d)/7,0,1):0,worth=G.loot[m.id]?G.loot[m.id].worth:0,watched=see&&best.look;let key=m.t,s=0;
     if(m.kind=='cross'){if(!see||best.t<m.t-1.5)return;key=best.t;s=(m.how=='none'?.04:m.how=='wet'?.22:m.how=='job'?.34:.27+worth*.03)+c*.4+(watched?.12:0)}
   if(m.kind=='close')s=.55+c*.4+(m.how=='bag'?.08:0);
   if(m.kind=='caught'){let fast=0;for(let k=k0+4;k<=k1&&T(k)<m.t-.1;k++){const p=at(k,a),q=at(k-4,a);fast=Math.max(fast,hyp(p.x,p.z,q.x,q.z)/(T(k)-T(k-4)))}s=.62+(m.how=='none'?0:.14)+(fast>2.7?.12:0)} // a chase
@@ -95,7 +95,7 @@ function cut(G,R,m){
   if(m.kind=='power')s=.6+c*.2;if(m.kind=='snatch')s=.8;
   if(m.kind=='escape')s=(m.how=='broke'?1.05:m.how=='wriggle'?.62:.5)+c*.2; // hardly anybody ever gets out of there
   const g=m.gi>=0?m.gi:see&&best.d<8?best.g:-1,K=R.kept,fk=m.kind=='caught'?'caught'+m.ti:m.kind=='cross'&&m.how=='none'?'meet':m.kind,FI=R.first,isFirst=!steal&&!(FI[fk]&&FI[fk].clip.t<=Math.round(key));if(!steal&&!isFirst&&K.length>9&&s<=K[K.length-1].s)return;
-  const C={kind:m.kind,how:m.how,thief:G.players[m.ti].pid,guard:g<0?null:G.players[g].pid,art:m.id,t:Math.round(key),near:best?r1(best.d):null,len:r2(t1-t0),key:r2(clamp(key,t0,t1)-t0)};
+  const C={kind:m.kind,how:m.how,thief:G.players[m.ti].pid,guard:g<0?null:G.players[g].pid,art:G.loot[m.id]?m.id:null,t:Math.round(key),near:best?r1(best.d):null,len:r2(t1-t0),key:r2(clamp(key,t0,t1)-t0)};
   if(m.pal!==undefined)C.pal=G.players[m.pal].pid;
   pack(G,R,{k0,k1,t0,t1,T,O,b,kk:near(m.kind=='caught'||m.kind=='escape'?m.t-.3:key),a,g:g<0?-1:R.ix[g],wrong:m.wrong,pal:m.pal===undefined?-1:R.ix[m.pal],few:steal?R.steals.length>14?5:7:0},C);
   if(steal){R.steals.push({ti:m.ti,a:t0,b:t1,clip:C});return} // none of them is ever left out

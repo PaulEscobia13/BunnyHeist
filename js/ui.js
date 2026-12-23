@@ -72,7 +72,7 @@ const cap=k=>touch?`<kbd class="b">${NAME[k]}</kbd>`:`<kbd>${k}</kbd>`;
 const words=s=>!touch?String(s):String(s).replace(/\s*\(F( or click)?\)/g,'').replace(/\b(Hold|hold) Shift\b/g,(_,a)=>(a=='Hold'?'Tap':'tap')+' Sneak').replace(/\b(Hold|hold|Press|press|Tap|tap) (E|Q|F|Shift)\b/g,(_,a,k)=>`${a} ${NAME[k]}`);
 
 // ---------- panels ----------
-function setMode(m){mode=m;$('#load')?.remove();if(m!='play')placeCard(false);body.classList.toggle('playing',m=='play');if(m!='play')release()}
+function setMode(m){mode=m;$('#load')?.remove();if(m!='play'){placeCard(false);hush();body.classList.remove('wig','shout')}body.classList.toggle('playing',m=='play');if(m!='play')release()}
 function show(cls,html){setMode('panel');ui.className=cls;ui.innerHTML=html;ui.hidden=false;shownAt=performance.now()}
 function hide(){ui.hidden=true;ui.innerHTML='';ui.className=''}
 const focusMain=()=>(ui.querySelector('.go')||ui.querySelector('button'))?.focus({preventScroll:true});
@@ -185,6 +185,27 @@ function placeBoard(){const low=vh<500&&vw>vh,av={x:sa.l-(low?0:4),y:sa.t-(low?4
   if(!card){body.classList.add('job','draw');el.lv.setAttribute('aria-label','Leave. Your drawing is kept');el.lv.style.left=el.lv.style.top=''}
   set(el.lv,low?ic('cross'):(touch?ic('cross'):'<kbd>X</kbd>')+'Leave',1);
   if(!card||card.x!=x||card.y!=y||card.w!=w||card.h!=ht){card={x,y,w,h:ht,big:1};el.lv.style.left=(low?av.x:x)+'px';el.lv.style.top=(low?y:y-54)+'px';const r=document.documentElement.style;r.setProperty('--job',(vh-y)+'px');r.setProperty('--jobt',(low?y+6:y-54)+'px');r.setProperty('--jobl',(low?x+8:x+118)+'px');r.setProperty('--jobr',(vw-x-w+(low?8:0))+'px')}}
+// ---------- a mistake in a stealing game: "The guard heard that!" ----------
+// heard(true) shows the red note, with a sound of its own; heard() is for when the rules already made one. It stands beside the card, never on it.
+let desk=null,heardT=0,heardAt=null,slips=0,slipT=0,slipW=null;
+function heard(sound){if(mode!='play')return;const e=$('#heard');e.hidden=false;e.classList.remove('in');void e.offsetWidth;e.classList.add('in');heardT=1.8;if(!slips)slips=1;if(sound)MH.audio?.play('alert');jolt();placeHeard(e)}
+function hush(){heardT=0;const e=$('#heard');if(e)e.hidden=true}
+function placeHeard(e){const low=vh<500&&vw>vh,c=card,L=low&&c?.big?desk:null;let x,y,a=0,b=0; // L: where paper, photo and critic lie on the drawing board. Sideways there is no room round it, so the note goes over the photo's column, a to b
+  if(L)if(L.photo.x>L.paper.x+L.paper.w){a=L.paper.x+L.paper.w+4;b=c.x+c.w-4}else if(L.photo.y+L.photo.h<=L.paper.y){a=c.x+4;b=c.x+c.w-4}else{a=c.x-4;b=L.paper.x-3}
+  if(!L&&!low&&c?.big&&vw<400){a=(parseFloat(el.lv.style.left)||0)+el.lv.offsetWidth+8;b=vw-10} // a very narrow phone: two short lines beside Leave
+  e.style.maxWidth=b>a?b-a+'px':'';e.classList.toggle('two',b>a&&b-a<236);const w=e.offsetWidth,ht=e.offsetHeight;
+  if(!c){x=(vw-w)/2;y=vh*(vh>vw?.3:.2)}
+  else if(low&&!c.big){x=c.x+(c.w-w)/2;y=c.y-ht-8;if(y<4){x=c.x-w-12;y=c.y+c.h*.3}}
+  else if(L){x=(a+b-w)/2;y=L.critic&&!(L.photo.y+L.photo.h<=L.paper.y)?L.critic.y-ht/2:L.photo.y+Math.max(0,(L.photo.h-ht)/2)}
+  else if(low){x=c.x+(c.w-w)/2;y=4}
+  else{x=b>a?a:(parseFloat(el.lv.style.left)||0)+el.lv.offsetWidth+10;y=c.y-31-ht/2;const s=$('#sys').getBoundingClientRect();if(x+w>vw-8||s.width&&x+w>s.left&&y<s.bottom&&y+ht>s.top){x=c.x;y=c.y-62-ht}}
+  e.style.left=Math.round(clamp(x,6,Math.max(6,vw-w-6)))+'px';e.style.top=Math.round(Math.max(4,y))+'px'}
+function slip(W,view,dt){ // every frame of a round
+  desk=view.game?.big&&view.game.state?.L||null;if(desk&&!(desk.paper&&desk.photo))desk=null;
+  if(slipW!==W){slipW=W;slips=0;heardAt=W.alerts?.length?W.alerts[W.alerts.length-1].last:null}
+  if(!view.team){const o=W.alerts?.[W.alerts.length-1];if(o&&o.last!==heardAt&&(heardAt===null||W.t-heardAt>=4||!o.told)){heard(!!o.told);o.told=true;heardAt=o.last}} // alone the rules only keep a list. The first one of a circle comes with a sound
+  if(heardT>0){if((heardT-=dt)<=0)hush();else placeHeard($('#heard'))}
+  if(slips==1){if(view.game||W.p.held)slipT=1.5;else if((slipT-=dt)<=0){slips=2;say('Mistakes show the guard roughly where you are.')}}} // once a round, when the paws are free again
 const giveHint=n=>{if(!seenHint[n]){seenHint[n]=1;hint=n;hintT=5}};
 function say(t){t=words(t);if(!t||mode!='play'&&!cur)return;const L=cur?.L||levels()[cur?.i];if(L&&t==words(L.tip||''))return; // the job tip has its own card
   lookToast=false;const s=$('#say');s.textContent=t;s.hidden=false;sayT=1.8+t.length*.05}
@@ -405,6 +426,7 @@ function minimap(W,view){if(phoneOn||card?.big)return;const R=mapR,cx=vw-sa.r-R,
 function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1);last=now;time+=dt;
   const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu')menu()}
   size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;
+  {const c=W.p.held=='carried'&&!!MH.wiggle?.on;if(body.classList.contains('wig')!=c)body.classList.toggle('wig',c);body.classList.toggle('shout',c&&!!view.team)}slip(W,view,dt);
   if(view.team){if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;$('#talk').hidden=false;teamHud(W,view,dt);return}
   if(cur!==W)play(W);
   viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W,view,dt);if(W.status&&W.status!='play'){placeCard(false);$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
@@ -425,8 +447,8 @@ function teamHud(W,view,dt){goalSet=false;const v=view.team.view,m=v?.me,sg=m?.r
 // ---------- the cameras ----------
 let phoneOn=false;function phone(on){phoneOn=!!on;body.classList.toggle('phone',phoneOn);el.ph.hidden=!phoneOn;if(!on)MH.cctv?.shut()} // cctv.js draws everything in there
 function phoneAt(r){const s=document.documentElement.style;s.setProperty('--phl',r.x+14+'px');s.setProperty('--phr',vw-r.x-r.w+14+'px');s.setProperty('--phb',vh-r.y-r.h+14+'px')} // where a line of text may stand
-// how much of the screen the menu covers: {x} from the left on wide screens, {y} from the bottom on upright ones
-function room(){const m=mode=='panel'&&(ui.className=='menu'||ui.className=='stage')&&ui.querySelector('.m,.rm');if(!m)return{x:0,y:0};const r=m.getBoundingClientRect();return r.width>vw*.9?{x:0,y:vh<500&&vw>vh?0:clamp(1-(r.top+ui.scrollTop)/vh,0,1)}:{x:r.right/vw,y:0}}
+// how much of the screen the menu covers: {x} from the left on wide screens, {y} from the bottom on upright ones. empty: no bunny in front (the online room)
+function room(){const m=mode=='panel'&&(ui.className=='menu'||ui.className=='stage')&&ui.querySelector('.m,.rm');if(!m)return{x:0,y:0};if(m.className=='rm')return{x:0,y:0,empty:true};const r=m.getBoundingClientRect();return r.width>vw*.9?{x:0,y:vh<500&&vw>vh?0:clamp(1-(r.top+ui.scrollTop)/vh,0,1)}:{x:r.right/vw,y:0}}
 
 function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('2d');
   el={ob:$('#obj b'),os:$('#obj small'),st:$('#state'),vig:$('#vig'),tc:$('#tc'),sc:$('#sc'),kc:$('#kc'),bP:$('#bP'),bM:$('#bM'),tT:$('#tT'),tS:$('#tS'),tN:$('#tN'),tJ:$('#tJ'),tA:$('#tA'),tC:$('#tC'),cc:$('#cc'),lv:$('#leave'),gi:$('#gi'),way:$('#way'),sl:$('#slots'),da:$('#dares'),ph:$('#phone')};
@@ -445,13 +467,13 @@ function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('
 
 // ---------- what team.js draws with ----------
 function tag(q,text,col,arrow){if(phoneOn||!onScreen(q,20)||under(q))return;font(14,800);g.textAlign='center';g.textBaseline='middle';const w=g.measureText(text).width+18;box(q.x-w/2,q.y-25,w,26,13,INK);box(q.x-w/2+2.5,q.y-22.5,w-5,21,10.5,col);g.fillStyle=INK;g.fillText(text,q.x,q.y-11);if(arrow){g.fillStyle=col;g.beginPath();g.moveTo(q.x-9,q.y+4);g.lineTo(q.x+9,q.y+4);g.lineTo(q.x,q.y+15);g.closePath();ring(5);g.fill()}}
-const stage=html=>{show('stage',html);ui.scrollTop=0;return ui}; // a panel beside your bunny, without the dark layer
+const stage=html=>{show('stage',html);ui.scrollTop=0;return ui}; // the online room, over the museum
 const kit={ic,esc,set,dialog,stage,fullBtn,bubble,minimap,measure,pin:marker,tag,pop,belt,need,shake:jolt,joke,cool,nope,stars,fmt,say,face:id=>portrait(cast().find(c=>c.id==id)||cast()[0]),goal(G,p,yaw,sub){goalSet=true;goalChip(G,p,yaw,sub)},card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
   show(){cur=null;map=null;hide();setMode('play');document.activeElement?.blur?.();$('#say').hidden=true;sayT=0;cardKey='';$('#coach').innerHTML='';$('#coach').classList.remove('ok');$('#tN').setAttribute('aria-pressed','false');body.classList.remove('crack');$('#pops').innerHTML='';was=null},
   coach(html,key){key=html?'t'+key:'';if(key==cardKey)return;cardKey=key;const c=$('#coach');c.innerHTML=html;c.hidden=!html},
   mute(){const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m)}};
 
 // The round is over: everything that belongs to it goes away at once, open menus too. The film and the results come on an empty stage.
-function curtain(){placeCard(false);phone(false);hide();setMode('done');sayT=0;cardKey='';was=null;body.classList.remove('crack','phone','job','draw');$('#say').hidden=$('#coach').hidden=true;$('#pops').innerHTML='';el.vig.classList.remove('on');for(const q of document.querySelectorAll('.blink'))q.remove();$('#last').hidden=true;g.clearRect(0,0,vw,vh)}
-MH.ui={init,kit,curtain,pop,fade,sketched,phone,phoneAt,room,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
+function curtain(){placeCard(false);phone(false);hide();setMode('done');sayT=0;cardKey='';was=null;body.classList.remove('crack','phone','job','draw');$('#say').hidden=$('#coach').hidden=true;hush();$('#pops').innerHTML='';el.vig.classList.remove('on');for(const q of document.querySelectorAll('.blink'))q.remove();$('#last').hidden=true;g.clearRect(0,0,vw,vh)}
+MH.ui={init,kit,curtain,heard,pop,fade,sketched,phone,phoneAt,room,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
 })();

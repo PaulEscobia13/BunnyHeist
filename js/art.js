@@ -866,6 +866,45 @@ function clone(kind, seed, score, prize) {
   return group(clones[key], 'clone');
 }
 
+/* ---------- a relic as a flat picture, for the little games: the very triangles, colours and paint of the piece in the museum, drawn here once without WebGL ---------- */
+const pieceOf = (kind, seed, prize) => { // which piece it is, in plain numbers: 'key' names the picture, 'r' its width in five bands from foot to top
+  const s = norm(seed), k = kind === 'S' ? 'S' : kind === 's' ? prize ? 'p' : 's' : 'v', key = k === 'v' ? `v${(s * 5 + Math.floor(s / 6)) % PROF.length}|${s % 30}` : k === 's' ? 's' + s % TRINK.length : k;
+  return { k, key, r: k === 'S' ? [.5, 1, .9, .5, .2] : cloneShape(kind, seed, prize).r };
+};
+const relicC = new Map(), RH = 300, RS = 1.6; // RH: height of the picture, enough for a card on a phone with a very sharp screen. RS: drawn that much larger first, for smooth edges
+function relic(kind, seed, prize) {
+  if (!T || typeof document === 'undefined') return null;
+  const { k, key } = pieceOf(kind, seed, prize), old = relicC.get(key); if (old) return old;
+  const from = k === 'v' ? vase(norm(seed)) : k === 'p' ? regent() : k === 's' ? make(TRINK, 'trinket', norm(seed)) : group([[new T.OctahedronGeometry(.17, 0).scale(1, 1.25, 1), 'gem']], 'safe');
+  // seen from the front (+x) as a visitor sees it, turned a little and from slightly above
+  const ya = k === 'S' ? .5 : .32, pt = .2, ca = Math.cos(ya), sa = Math.sin(ya), cp = Math.cos(pt), sp = Math.sin(pt), see = (x, y, z) => { const a = x * ca - z * sa, b = -(x * sa + z * ca); return [b, y * cp - a * sp, a * cp + y * sp]; };
+  const parts = from.children.map(o => { const g = o.geometry, p = g.attributes.position, n = g.attributes.normal, V = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { V.set(see(p.getX(i), p.getY(i), p.getZ(i)), i * 3); N.set(see(n.getX(i), n.getY(i), n.getZ(i)), i * 3); } return { o, g, V, N, ix: g.index ? g.index.array : null }; });
+  let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const { V } of parts) for (let i = 0; i < V.length; i += 3) { x0 = Math.min(x0, V[i]); x1 = Math.max(x1, V[i]); y0 = Math.min(y0, V[i + 1]); y1 = Math.max(y1, V[i + 1]); }
+  const K = RH * RS / (y1 - y0), W = Math.ceil((x1 - x0) * K) + 2, H = Math.ceil(RH * RS) + 2, big = canvas(W, H), bg = big.getContext('2d'), im = bg.createImageData(W, H), d = im.data, out = v => 255 * Math.pow(v < 0 ? 0 : v > 1 ? 1 : v, 1 / 2.2), L = [-.42, .72, .55], Q = [-.24, .41, .88];
+  // first only which triangle is in front at every dot, then colour each dot once
+  const Z = new Float32Array(W * H).fill(-1e9), tri = new Int32Array(W * H).fill(-1), own = new Uint8Array(W * H), wa = new Float32Array(W * H), wb = new Float32Array(W * H);
+  parts.forEach(({ V, ix }, pi) => { const n = ix ? ix.length : V.length / 3; for (let t = 0; t < n; t += 3) {
+    const i = (ix ? ix[t] : t) * 3, j = (ix ? ix[t + 1] : t + 1) * 3, k = (ix ? ix[t + 2] : t + 2) * 3, ax = (V[i] - x0) * K + 1, ay = (y1 - V[i + 1]) * K + 1, bx = (V[j] - x0) * K + 1, by = (y1 - V[j + 1]) * K + 1, cx = (V[k] - x0) * K + 1, cy = (y1 - V[k + 1]) * K + 1, az = V[i + 2], ar = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(ar) < 1e-6) continue;
+    const u = (cy - ay) / ar, v = -(by - ay) / ar, X0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), X1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx))), Y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, cy))), dz1 = V[j + 2] - az, dz2 = V[k + 2] - az;
+    for (let y = Math.max(0, Math.ceil(Math.min(ay, by, cy))); y <= Y1; y++) { let w1 = ((X0 - ax) * (cy - ay) - (cx - ax) * (y - ay)) / ar, w2 = ((bx - ax) * (y - ay) - (X0 - ax) * (by - ay)) / ar; for (let x = X0, id = y * W + X0; x <= X1; x++, id++, w1 += u, w2 += v) if (w1 > -1e-4 && w2 > -1e-4 && w1 + w2 < 1.0001) { const z = az + w1 * dz1 + w2 * dz2; if (z > Z[id]) { Z[id] = z; tri[id] = t; own[id] = pi; wa[id] = w1; wb[id] = w2; } } }
+  } });
+  parts.forEach(({ o, g, V, N, ix }, pi) => {
+    const m = o.material, c = m.color, e = m.emissive, ei = m.emissiveIntensity * .55, mt = m.metalness, sh = 4 + 70 * Math.pow(1 - m.roughness, 2), ks = (1 - m.roughness) * .8, uv = g.attributes.uv && g.attributes.uv.array, src = m.map && m.map.image, tx = uv && src && src.getContext && src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+    for (let id = 0, f = 0; id < tri.length; id++, f += 4) { if (tri[id] < 0 || own[id] !== pi) continue;
+      const t = tri[id], w1 = wa[id], w2 = wb[id], w0 = 1 - w1 - w2, i = ix ? ix[t] : t, j = ix ? ix[t + 1] : t + 1, k = ix ? ix[t + 2] : t + 2, I = i * 3, J = j * 3, S3 = k * 3; let a, b, q;
+      if (m.flatShading) { const u0 = V[J] - V[I], u1 = V[J + 1] - V[I + 1], u2 = V[J + 2] - V[I + 2], v0 = V[S3] - V[I], v1 = V[S3 + 1] - V[I + 1], v2 = V[S3 + 2] - V[I + 2]; a = u1 * v2 - u2 * v1; b = u2 * v0 - u0 * v2; q = u0 * v1 - u1 * v0; }
+      else { a = w0 * N[I] + w1 * N[J] + w2 * N[S3]; b = w0 * N[I + 1] + w1 * N[J + 1] + w2 * N[S3 + 1]; q = w0 * N[I + 2] + w1 * N[J + 2] + w2 * N[S3 + 2]; }
+      const l = (q < 0 ? -1 : 1) / (Math.sqrt(a * a + b * b + q * q) || 1); a *= l; b *= l; q *= l; let R = c.r, G = c.g, S = c.b;
+      if (tx) { const u = w0 * uv[i * 2] + w1 * uv[j * 2] + w2 * uv[k * 2], v = w0 * uv[i * 2 + 1] + w1 * uv[j * 2 + 1] + w2 * uv[k * 2 + 1], X = Math.floor((u - Math.floor(u)) * src.width) % src.width, Y = Math.max(0, Math.min(src.height - 1, Math.floor((1 - v) * src.height))), h = (Y * src.width + X) * 4; R *= Math.pow(tx[h] / 255, 2.2); G *= Math.pow(tx[h + 1] / 255, 2.2); S *= Math.pow(tx[h + 2] / 255, 2.2); }
+      const df = Math.max(0, a * L[0] + b * L[1] + q * L[2]), sky = .5 + .5 * b, sp = Math.pow(Math.max(0, a * Q[0] + b * Q[1] + q * Q[2]), sh) * ks, r2 = 2 * q * b, env = .3 + .75 * Math.max(0, r2) + (r2 > -.35 && r2 < -.05 ? .35 : 0), li = (.34 + .3 * sky + .72 * df) * (1 - mt * .6) + env * mt * .75; // metal mirrors a bright ceiling and a strip of floor
+      d[f] = out(R * li + e.r * ei + sp * (mt ? 1 : .9)); d[f + 1] = out(G * li + e.g * ei + sp * (mt ? .85 : .9)); d[f + 2] = out(S * li + e.b * ei + sp * (mt ? .55 : .9)); d[f + 3] = 255;
+    }
+  });
+  bg.putImageData(im, 0, 0); const b = 5, w = Math.ceil(W / RS) + b * 2, h = RH + b * 2 + 1, ink = canvas(w, h), ig = ink.getContext('2d'), cv = canvas(w, h), cg = cv.getContext('2d'); // the ink line round it, like everything else on the cards
+  ig.drawImage(big, b, b, W / RS, H / RS); ig.globalCompositeOperation = 'source-in'; ig.fillStyle = INK; ig.fillRect(0, 0, w, h); for (let i = 0; i < 20; i++) cg.drawImage(ink, Math.cos(i * TAU / 20) * (b - .5), Math.sin(i * TAU / 20) * (b - .5)); cg.imageSmoothingQuality = 'high'; cg.drawImage(big, b, b, W / RS, H / RS);
+  if (relicC.size > 40) relicC.delete(relicC.keys().next().value); relicC.set(key, cv); return cv;
+}
+
 /* ---------- tileable surfaces, one map tile per repeat ---------- */
 const wallC = () => {
   const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(3); g.fillStyle = '#e2705c'; g.fillRect(0, 0, S, S);
@@ -903,7 +942,7 @@ const tilesC = () => { const S = 128, c = canvas(S, S), g = c.getContext('2d'), 
 const SURF = { stone: ashlarC, slab: slabC, herring: herringC, check: checkC, damask: damaskC, glyph: glyphC, tiles: tilesC }, surfT = {};
 
 MH.art = {
-  paint, copyShapes, fake, drawing, aspect, dummy, clone, cloneShape, title: s => ref(Math.abs(Math.floor(s || 0))).work[0], works: WORKS.length,
+  paint, copyShapes, fake, drawing, aspect, dummy, clone, cloneShape, outline, piece: pieceOf, relic, vaseColors: s => VP[norm(s) % 30 % VP.length], title: s => ref(Math.abs(Math.floor(s || 0))).work[0], works: WORKS.length,
   sculpture: k => make(SCULPT, 'sculpture', k), trinket: s => make(TRINK, 'trinket', s), vase, mats: M, env,
   wallTex: once(() => tex(wallC(), true)), floorTex: once(() => tex(floorC(), true)), rugTex: once(() => tex(rugC(), true)),
   statue, regent, surface: k => surfT[k] || (surfT[k] = tex(SURF[k](), true)), masters: MASTERS.length

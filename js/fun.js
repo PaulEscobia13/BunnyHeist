@@ -169,6 +169,7 @@ function goal(W){
     if(done&&!(van&&bag.length&&dist(p,out)>8)){leave.sub='Run! He is right behind you';return leave}
     return G('Run! Get out of sight',W.smokeN?'Smoke helps a lot':'Turn corners. Do not stop',null,'run')}
   if(p.stall&&p.cover!==false&&arr(W.gs).some(o=>o.knock>0&&o.st=='look'&&dist(o,p)<2.5))return G(W.job?'Stop drawing! Sit still':'Sit very still','Somebody is knocking',null,'door');
+  if(p.held=='carried'&&C().wiggle)return G('Wiggle free!','Before you are in jail',null,'run');
   if(p.held&&p.held!='cell')return G('Caught!','Off to jail you go',null,'eye1');
   if(p.held&&!W.job)return G('Break out of jail',W.arrest&&W.arrest.tries?W.arrest.tries==1?'Your last try':`${W.arrest.tries} tries left`:'',null,'key');
   if(W.job){const l=find(W.job.id);return jobGoal(W.job,/^(jail|wires|fuses|mould)$/.test(W.job.step)?null:l&&W.job.step!='sketch'?front(l):spot(p))}
@@ -207,7 +208,7 @@ function teamGoal(view){
   if(m.role=='sergeant'){
     if(m.hold)return m.hold.type=='knock'?G('Knock knock','Who is in there?',null,'door'):G('Hold still and look','Is it real?',null,'eye1');
     if(m.phone!==null&&m.phone!==undefined)return G(m.desk?'Watch the big screens':'Watch the rooms','Look for a bunny who runs or jumps',null,'camera');
-    if(num(m.load))return G('Throw them in jail',m.loadLeft<15?`Quick! Free again in ${Math.ceil(m.loadLeft)} s`:'Before they wriggle free',spot(c),'key');
+    if(num(m.load))return G('Throw them in jail',m.loadWig>.45?'They are wiggling! Hurry':m.loadLeft<15?`Quick! Free again in ${Math.ceil(m.loadLeft)} s`:'Before they wriggle free',spot(c),'key');
     if(m.job)return jobGoal(m.job,null);
     if(view.power&&view.power.on===false)return G('Fix the power',num(view.power.t)?`Or wait ${Math.ceil(view.power.t)} s in the dark`:'Follow the arrow',spot(view.power),'bolt');
     const al=arr(view.alerts).slice().sort((a,b)=>a.t-b.t)[0];
@@ -223,7 +224,7 @@ function teamGoal(view){
     function find(t,sub,ic){const n=nearest(W,p,L.filter((l,i)=>ck[i]!='F'&&ck[i]!='k'&&!l.tape),'look');return G(t,sub,ic?null:n&&front(n.o),ic||'eye1')}}
   // thieves
   const eats=m.stall!==null&&m.stall!==undefined&&m.stall!==false,mates=arr(m.team);
-  if(m.held=='carried')return G('Caught!','Shout! Maybe it helps',null,'eye1');
+  if(m.held=='carried')return G('Wiggle free!',m.wig>.7?'Almost out!':'Before you are in jail',null,'run');
   if(m.held)return G('Break out of jail',num(view.last)?'This is the last chance!':num(m.tries)&&m.tries==1?'Your last try. Then it is prison':mates.some(t=>t.state=='free')?'Or wait for a friend':'Really hard. Stay calm',null,'key');
   if(m.isLocked)return m.hold?G('Pick the lock','Nearly there',null,'key'):m.pins>0?m.locked>12?G('Pick the lock','You have a hairpin',spot(c),'key'):G('Wait for a quiet moment','You have a hairpin',null,'clock'):G('Wait for a friend','Count the brooms',null,'friend');
   if(m.out||(!eats&&arr(view.ents).length&&!view.ents.some(e=>e.id==m.eid)))return G('You got away!','Cheer for your friends',null,'star');

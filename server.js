@@ -258,7 +258,7 @@ async function start(opt) {
       if (host.n >= cfg.maxPerIp || host.dial.take() < 0) return no(429, 'Too Many Requests');
       const own = /^\/ws\?z=1$/.test(req.url), small = !own && squeeze(h['sec-websocket-extensions']);
       sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + GUID).digest('base64') + (small ? '\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover' : '') + '\r\n\r\n');
-      const c = { ws: null, host, me: null, room: null, active: now(), acts: new Bucket(10, 20), meta: new Bucket(3, 12), long: new Bucket(.2, 6) };
+      const c = { ws: null, host, me: null, room: null, active: now(), acts: new Bucket(10, 20), wigs: new Bucket(10, 10), meta: new Bucket(3, 12), long: new Bucket(.2, 6) };
       host.n++; conns.add(c);
       let shut = false;
       c.ws = new WS(sock, s => { try { message(c, s); } catch (e) { log('message error', e && e.stack); } },
@@ -284,7 +284,7 @@ async function start(opt) {
       case 'quick': case 'create': case 'join': return enter(c, m);
       case 'resume': return resume(c, m);
       case 'ready': if (c.me) { c.me.ready = m.b === true; lobby(c.room); } return;
-      case 'set': if (c.me && c.room.state === 'lobby') { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) p.who = cleanWho(m.who); lobby(c.room); } return;
+      case 'set': if (c.me && (c.room.state === 'lobby' || !c.me.playing)) { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) { p.who = cleanWho(m.who); p.any = false; } lobby(c.room); } return; // whoever plays keeps the name for the round
       case 'leave': if (c.me) { const r = c.room, p = c.me; p.conn = null; c.me = c.room = null; remove(r, p); c.ws.send({ t: 'left' }); } return;
       default: return strike(c);
     }
@@ -292,6 +292,7 @@ async function start(opt) {
   function strike(c) { if ((c.bad = (c.bad || 0) + 1) > 10) c.ws.close(1008, 'nonsense'); }
 
   // ----- rooms -----
+  const anyWho = () => { const w = P.WHO || ['dibs']; return w[crypto.randomInt(w.length)]; }; // nobody chooses a bunny any more; old pages still send one
   function enter(c, m) {
     if (c.me) return fail(c, 'inroom', 'You are already in a room.');
     let r = null;
@@ -312,7 +313,7 @@ async function start(opt) {
       }
     }
     let i = 1; while (r.players.has('p' + i) || (r.G && r.seats.has('p' + i))) i++;
-    const p = { pid: 'p' + i, name: cleanName(m.name), who: cleanWho(m.who), ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
+    const p = { pid: 'p' + i, name: cleanName(m.name), who: m.who ? cleanWho(m.who) : anyWho(), any: !m.who, ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
     r.players.set(p.pid, p); tokens.set(p.token, { r, p }); attach(c, r, p); lobby(r);
   }
   function attach(c, r, p) {
@@ -360,6 +361,7 @@ async function start(opt) {
     const go = [...r.players.values()].filter(p => p.conn && p.ready); if (go.length < MIN) { r.startAt = r.mode = 0; return; }
     // Two museums, each by day and by night. Rounds change museum every time, and go through all four before one comes back.
     const maps = P.MAPS || [1, 2], k = r.turn++, level = maps[k % maps.length], time = k % 4 === 1 || k % 4 === 2 ? 'day' : 'night';
+    for (const p of go) if (p.any) p.who = anyWho(); // another one every round
     r.G = P.create({ level, time, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who })) });
     r.seats = new Set(go.map(p => p.pid)); r.state = 'play'; r.round++; r.startAt = 0; r.mode = 0; r.errs = 0; r.began = now();
     for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.away = false; p.queue = []; p.hop = 0; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false, jump: false }; }
@@ -389,7 +391,8 @@ async function start(opt) {
     let ok = false;
     if (r.state === 'play' && p.playing && m.r === r.round) {
       if (id <= p.lastAct) return c.ws.send({ t: 'ack', id, ok: true, dup: true });
-      if (c.acts.take() < 0 || tooMany) return c.ws.send({ t: 'ack', id, ok: false, why: 'slow' });
+      const b = isObj(m.a) && m.a.type === 'wiggle' ? c.wigs : c.acts; // wiggling has its own allowance, so that it never uses up the other buttons
+      if (b.take() < 0 || tooMany) { if (b === c.wigs && b.n < 0) b.n++; return c.ws.send({ t: 'ack', id, ok: false, why: 'slow' }); } // hitting too fast costs nothing extra
       const a = cleanAction(m.a); p.lastAct = id;
       if (a) try { ok = P.action(r.G, p.pid, a) !== false; } catch (e) { r.errs++; log('action error', e && e.stack); }
     }

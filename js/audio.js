@@ -2,7 +2,7 @@
 window.MH=window.MH||{};
 (()=>{
 let ac=null,master,mus,bed,party,fx,wet,trem,noiseB,pluckB,L={},muted=false,state=null,tempo=100,next=0,beat=0,quiet=0;
-const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,clang:1.6,radio:2,thud:1.8,alert:1.6,poweroff:1.6,poweron:1.8,spark:2.2,jingle:2.2,hop:2.6,prison:1.05,tape:2.6},safe=f=>(...a)=>{try{return f(...a)}catch{}};
+const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,clang:1.6,radio:2,thud:1.8,alert:1.6,poweroff:1.6,poweron:1.8,spark:2.2,jingle:2.2,hop:2.6,prison:1.05,tape:2.6,wiggle:2.4,popfree:2},safe=f=>(...a)=>{try{return f(...a)}catch{}};
 const hz=m=>440*2**((m-69)/12);
 
 function build(){
@@ -124,10 +124,12 @@ const S={
  hop(t){osc(fx,230,t,.16,.2,'sine',620,.012);osc(fx,460,t+.02,.12,.05,'triangle',1240);hiss(fx,t+.05,.16,.1,900,1,'bandpass',.05,2600);osc(fx,900,t+.17,.06,.08,'square',700)}, // over the fence, a tick of the paw on the rail
  prison(t){duck(1.8);osc(fx,92,t,.5,.22,'sawtooth',120,.06);hiss(fx,t,.5,.14,600,2,'bandpass',.15,1100);osc(fx,120,t+.52,.25,.8,'triangle',48);[[311,.5],[466,.34],[739,.22],[1108,.12]].forEach(([f,v],i)=>{const g=both(ac.createGain());g.connect(fx);osc(g,f,t+.53,1.5-i*.3,v*.4,'square',f*.985)});hiss(fx,t+.52,.07,.5,2800,2);[.95,1.1].forEach(d=>{osc(fx,260,t+d,.07,.3,'triangle',130);hiss(fx,t+d,.02,.3,3400,3)})}, // a heavy door, then the lock turns twice
  tape(t){hiss(fx,t,.42,.42,1500,2.2,'bandpass',.03,4600);for(let i=0;i<9;i++)hiss(fx,t+.02+i*.042,.018,.22,2600+i*260,3);hiss(fx,t+.47,.035,.5,3200,2);osc(fx,190,t+.47,.06,.25,'triangle',90)}, // krrrrt, snap
+ wiggle(t,x=0){const f=150+190*Math.max(0,Math.min(1,+x||0));foot^=1;osc(fx,f,t,.09,.24,'sine',f*(foot?2.1:1.8),.01);osc(fx,f*1.9,t+.08,.11,.12,'sine',f*1.15,.012);hiss(fx,t,.08,.12,foot?1100:850,1,'bandpass',.015,1900)}, // cloth and a soft boing; x: how full the bar is, 0 to 1, higher and higher
+ popfree(t){hiss(fx,t,.16,.35,1200,1.2,'bandpass',.02,4600);osc(fx,260,t+.1,.09,.5,'sine',1150,.005);hiss(fx,t+.11,.02,.3,3000,1);osc(fx,420,t+.2,.34,.16,'sine',1500,.03);[79,84,88].forEach((m,i)=>vibe(fx,m,t+.34+i*.07,.17,.6))}, // rip, pop, wheee
 };
 const A=MH.audio={
  unlock:safe(()=>{if(!ac)build();if(ac&&ac.state!='running')ac.resume?.()?.catch?.(()=>{})}),
- play:safe(n=>{if(!ac||ac.state!='running'||!Object.hasOwn(S,n))return;const t=ac.currentTime;if(t-(last[n]??-1)<.04)return;last[n]=t;fx=out[n];S[n](t+.005)}),
+ play:safe((n,x)=>{if(!ac||ac.state!='running'||!Object.hasOwn(S,n))return;const t=ac.currentTime;if(t-(last[n]??-1)<.04)return;last[n]=t;fx=out[n];S[n](t+.005,x)}),
  music:safe(music),dance:safe(dance),
  setMuted:safe(b=>{muted=!!b;if(ac)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)}),
  get muted(){return muted},names:Object.keys(S),get context(){return ac}
