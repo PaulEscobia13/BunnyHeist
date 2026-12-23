@@ -1,13 +1,15 @@
-// BunnyHeist: twelve little stealing games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
+// BunnyHeist: thirteen little stealing games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
 // MH.games.start(id,{seed,ease,onNoise,onDone,touch,calm,shapes,palette}) -> run. Call run.frame(ctx,rect,dt,input) every frame, run.cancel() to walk away.
 // run.result is null until the game is decided, then the score (or -1); a short flourish follows and onDone(score,extra) fires once at its end.
-// copycat's and sketch's extra is {picks:[5 colours or null], tilt (radians, + is clockwise)}; snap's is {photo: its score}; cut passes on the sketch's picks and tilt. opts.photo (0..1) blurs the sketch's reference.
-// 'snap', 'sketch' and 'cut' are started by id only, with the painting's seed; cut then hangs the drawing just made for that seed (or one from opts.picks).
-// input.num (1 to 4, pressed this frame) is optional and picks a pot directly.
+// copycat's extra is {picks:[5 colours or null], tilt (radians, + is clockwise)}; sketch's is {draw (MH.art.drawing), picks, tilt}; snap's is {photo: its score}; cut passes on the sketch's draw, picks and tilt. opts.photo (0..1) blurs the sketch's reference.
+// 'snap', 'sketch', 'cut' and 'jailbreak' are started by id only; jailbreak takes opts.level (0..1, harder), and any score above 0 is out. The others take the painting's seed; cut then hangs opts.draw, or the drawing just made for that seed (or one from opts.picks).
+// copycat and sketch have no time limit: they end with Done only. cancel() keeps what is on the paper, and the same seed goes on from there.
+// input.num (1 to 9, pressed this frame) is optional and picks a pot directly. input.done (Enter) is Done.
+// run.big (sketch): rect may have any shape and size, and input.path lists every pointer sample [x,y,down] since the last frame; input.undo and input.brush (-1, 1) are its keys.
 window.MH=window.MH||{};
 (()=>{
 const TAU=Math.PI*2,INK='#2b0a16',CREAM='#fbeee3',CORAL='#e2705c',TEAL='#2fd0c4',GLASS='#2fa7a0',BRASS='#d9a441',WOOD='#d9a066',RED='#ff4d5e',PLUM='#2b0a26',PINK='#f4a9a0';
-const CARD={w:320,h:276},INTRO=.35,OUTRO=.65; // every game is over within 8 seconds (the sketch 9), intro and flourish included
+const CARD={w:320,h:276},INTRO=.35,OUTRO=.65; // every game with a time limit is over within 8 seconds (the jailbreak 20.4), intro and flourish included
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,adiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
 const num=v=>Number.isFinite(v)?v:0,smooth=t=>t*t*(3-2*t);
 const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>13;h=Math.imul(h,0x5bd1e995);return(h^h>>>15)>>>0};
@@ -252,63 +254,65 @@ G.dial={T:7,ctl:'lrspin',lines:['The safe never noticed','Click, click, close en
   oval(g,250,234,50,42,0,INK);oval(g,250,234,47,39,0,CREAM);for(const x of[234,264]){g.beginPath();g.arc(x,218,6,.2,Math.PI-.2);line(g,INK,3)}oval(g,249,229,5,3.5,0,PINK);
   if(hot&&s.res===null)for(const q of[-1,1]){g.beginPath();g.arc(232,150,30,q<0?Math.PI*.8:-.6,q<0?Math.PI*1.2:.6);line(g,TEAL,4)}}};
 
-// copycat: remember five colours, splat them back on, then stop the picture swinging. Its canvas is the dummy that stays on the wall.
+// copycat: remember five colours, paint them back on, press Done, then stop the picture swinging. The card shows MH.art.fake itself, so the wall gets the very same picture.
 const STUB=seed=>{const r=rng(hash('copy'+seed)),J=v=>v+(r()-.5)*.08,pots=['#2fa7a0','#e2705c','#f3c44f','#5b3a78'];for(let i=3;i;i--){const j=r()*(i+1)|0;[pots[i],pots[j]]=[pots[j],pots[i]]}
  const blob=(x,y,a,b,n)=>Array.from({length:n},(_,i)=>[x+Math.cos(i*TAU/n)*a,y+Math.sin(i*TAU/n)*b]),h=J(.58),x=J(.68);
  return{shapes:[[[0,0],[1,0],[1,h],[0,h]],[[0,h],[1,h],[1,1],[0,1]],blob(J(.27),J(.25),.13,.17,18),[[x-.24,h+.1],[x,.18],[x+.24,h+.1]],blob(J(.32),J(.78),.2,.13,18)],colors:[0,1,2,3,2].map((k,i)=>pots[i==4?r()*2|0?2:3:k]),pots}};
 function copyOf(opt){let o=null;const p=opt.palette;try{o=opt.shapes&&!Array.isArray(opt.shapes)?opt.shapes:opt.shapes?{shapes:opt.shapes,colors:opt.colors||p&&p.colors,pots:opt.pots||p&&(p.pots||p),bg:p&&p.bg}:MH.art&&MH.art.copyShapes&&MH.art.copyShapes(opt.seed??0)}catch(e){}
  const ok=o&&[[o.shapes,5],[o.colors,5],[o.pots,4]].every(([a,n])=>Array.isArray(a)&&a.length>=n)&&o.colors.slice(0,5).every(c=>o.pots.slice(0,4).includes(c));return ok?o:STUB(opt.seed??0)}
-const CX=160,CY=113,CW=146,CH=132;
+const CX=160,CY=109,CW=146,CH=132;
+const onSeg=(x,y,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=cl(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),0,1),X=a[0]+dx*t,Y=a[1]+dy*t;return[X,Y,Math.hypot(x-X,y-Y)]};
 function shapeAt(sh){ // tolerant of points, flat numbers, {pts} or an SVG path string, all in 0..1 space
  if(sh&&!Array.isArray(sh)&&typeof sh=='object')sh=sh.pts||sh.points||sh.path||sh.d||[];
  if(typeof sh=='string'){const p=new Path2D(),m=new DOMMatrix([CW,0,0,CH,-CW/2,-CH/2]);p.addPath(new Path2D(sh),m);return{p,x:0,y:0}}
  let a=sh;if(typeof a[0]=='number'){a=[];for(let i=0;i+1<sh.length;i+=2)a.push([sh[i],sh[i+1]])}a=a.map(q=>[((q.x??q[0])-.5)*CW,((q.y??q[1])-.5)*CH]);
  const xs=a.map(q=>q[0]),ys=a.map(q=>q[1]),x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;return{a,x,y,r:Math.hypot(Math.max(...xs)-x,Math.max(...ys)-y)}}
-G.copycat={T:7,ctl:'pots',lines:['Better than the original','They will never know','Bold. Very bold.','Still a blank canvas'],PAINT:4.2,SHOW:1.15,
- init(s){const o=copyOf(s.opt);s.bg=o.bg||'#f4ead9';s.src=o.shapes.slice(0,5);s.colors=o.colors.slice(0,5);s.pots=o.pots.slice(0,4);s.sh=null;s.picks=[null,null,null,null,null];s.at=[9,9,9,9,9];s.n=0;s.sel=0;s.ph='look';s.pt2=0;s.lt=0;s.fast=0;s.th=0;s.hits=0;s.potk=[0,0,0,0];s.A=.4*(1-.35*s.ease);s.w=4.3-.8*s.ease;s.hint='Remember these colours';s.drip=Array.from({length:15},()=>[s.rnd(),s.rnd(),s.rnd()]);s.extra={picks:s.picks,tilt:0}},
- hang(s){s.ph='swing';s.pt2=0;s.hint='Stop it when it hangs straight'},
+const DRAFTS=new Map(),keep=(id,v)=>{DRAFTS.delete(id);if(v){if(DRAFTS.size>23)DRAFTS.delete(DRAFTS.keys().next().value);DRAFTS.set(id,v)}}; // unfinished work by game and seed
+const button=(g,x,y,w,h,label,on,size)=>{rr(g,x,y+3,w,h,11);fill(g,'#0c5a55');rr(g,x,y+(on?3:0),w,h,11);fill(g,TEAL);text(g,label,x+w/2,y+h/2+1+(on?3:0),size||18,INK)};
+const inPoly=(a,x,y)=>{let o=false;for(let i=0,j=a.length-1;i<a.length;j=i++){const[p,q]=a[i],[u,v]=a[j];if(q>y!==v>y&&x<(u-p)*(y-q)/(v-q)+p)o=!o}return o};
+G.copycat={T:Infinity,ctl:'pots',lines:['Better than the original','They will never know','Bold. Very bold.','Still a blank canvas'],
+ init(s){const o=copyOf(s.opt),A=MH.art&&MH.art.drawing,id='copycat'+(s.opt.seed??0),old=DRAFTS.get(id);s.id2=id;s.colors=o.colors.slice(0,5);s.pots=o.pots.slice(0,4);const a=A?MH.art.aspect(s.opt.seed??0):CW/CH;s.H=Math.min(116,204/a);s.W=s.H*a;
+  s.sh=(A?A.shapes(s.opt.seed??0):o.shapes.slice(0,5).map(q=>Array.isArray(q)&&Array.isArray(q[0])?q:[[0,0],[1,0],[1,1]])).map(q=>q.map(p=>[(p[0]-.5)*s.W,(p[1]-.5)*s.H]));
+  s.mid=s.sh.map((a,k)=>{let b=null,d=-1;for(let i=1;i<12;i++)for(let j=1;j<12;j++){const x=(i/12-.5)*s.W,y=(j/12-.5)*s.H;if(this.top(s,x,y)!=k)continue;let m=1e9;for(let l=0;l<a.length;l++)m=Math.min(m,onSeg(x,y,a[l],a[(l+1)%a.length])[2]);if(m>d){d=m;b=[x,y]}}return b||[a.reduce((n,p)=>n+p[0],0)/a.length,a.reduce((n,p)=>n+p[1],0)/a.length]}); // where to dab: well inside what can be seen of it
+  s.picks=old||[null,null,null,null,null];s.at=9;s.was=null;s.sel=0;s.ph='look';s.pt2=0;s.lt=0;s.th=0;s.potk=[0,0,0,0];s.A=.4*(1-.35*s.ease);s.w=4.3-.8*s.ease;s.n=this.next(s,-1);s.hint='Remember these, then tap';s.extra={picks:s.picks,tilt:0}},
+ top(s,x,y){for(let k=4;k>=0;k--)if(inPoly(s.sh[k],x,y))return k;return -1},
+ next(s,k){for(let i=1;i<6;i++){const j=(k+i+5)%5;if(!s.picks[j])return j}return 5}, // the next bit without paint, 5 = none left
+ leave(s){keep(s.id2,s.picks.some(Boolean)&&s.res===null?s.picks:null)},
+ say(s){s.hint=s.n>4?'Happy? Press Done':'Paint the glowing bit'},
  step(s,dt,i){
-  s.pt2+=dt;for(let k=0;k<5;k++)if(s.at[k]<9)s.at[k]+=dt;for(let k=0;k<4;k++)s.potk[k]=Math.max(0,s.potk[k]-dt*5);
-  if(s.ph=='look'){if(s.pt2>=this.SHOW+.3*s.ease){s.ph='paint';s.pt2=0;s.lt=0;s.hint='Paint the glowing bit'}return}
+  s.pt2+=dt;s.at+=dt;for(let k=0;k<4;k++)s.potk[k]=Math.max(0,s.potk[k]-dt*5);
+  if(s.ph=='look'){if(s.pt2>.35&&(i.act||i.tap||i.num||i.done||i.dirx||i.diry)){s.ph='paint';s.pt2=s.lt=0;this.say(s)}return}
   if(s.ph=='paint'){
-   s.lt+=dt;if(i.dirx)s.sel=(s.sel+i.dirx+4)%4;let go=i.act;if(i.num>=1&&i.num<=4){s.sel=(i.num|0)-1;go=true}
-   if(i.p&&(i.moved||i.tap)&&i.p.y>184&&i.p.y<244){const k=cl((i.p.x-12)/74|0,0,3);if(i.moved||i.tap)s.sel=k;if(i.tap)go=true}
-   if(go&&s.lt>.09){const k=s.n,c=s.pots[s.sel],p=s.sh||(s.sh=s.src.map(shapeAt0));s.picks[k]=c;s.at[k]=0;s.potk[s.sel]=1;if(c==s.colors[k])s.fast+=1-cl((s.lt-.5-.25*s.ease)/.65,0,1);s.lt=0;const x=CX+p[k].x,y=CY+p[k].y;
-    if(c==s.colors[k]){s.hits++;s.mood=1;s.yay(x,y)}else{s.mood=.1;s.slip(1.6,x,y,'blorp')}
-    if(++s.n>4)return this.hang(s)}
-   else s.mood=Math.min(1,s.mood+dt*.6);
-   if(s.pt2>this.PAINT+.3*(1-s.ease))s.n?this.hang(s):s.fail();return}
-  s.th=s.A*Math.cos(s.w*s.pt2)*Math.exp(-.18*s.pt2);
-  if((i.act||i.tap||i.num)&&s.pt2>.3||s.pt2>1.3)this.late(s)},
- late(s){if(!s.n)return s.fail();if(s.ph!='swing')s.th=s.A*.6;s.extra.tilt=s.th;const st=1-cl((Math.abs(s.th)-.035-.03*s.ease)/.3,0,1);s.end(.6*s.hits/5+.2*s.fast/5+.2*st*s.hits/5)},
+   s.lt+=dt;if(i.dirx)s.sel=(s.sel+i.dirx+4)%4;if(i.diry){s.n=s.n>4?(i.diry>0?0:4):(s.n+i.diry+5)%5;this.say(s)}let go=i.act,done=i.done;if(i.num>=1&&i.num<=4){s.sel=(i.num|0)-1;go=true}
+   if(i.p&&(i.moved||i.tap)){const{x,y}=i.p;if(y>176&&y<228){s.sel=cl((x-12)/74|0,0,3);if(i.tap)go=true}else if(i.tap&&y>=228&&x>62&&x<310)done=true;
+    else if(i.tap&&Math.abs(x-CX)<s.W/2&&Math.abs(y-CY)<s.H/2){const k=this.top(s,x-CX,y-CY);if(k>=0){s.n=k;this.say(s)}}}
+   if(done){if(!s.picks.some(Boolean)){s.hint='Paint something first';return}s.ph='swing';s.pt2=0;s.hint='Stop it when it hangs straight';if(s.picks.some((c,k)=>c!=s.colors[k]))s.slip(1.6,CX,CY,'blorp');return}
+   if(go&&s.lt>.09&&s.n<5){const k=s.n;s.was=s.picks.slice();s.picks[k]=s.pots[s.sel];s.dab=k;s.at=0;s.potk[s.sel]=1;s.lt=0;s.yay(CX+s.mid[k][0],CY+s.mid[k][1]);s.n=this.next(s,k);this.say(s)}return}
+  s.th=s.A*Math.cos(s.w*s.pt2)*(.6+.4*Math.exp(-.3*s.pt2)); // it goes on swinging until somebody stops it
+  if((i.act||i.tap||i.num||i.done)&&s.pt2>.3)this.late(s)},
+ late(s){s.extra.tilt=s.th;const h=s.picks.filter((c,k)=>c==s.colors[k]).length/5,st=1-cl((Math.abs(s.th)-.035-.03*s.ease)/.3,0,1);keep(s.id2,null);s.end(.8*h+.2*st*h)},
+ pic(s,g,picks){const F=MH.art&&MH.art.fake;if(!F){g.fillStyle='#f4ead9';g.fillRect(-s.W/2,-s.H/2,s.W,s.H);s.sh.forEach((a,k)=>{g.beginPath();for(const q of a)g.lineTo(q[0],q[1]);g.closePath();fill(g,picks[k]||'#cfc6bd')});return}
+  const m=g.getTransform?g.getTransform():{a:1,b:0},k=s.px||(s.px=cl(Math.hypot(m.a,m.b)*1.1,1,3));g.drawImage(F(s.opt.seed??0,1,picks,s.W*k,s.H*k),-s.W/2,-s.H/2,s.W,s.H)},
  draw(s,g){
-  const P=s.shp||(s.shp=s.src.map(shapeAt)),look=s.ph=='look',sw=s.ph=='swing';
+  const look=s.ph=='look',sw=s.ph=='swing',{W,H}=s;
   g.fillStyle=CORAL;g.fillRect(10,40,300,200);for(let x=24;x<310;x+=28){g.fillStyle='#e87d68';g.fillRect(x,40,12,200)}
   const proud=s.res>0&&Math.abs(s.th)<.1&&!s.calm?Math.exp(-s.ot*5)*Math.sin(s.ot*30):0; // hangs straight: a proud little wobble
   dot(g,CX,46,5,INK);dot(g,CX,45,3.6,BRASS);
   at(g,CX,46,s.th+proud*.07,()=>{g.translate(0,CY-46+(sw?6:0));g.scale(1+proud*.06,1-proud*.06);
-   if(sw){seg(g,-50,-CH/2-6,0,-73,INK,2.5);seg(g,50,-CH/2-6,0,-73,INK,2.5)}
-   rr(g,-CW/2-9,-CH/2-7,CW+18,CH+14,6);fill(g,INK);rr(g,-CW/2-7,-CH/2-5,CW+14,CH+10,5);fill(g,BRASS);g.fillStyle=look?s.bg:'#f4ead9';g.fillRect(-CW/2,-CH/2,CW,CH);
-   const path=k=>{const p=P[k];if(p.p)return p.p;g.beginPath();for(const q of p.a)g.lineTo(q[0],q[1]);g.closePath();return null},fl=(k,c)=>{const p=path(k);g.fillStyle=c;p?g.fill(p):g.fill()},sk=(k,c,w)=>{const p=path(k);g.strokeStyle=c;g.lineWidth=w;p?g.stroke(p):g.stroke()};
-   g.save();g.beginPath();g.rect(-CW/2,-CH/2,CW,CH);g.clip();
-   const greys=['#cfc6bd','#bdb3aa','#ddd5cc','#aca29a','#c6bcb2'];
-   for(let k=0;k<5;k++){fl(k,look?s.colors[k]:greys[k]);if(!look&&s.ease>=.5&&!s.picks[k]){g.globalAlpha=.22;fl(k,s.colors[k]);g.globalAlpha=1}
-    const c=s.picks[k];if(c){const p=P[k],u=s.calm?1:cl(s.at[k]/.16,0,1),R=(p.r||110)*1.05*u;g.save();const q=path(k);q?g.clip(q):g.clip();dot(g,p.x,p.y,R,c);g.restore();if(u>=1){sk(k,c,3)}}
-    sk(k,'#2b0a1666',1.6)}
-   for(let k=0;k<5;k++){const c=s.picks[k];if(!c)continue;const p=P[k],t=s.calm?1:cl(s.at[k]/.14,0,1),bad=c!=s.colors[k]; // stray blobs, and drips when it is wrong
-    for(let j=0;j<5;j++){const d=s.drip[(k*3+j)%15],a=j*1.26+d[0]*2,R=(12+d[1]*26)*t+6;dot(g,p.x+Math.cos(a)*R,p.y+Math.sin(a)*R*.8,2+d[2]*4,c)}
-    if(bad)for(let j=0;j<4;j++){const d=s.drip[k*3%15+j>14?j:k*3+j],x=p.x-24+j*15+d[0]*8,l=(16+d[1]*34)*(s.calm?1:1-Math.exp(-s.at[k]*2.6)),y=p.y+4;seg(g,x,y,x,y+l,INK,8);seg(g,x,y,x,y+l,c,5.5);dot(g,x,y+l,4.6,c)}}
-   if(s.ph=='paint'&&s.n<5){const w=s.calm?0:Math.sin(s.now*11)*1.2;sk(s.n,INK,8+w);sk(s.n,TEAL,4.5+w)}
-   g.restore();
-   if(s.ph=='paint'&&s.n<5){const p=P[s.n],y=cl(p.y,-46,46);dot(g,p.x,y,13,INK);dot(g,p.x,y,10.5,TEAL);text(g,'?',p.x,y+1,17,INK)}
+   if(sw){seg(g,-W*.34,-H/2-6,0,-69,INK,2.5);seg(g,W*.34,-H/2-6,0,-69,INK,2.5)}
+   rr(g,-W/2-9,-H/2-7,W+18,H+14,6);fill(g,INK);rr(g,-W/2-7,-H/2-5,W+14,H+10,5);fill(g,BRASS);
+   const u=s.calm?1:cl(s.at/.18,0,1),path=k=>{g.beginPath();for(const q of s.sh[k])g.lineTo(q[0],q[1]);g.closePath()};
+   if(look)this.pic(s,g,s.colors);else if(u<1&&s.was){this.pic(s,g,s.was);g.save();g.beginPath();g.arc(s.mid[s.dab][0],s.mid[s.dab][1],Math.hypot(W,H)*u,0,TAU);g.clip();this.pic(s,g,s.picks);g.restore()}else this.pic(s,g,s.picks);
+   if(s.ph!='paint')return;g.save();g.beginPath();g.rect(-W/2,-H/2,W,H);g.clip();
+   if(s.ease>=.5)for(let k=0;k<5;k++)if(!s.picks[k]){g.globalAlpha=.22;path(k);fill(g,s.colors[k]);g.globalAlpha=1}
+   if(s.n<5){const w=s.calm?0:Math.sin(s.now*7);path(s.n);line(g,INK,7.5+w);path(s.n);line(g,TEAL,4.5+w)}
+   g.restore();if(s.n<5){const[x,y]=s.mid[s.n];dot(g,x,y,11,INK);dot(g,x,y,8.8,TEAL);text(g,s.picks[s.n]?'✓':'?',x,y+1,14,INK)}
   });
-  if(sw){const on=Math.abs(s.th)<.06;seg(g,CX,196,CX,208,on?TEAL:CREAM,5);g.beginPath();g.arc(CX,46,158,Math.PI/2-.36,Math.PI/2+.36);line(g,'#2b0a1688',4);const a=Math.PI/2+s.th;dot(g,CX+Math.cos(a)*158,46+Math.sin(a)*158,8,INK);dot(g,CX+Math.cos(a)*158,46+Math.sin(a)*158,5.5,on?TEAL:BRASS)}
-  else for(let k=0;k<4;k++){const x=49+k*74,on=k==s.sel&&!look,q=s.calm?0:s.potk[k],y=212-(on?3:0)+q*5; // four pots, lids off
-   if(on){rr(g,x-35,y-27,70,56,12);fill(g,TEAL)}rr(g,x-31,y-21,62,47,9);fill(g,INK);rr(g,x-28,y-18,56,41,7);fill(g,look?'#8d7f76':s.pots[k]);oval(g,x,y-18,29,7,0,INK);oval(g,x,y-18,26,5,0,look?'#a4968c':s.pots[k]);oval(g,x-8,y-19,9,1.8,0,'#ffffff66');
-   if(!look){rr(g,x-10,y-6,20,20,6);fill(g,CREAM);text(g,k+1,x,y+4.5,15,INK)}else text(g,'?',x,y+4,18,CREAM)}
-  if(s.ph=='paint'){const k=s.n?s.potk.indexOf(Math.max(...s.potk)):s.sel,m=Math.max(...s.potk),lp=s.n&&m>.05?P[s.n-1]:null,tx=lp?CX+lp.x+20:286,ty=lp?CY+lp.y+20:142; // brush in paw
-   s.bx=s.bx===undefined?286:mix(s.bx,tx,s.calm?1:.45);s.by=s.by===undefined?142:mix(s.by,ty,s.calm?1:.45);at(g,s.bx,s.by,-.75,()=>{rr(g,-3.5,-26,7,30,3);fill(g,WOOD);rr(g,-7,-42,14,18,6);fill(g,INK);rr(g,-5,-40,10,14,5);fill(g,s.pots[s.sel]);paw(g,0,8,0,.72)})}}};
-const shapeAt0=sh=>{const S=typeof sh=='string'||sh&&!Array.isArray(sh)&&typeof(sh.path||sh.d)=='string';return S?{x:0,y:0}:shapeAt(sh)}; // positions only, safe without a browser
+  if(sw){const on=Math.abs(s.th)<.06;seg(g,CX,196,CX,208,on?TEAL:CREAM,5);g.beginPath();g.arc(CX,46,158,Math.PI/2-.36,Math.PI/2+.36);line(g,'#2b0a1688',4);const a=Math.PI/2+s.th;dot(g,CX+Math.cos(a)*158,46+Math.sin(a)*158,8,INK);dot(g,CX+Math.cos(a)*158,46+Math.sin(a)*158,5.5,on?TEAL:BRASS);return}
+  for(let k=0;k<4;k++){const x=49+k*74,on=k==s.sel&&!look,q=s.calm?0:s.potk[k],y=204-(on?3:0)+q*5; // four pots, lids off
+   if(on){rr(g,x-35,y-25,70,54,12);fill(g,TEAL)}rr(g,x-31,y-19,62,45,9);fill(g,INK);rr(g,x-28,y-16,56,39,7);fill(g,look?'#8d7f76':s.pots[k]);oval(g,x,y-16,29,7,0,INK);oval(g,x,y-16,26,5,0,look?'#a4968c':s.pots[k]);oval(g,x-8,y-17,9,1.8,0,'#ffffff66');
+   if(look)text(g,'?',x,y+5,18,CREAM);else if(!s.touch){rr(g,x-10,y-4,20,20,6);fill(g,CREAM);text(g,k+1,x,y+6.5,15,INK)}}},
+ foot(s,g){if(s.ph=='paint')button(g,66,234,240,33,s.touch?'Done':'Done (Enter)',false,18);else if(s.ph=='look')text(g,'Look as long as you like',182,256,16,CREAM)}};
 
 // ---------- the photo, the sketch and the swap: started by id, never chosen by pick() ----------
 const DRIP=s=>s.src.map(shapeAt);
@@ -349,78 +353,98 @@ G.snap={thumb(s,g){at(g,310-(s.calm?1:smooth(cl(s.ot*5,0,1)))*105,122,-.35,()=>{
   dot(g,160,138,3,c);rr(g,18,48,34,16,4);fill(g,INK);rr(g,20.5,50.5,29*.3,11,2);fill(g,RED);rr(g,52,53,3,6,1);fill(g,INK); // the battery is nearly flat, of course
   const p=s.aim?16:19;dot(g,286,138,24,INK);dot(g,286,138,21,CREAM);dot(g,286,138,p,on?TEAL:RED)}};
 
-// sketch: the outlines on the paper come from the photo, the pencil line and the crayon patches are the player's own
-const HIT=.55,PX=109,PY=137,PK=1.25,PW=CW*PK/2,PH=CH*PK/2;let LAST=null; // LAST: the newest drawing, so that 'cut' can hang the very same one
-const onSeg=(x,y,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=cl(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),0,1),X=a[0]+dx*t,Y=a[1]+dy*t;return[X,Y,Math.hypot(x-X,y-Y)]};
+// sketch: a real drawing board without any clock. What is on the paper is a list of strokes; MH.art.drawing turns it into the string that the wall draws again, stroke for stroke.
+// The board itself is drawn by the same code from the same whole numbers, so what you see is what will hang.
+let LAST=null; // LAST: the newest finished drawing {seed,draw,picks,tilt}, for a 'cut' that was not given one
 const thin=(a,tol)=>{let m=0,k=0;for(let i=1;i<a.length-1;i++){const d=onSeg(a[i][0],a[i][1],a[0],a[a.length-1])[2];if(d>m){m=d;k=i}}return m>tol?thin(a.slice(0,k+1),tol).slice(0,-1).concat(thin(a.slice(k),tol)):[a[0],a[a.length-1]]};
-function outline(sh){ // even steps round a slightly simplified shape, starting at its top
- let a=shapeAt(sh).a.map(q=>[cl(q[0]*PK,7-PW,PW-7),cl(q[1]*PK,7-PH,PH-7)]);a=thin(a.concat([a[0]]),3);let o=[];
- for(let i=0;i+1<a.length;i++){const[p,q]=[a[i],a[i+1]],n=Math.max(1,Math.round(Math.hypot(q[0]-p[0],q[1]-p[1])/5));for(let k=0;k<n;k++)o.push([mix(p[0],q[0],k/n),mix(p[1],q[1],k/n)])}
- o=o.map((q,i)=>{const a=o[(i+o.length-1)%o.length],b=o[(i+1)%o.length];return[(a[0]+2*q[0]+b[0])/4,(a[1]+2*q[1]+b[1])/4]}); // corners a paw can follow
- let t=0;o.forEach((q,i)=>{if(q[1]<o[t][1]-.5)t=i});return o.slice(t).concat(o.slice(0,t))}
-function drawing(g,D,now){ // D={fills:[{k,pts,c,t}],lines}
- g.save();g.beginPath();g.rect(-PW,-PH,PW*2,PH*2);g.clip();g.fillStyle='#fbf4e6';g.fillRect(-PW,-PH,PW*2,PH*2);
- for(const f of D.fills){const path=()=>{g.beginPath();for(const q of f.pts)g.lineTo(q[0],q[1]);g.closePath()},u=now===undefined?1:cl((now-f.t)/.25,0,1);g.save();path();g.clip();if(f.c){g.globalAlpha=.86*u;g.fillStyle=f.c;g.fillRect(-PW,-PH,PW*2,PH*2);g.globalAlpha=.3*u;g.beginPath();for(let x=-PW-PH*2;x<PW;x+=9){g.moveTo(x,PH);g.lineTo(x+PH*2+(x*7%5),-PH)}line(g,'#fff7e6',2.2)}g.restore()}
- for(const l of D.lines){if(l.length<2)continue;g.beginPath();g.moveTo(l[0][0],l[0][1]);for(let i=1;i<l.length-1;i++)g.quadraticCurveTo(l[i][0],l[i][1],(l[i][0]+l[i+1][0])/2,(l[i][1]+l[i+1][1])/2);const e=l[l.length-1];g.lineTo(e[0],e[1]);line(g,INK,3.4)}
- g.restore()}
-G.sketch={T:7.6,ctl:'grid',outro:.95,lines:['Frankly, an improvement','It has a certain something','Bold use of wobble','A very white painting'],
- init(s){load(s);s.b=Number.isFinite(s.opt.photo)?1-cl(s.opt.photo,0,1):0;
-  const all=s.src.map((q,k)=>{const o=outline(q),xs=o.map(a=>a[0]);return{k,o,len:o.length*5,wide:Math.max(...xs)-Math.min(...xs)>PW*1.8}});
-  const c=[];let L=0;for(const q of all.filter(q=>q.len>60).sort((a,b)=>a.wide-b.wide||b.len-a.len))if(!c.length||c.length<4&&L<650&&L+q.len<=1000){c.push(q);L+=q.len}if(!c.length)c.push(all[0]); // two to four outlines, enough for about five seconds of drawing
-  s.tr=c.sort((a,b)=>a.k-b.k).map(q=>({k:q.k,o:q.o,q:q.o.map(()=>0),ink:q.o.map(()=>null),got:0,done:false}));s.total=s.tr.reduce((a,q)=>a+q.o.length*5,0);
-  s.lines=[];s.fills=[];s.pen=null;s.ink=0;s.stray=0;s.cur=0;s.j=0;s.lock=false;s.way=0;s.ph=s.rnd()*TAU;s.sg=s.rnd()<.5?-1:1;s.pace=cl(s.total/4.3,100,215);s.w=1-.15*s.b;s.keys=false;const a=s.tr[0].o[0];s.x=a[0];s.y=a[1];s.extra={picks:[null,null,null,null,null],tilt:0}},
- lift(s){s.pen=null},
- to(s,x,y){x=cl(x,-PW+2,PW-2);y=cl(y,-PH+2,PH-2);if(!s.pen){s.pen=[x,y];s.lines.push([[x,y]])}const a=s.pen,b=[x,y],L=Math.hypot(x-a[0],y-a[1]);s.x=x;s.y=y;if(L<1.2&&s.ink)return;
-  s.pen=b;s.lines[s.lines.length-1].push(b);s.ink+=L;let best=99;
-  for(const t of s.tr)for(let j=0;j<t.o.length;j++){const n=onSeg(t.o[j][0],t.o[j][1],a,b),d=n[2];if(d<best)best=d;if(t.done)continue;const q=1-cl((d-(4.5+3*s.ease)*s.w)/((16+4*s.ease)*s.w),0,1);if(q>t.q[j]){if(t.q[j]<=HIT&&q>HIT)t.got++;t.q[j]=q;t.ink[j]=[n[0],n[1]]}}
-  s.mood+=((best<9?1:best<18?.6:.15)-s.mood)*.2;if(best>17)s.stray+=L;
-  s.tr.forEach((t,i)=>{if(!t.done&&t.got>=t.o.length*(.94-.06*s.ease)){t.done=true;this.colour(s,t,s.colors[t.k]);s.yay(PX+s.x,PY+s.y);if(s.keys)this.lift(s)}});
-  while(s.cur<s.tr.length&&s.tr[s.cur].done){s.cur++;s.j=0;s.lock=false;if(s.keys&&s.cur<s.tr.length)this.hop(s)}
-  if(s.cur>=s.tr.length)this.late(s)},
- colour(s,t,c){const pts=t.done?t.ink.map((q,j)=>q||t.o[j]):t.ink.filter(Boolean);if(pts.length>2){s.fills.push({k:t.k,pts,c,t:s.now});s.fills.sort((a,b)=>a.k-b.k)}},
- hop(s){const t=s.tr[s.cur],n=t.o.length;let j=0;while(j<n-1&&t.q[j]>HIT)j++;this.lift(s);s.j=j;s.lock=true;s.way=0;s.x=t.o[j][0];s.y=t.o[j][1]}, // to the first bit still missing
- step(s,dt,i){
-  if(i.down){s.keys=false;if(i.tap)this.lift(s);const x=i.p.x-PX,y=i.p.y-PY;if(s.pen||Math.abs(x)<PW+12&&Math.abs(y)<PH+12)this.to(s,x,y);return}
-  if(!s.keys)this.lift(s);if(i.act&&s.cur<s.tr.length){s.keys=true;return this.hop(s)}
-  let dx=i.ax,dy=i.ay,L=Math.hypot(dx,dy);if(L<.35)return;dx/=L;dy/=L;if(!s.keys){s.keys=true;this.hop(s)}
-  // keys: push roughly the way the line runs and the pencil follows it; miss a corner and it wanders off
-  const o=s.tr[s.cur].o,n=o.length,W=j=>{const q=o[(j+n)%n],k=s.b*5*Math.sin(j/n*TAU*Math.max(1,Math.round(n/18))+s.ph);return[q[0]+k,q[1]+k*.6]};let bj=s.j,bd=1e9;
-  for(let k=s.lock?s.way>0?0:-5:0;k<(s.lock?s.way<0?1:6:n);k++){const j=((s.lock?s.j+k:k)+n)%n,q=W(j),d=Math.hypot(q[0]-s.x,q[1]-s.y);if(d<bd){bd=d;bj=j}}
-  s.j=bj;s.lock=bd<24;const v=s.pace*dt*Math.min(1,L);
-  if(bd<24){const a=W(bj-1),b=W(bj+1),l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,tx=(b[0]-a[0])/l,ty=(b[1]-a[1])/l,d=tx*dx+ty*dy;
-   const f=W(bj+4),fx=f[0]-s.x,fy=f[1]-s.y,ah=(fx*dx+fy*dy)/(Math.hypot(fx,fy)||1); // ahead wins over back, or a sharp tip would be a trap
-   if(Math.abs(d)>.3||ah>.3){const g=s.way=ah>.3?1:Math.sign(d),q=W(bj+g),ex=q[0]-s.x,ey=q[1]-s.y,el=Math.hypot(ex,ey)||1,k=Math.min(1,v/el);return this.to(s,s.x+ex*k+(el<v?tx*g*(v-el):0),s.y+ey*k+(el<v?ty*g*(v-el):0))}
-   s.way=0;return this.to(s,s.x+dx*v*.35,s.y+dy*v*.35)}
-  this.to(s,s.x+dx*v,s.y+dy*v)},
- late(s){if(s.ink<25)return s.fail();let sum=0;for(const t of s.tr){const c=t.q.filter(q=>q>HIT),m=c.reduce((a,q)=>a+q,0)/(c.length||1),f=c.length/t.q.length;t.v=t.done?m*(.85+.15*f):m*f*(.6+.4*f);sum+=t.v;if(!t.done)this.colour(s,t,s.extra.picks[t.k]=f<.2?null:f>.6?s.colors[t.k]:s.pots[(s.pots.indexOf(s.colors[t.k])+1)%4]);else s.extra.picks[t.k]=s.colors[t.k]}
-  const v=cl(sum/s.tr.length-.65*cl(s.stray/s.total-.06,0,1)-.35*cl(s.ink/s.total-1.35,0,1),.05,1);
-  s.src.forEach((q,k)=>{if(s.tr.some(t=>t.k==k))return;const c=v>.4?s.colors[k]:v>.2?s.pots[(s.pots.indexOf(s.colors[k])+2)%4]:null,w=(1-v)*9+1.5;s.extra.picks[k]=c;if(c)s.fills.push({k,c,t:s.now,pts:shapeAt(q).a.map((a,i,A)=>[a[0]*PK+Math.sin(i/A.length*TAU*2+s.ph)*w,a[1]*PK+Math.cos(i/A.length*TAU*3+s.ph)*w])})});s.fills.sort((a,b)=>a.k-b.k);
-  s.extra.tilt=+(s.sg*(1-v)*.32).toFixed(3);LAST={seed:s.opt.seed??0,picks:s.extra.picks,tilt:s.extra.tilt,fills:s.fills,lines:s.lines};s.end(v)},
- draw(s,g){
-  const P=s.shp||(s.shp=DRIP(s)),n=s.now,k=s.calm?0:1;
-  still(s,g,'room',0,10,40,300,200,g=>{
-  g.fillStyle='#bfe3dc';g.fillRect(10,40,300,200);for(let y=40;y<240;y+=25)seg(g,10,y,310,y,'#a5d3cb',2);for(let x=10;x<210;x+=25)seg(g,x,40,x,240,'#a5d3cb',2); // tiles, and the door with a gap under it
-  g.fillStyle='#4a2436';g.fillRect(210,218,100,22);
-  g.fillStyle=INK;g.fillRect(207,40,3,200);g.fillStyle=WOOD;g.fillRect(210,40,100,177);g.fillStyle='#b9804b';g.fillRect(210,213,100,5);seg(g,243,140,243,212,'#c98f56',2);seg(g,277,140,277,212,'#c98f56',2);
-  // the photo, taped to the door
-  at(g,260,90,.04,()=>{rr(g,-46,-42,92,86,9);fill(g,INK);g.save();rr(g,-41,-37,82,74,4);g.clip();g.fillStyle=CORAL;g.fillRect(-42,-38,84,76);g.scale(.5,.5);framed(g,P,s.colors,s.bg,s.b*1.3);g.restore();g.globalAlpha=.8;for(const q of[-1,1])at(g,q*36,-40,q*.7,()=>{g.fillStyle='#f7e7a8';g.fillRect(-13,-5,26,10)});g.globalAlpha=1});});
-  g.save();g.beginPath();g.rect(210,218,100,22);g.clip();const bx=k?(n*34)%190+190:236;for(const q of[0,24]){const l=k?Math.max(0,Math.sin(n*5+q))*4:0;rr(g,bx+q,216-l,13,18,2);fill(g,'#17324a');rr(g,bx+q,227-l,20,9,4);fill(g,INK)}g.restore();
+function lay(r,a){ // three ways to share the card; the one with the biggest paper wins. a = shape of the paper
+ const q=8,x0=r.x+10,y0=r.y+10,W=r.w-20,H=r.h-20,fit=(w,h)=>w/h>a?[h*a,h]:[w,w/a],all=[];
+ const row=(L,y,h,list)=>{const fx=list.reduce((n,b)=>n+(b[1]||0),0)+q*(list.length-1),fl=list.reduce((n,b)=>n+(b[2]||0),0);let x=x0;for(const[id,w,f]of list){const z=(w||0)+(f?Math.max(0,W-fx)*f/fl:0);L[id]={x,y,w:z,h};x+=z+q}};
+ const pots=w=>[0,1,2,3,4].map(k=>['pot'+k,w,1]),pens=w=>[0,1,2].map(k=>['pen'+k,w]);
+ const foot=(L,y)=>W>=700?row(L,y,56,[...pots(52),...pens(52),['undo',84],['done',120,4]]):(row(L,y,50,pots(0)),row(L,y+50+q,50,[...pens(44),['undo',64],['done',0,1]])),fh=W>=700?56:100+q;
+ {const L={},lw=cl(W*.17,88,190),rw=cl(W*.16,96,150),ph=Math.min(lw/a,H-3*(44+q)),b=Math.min(54,(H-ph-3*q)/3);L.photo={x:x0+(lw-ph*a)/2,y:y0,w:ph*a,h:ph};for(let k=0;k<3;k++)L['pen'+k]={x:x0,y:y0+H-(3-k)*b-(2-k)*q,w:lw,h:b}; // photo and brushes left, pots and buttons right
+  const c=(rw-q)/2,d=cl(H-3*(58+q),48,78),h=Math.min(58,(H-d-3*q)/3);['pot0','pot1','pot2','pot3','pot4','undo'].forEach((id,k)=>L[id]={x:x0+W-rw+(k%2)*(c+q),y:y0+(k>>1)*(h+q),w:c,h});L.done={x:x0+W-rw,y:y0+H-d,w:rw,h:d};const[w,z]=fit(W-lw-rw-28,H);L.paper={x:x0+lw+14+(W-lw-rw-28-w)/2,y:y0+(H-z)/2,w,h:z};if(h>=40&&w>80)all.push(L)}
+ {const L={};let t=Math.min(cl(H*.2,60,120),W*.6/a);const[w,z]=fit(W,H-fh-t-2*q-4);t=Math.max(t,Math.min(W*.6/a,H-fh-2*q-4-z)); // room to spare goes to the photo
+  L.photo={x:x0,y:y0,w:t*a,h:t};const y=y0+t+q+2+(H-fh-t-2*q-4-z)/2;L.paper={x:x0+(W-w)/2,y,w,h:z};foot(L,y0+H-fh);if(W-t*a>90)L.critic={x:x0+t*a+(W-t*a)/2,y:y0+t*.55,k:Math.min(1.3,t/60)};all.push(L)} // photo on top
+ {const L={},c=cl(W*.34,84,230),h=H-fh-q-4,[w,z]=fit(W-c-12,h),ph=Math.min(c/a,h),s=(W-w-ph*a-12)/2;L.paper={x:x0+s,y:y0+(h-z)/2,w,h:z};L.photo={x:x0+s+w+12,y:L.paper.y,w:ph*a,h:ph};foot(L,y0+H-fh);if(z-ph>64)L.critic={x:L.photo.x+ph*a/2,y:L.photo.y+ph+42,k:Math.min(1.1,ph*a/76)};all.push(L)} // photo beside it
+ return all.reduce((m,L)=>L.paper.w*L.paper.h>m.paper.w*m.paper.h?L:m)}
+const has=(b,x,y,m)=>!!b&&x>=b.x-m&&x<=b.x+b.w+m&&y>=b.y-m&&y<=b.y+b.h+m;
+G.sketch={T:Infinity,big:true,outro:1.3,lines:['Frankly, an improvement','It has a certain something','Bold use of wobble','A very white painting'],
+ init(s){const A=s.A=MH.art.drawing,seed=s.seed=s.opt.seed??0;load(s);s.b=Number.isFinite(s.opt.photo)?1-cl(s.opt.photo,0,1):0;s.a=MH.art.aspect(seed);[s.X,s.Y]=A.paper(seed);s.cols=A.inks(seed);s.sh=A.shapes(seed);
+  s.list=DRAFTS.get('sketch'+seed)||A.decode(s.opt.draw);s.enc=A.encode(s.list);s.full=false;s.gen=0;s.live=null;s.c=Math.max(0,s.pots.indexOf(s.colors.find(c=>parseInt(c.slice(5),16)<190)));s.pen=2;s.grab='';s.arm=s.armH=false;s.kx=s.X/2;s.ky=s.Y/2;s.kt=0;s.keys=false;s.zoom=false;this.tell(s,s.list.length?'Welcome back. Carry on':'Copy the photo. Take your time')},
+ tell(s,t){s.note=t;s.nt=3.5},
+ R:s=>s.A.BRUSH[s.pen]/2,
+ // the raw line of the finger becomes a few whole numbers: fewer points, the same line
+ fit(s,l){const t=thin(l.raw,[.3,.42,.6][l.b]),pts=[];for(const[x,y]of t){const p=[cl(Math.round(x/s.X*511),0,511),cl(Math.round(y/s.Y*511),0,511)],q=pts[pts.length-1];if(!q||q[0]!=p[0]||q[1]!=p[1])pts.push(p)}return{c:l.c,b:l.b,pts,j:l.j}},
+ room(s,st){return s.enc.length+s.A.encode([st]).length<=s.A.MAX},
+ stuffed(s){s.full=true;this.tell(s,'The paper is full. Press Done, or Undo')},
+ add(s,x,y){x=cl(x,0,s.X);y=cl(y,0,s.Y);let l=s.live;if(!l){if(s.full)return this.stuffed(s);s.live={c:s.c,b:s.pen,raw:[[x,y]],j:0};s.nt=0;return}
+  const p=l.raw[l.raw.length-1];if(Math.hypot(x-p[0],y-p[1])<.45)return;l.raw.push([x,y]);
+  if(l.raw.length%10==0&&!this.room(s,this.fit(s,l)))return this.lift(s);
+  if(l.raw.length>=240){this.lift(s);if(!s.full)s.live={c:l.c,b:l.b,raw:[[x,y]],j:1}}}, // very long lines are kept in pieces, Undo takes them back together
+ lift(s){const l=s.live;s.live=null;if(!l)return;const st=this.fit(s,l);while(st.pts.length>1&&!this.room(s,st)){st.pts.pop();this.stuffed(s)}
+  if(this.room(s,st)){s.list.push(st);s.enc+=s.A.encode([st])}else this.stuffed(s);this.leave(s)},
+ undo(s){let j=1;if(s.live){j=s.live.j;s.live=null}while(j&&s.list.length)j=s.list.pop().j;s.enc=s.A.encode(s.list);s.full=false;s.gen++;s.nt=0;s.sfx('click');this.leave(s)},
+ leave(s){if(s.live&&s.res===null)return this.lift(s);keep('sketch'+s.seed,s.res===null&&s.list.length?s.list:null)},
+ done(s){this.lift(s);if(!s.list.length)return this.tell(s,'Still white. Draw something first');const J=s.A.judge(s.seed,s.enc),v=cl(J.score,.05,1);s.extra={draw:s.enc,picks:J.picks,tilt:+((s.rnd()<.5?-1:1)*(1-v)*.12).toFixed(3)};LAST={seed:s.seed,...s.extra};s.end(v);keep('sketch'+s.seed,null)},
+ press(s,id){const k=+id[3];if(id=='undo')this.undo(s);else if(id=='pot'+k){s.c=k;s.sfx('click')}else if(id=='pen'+k){s.pen=k;s.sfx('click')}},
+ point(s,x,y,down){const L=s.L,P=L.paper;
+  if(!s.arm){if(!down)s.arm=true;return} // the finger that opened the board must let go first
+  const X=(x-P.x)/P.w*s.X,Y=(y-P.y)/P.h*s.Y,R=this.R(s),inn=(a,b)=>a>-R&&b>-R&&a<s.X+R&&b<s.Y+R;
+  if(!down){const was=s.grab;s.grab='';s.zoom=false;if(was=='pen')this.lift(s);if(was=='done'&&has(L.done,x,y,12))this.done(s);return}
+  if(!s.grab){s.keys=false;s.grab='pen';if(!has(P,x,y,0))for(const id in L)if(id!='paper'&&id!='critic'&&has(L[id],x,y,4)){s.grab=id;break}if(s.grab!='pen'){s.zoom=s.grab=='photo';this.press(s,s.grab);return}this.lift(s);s.ox=X;s.oy=Y}
+  if(s.grab!='pen')return;
+  const edge=(a,b,c,d)=>{for(let i=0;i<12;i++){const m=(a+c)/2,n=(b+d)/2;if(inn(m,n)){a=m;b=n}else{c=m;d=n}}return[a,b]}; // from inside (a,b) towards outside (c,d)
+  if(inn(X,Y)){if(!inn(s.ox,s.oy))this.add(s,...edge(X,Y,s.ox,s.oy));this.add(s,X,Y)}else if(s.live){this.add(s,...edge(s.ox,s.oy,X,Y));this.lift(s)}s.ox=X;s.oy=Y},
+ input(s,dt,i){
+  s.nt-=dt;const seen=Number.isFinite(i.px)&&Number.isFinite(i.py),path=Array.isArray(i.path)?i.path:seen?[[i.px,i.py,i.pdown?1:0]]:[];
+  for(const p of path){if(s.res!==null)return;if(p&&Number.isFinite(p[0])&&Number.isFinite(p[1]))this.point(s,p[0],p[1],p[2])}
+  if(!i.pdown&&!path.length){s.arm=true;if(s.grab=='pen')this.lift(s);s.grab='';s.zoom=false} // also a release that got lost
+  if(s.res!==null)return;if(!i.hold)s.armH=true;s.at=seen&&!s.keys&&(s.grab=='pen'||!s.grab&&!s.touch)?[i.px,i.py]:null;
+  const n=num(i.num)|0;if(n>0&&n<6){this.lift(s);this.press(s,'pot'+(n-1))}if(i.brush){this.lift(s);s.pen=cl(s.pen+Math.sign(num(+i.brush)),0,2);s.sfx('click')}if(i.undo&&!s.grab)this.undo(s);
+  const ax=cl(num(i.ax),-1,1),ay=cl(num(i.ay),-1,1),L=Math.hypot(ax,ay),hold=(i.hold||i.act)&&s.armH; // keys: the arrows walk the brush, quicker the longer they are held
+  if(!s.grab){if((L>.3||hold)&&!s.keys){s.keys=true;if(!hold)this.tell(s,'Hold Space to draw')}
+   if(s.keys){s.kt=L>.3?s.kt+dt:0;if(hold&&!s.live)this.add(s,s.kx,s.ky);if(L>.3){const v=(16+58*cl(s.kt/.45,0,1))*dt/Math.max(1,L);s.kx=cl(s.kx+ax*v,0,s.X);s.ky=cl(s.ky+ay*v,0,s.Y);if(hold)this.add(s,s.kx,s.ky)}if(!hold)this.lift(s)}}
+  if(i.done)this.done(s)},
+ // the strokes that are finished wait in a spare canvas; only a new one is added to it
+ sheet(s,g,w,h){const m=g.getTransform?g.getTransform():{a:1,b:0},k=cl(Math.hypot(m.a,m.b),1,3),W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k)),c=s.cv||(s.cv=document.createElement('canvas')),q=c.getContext('2d');
+  if(c.width!=W||c.height!=H||s.cg!==s.gen){c.width=W;c.height=H;s.cg=s.gen;s.cn=0;q.fillStyle=s.A.PAPER;q.fillRect(0,0,W,H)}
+  if(s.cn<s.list.length){q.setTransform(W/s.X,0,0,H/s.Y,0,0);s.A.strokes(q,s.list.slice(s.cn),s.cols,s.X,s.Y);q.setTransform(1,0,0,1,0,0);s.cn=s.list.length}return c},
+ look(s,g,x,y,w,h){const m=g.getTransform?g.getTransform():{a:1,b:0},k=cl(Math.hypot(m.a,m.b),1,3),C=MH.art.fake(s.seed,1,s.colors,w*k,h*k);g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.drawImage(C,x,y,w,h);if(s.b>.1)for(let i=0;i<6;i++){g.globalAlpha=.3;g.drawImage(C,x+Math.cos(i*2.4)*s.b*w*.05,y+Math.sin(i*2.4)*s.b*w*.05,w,h)}g.restore()}, // a shaky photo stays shaky
+ board(s,g,r){const L=s.L,P=L.paper,over=s.res!==null,calm=s.calm;
+  g.save();g.globalAlpha=1;g.globalCompositeOperation='source-over';g.shadowBlur=0;g.setLineDash([]);g.lineJoin=g.lineCap='round';
+  rr(g,r.x,r.y,r.w,r.h,18);fill(g,INK);rr(g,r.x+3,r.y+3,r.w-6,r.h-6,15);fill(g,'#bfe3dc');g.save();g.clip();g.beginPath();for(let x=r.x+30;x<r.x+r.w;x+=30){g.moveTo(x,r.y);g.lineTo(x,r.y+r.h)}for(let y=r.y+30;y<r.y+r.h;y+=30){g.moveTo(r.x,y);g.lineTo(r.x+r.w,y)}line(g,'#aedad2',2);g.restore(); // cubicle tiles
+  // the photo, taped to the tiles
+  const F=L.photo;rr(g,F.x-4,F.y-4,F.w+8,F.h+8,4);fill(g,INK);rr(g,F.x-2.5,F.y-2.5,F.w+5,F.h+5,3);fill(g,'#fff');this.look(s,g,F.x,F.y,F.w,F.h);
+  g.globalAlpha=.85;for(const q of[0,1])at(g,F.x+q*F.w,F.y,q?.7:-.7,()=>{g.fillStyle='#f7e7a8';g.fillRect(-11,-4,22,8)});g.globalAlpha=1;
   // a toilet roll, who is an art critic
-  at(g,260,176,0,()=>{rr(g,-34,-4,68,8,4);fill(g,INK);rr(g,18,0,12,34,2);fill(g,INK);rr(g,20,0,8,32,1);fill(g,'#fff');rr(g,-27,-20,56,40,10);fill(g,INK);rr(g,-24.5,-17.5,51,35,8);fill(g,'#fff');const lx=cl((s.x-60)/90-.5,-1,1),ly=cl(s.y/90,-1,1);for(const q of[-1,1]){dot(g,q*10,-4,7,INK);eye(g,q*10,-4,5.6,s.out?-1:lx,s.out?0:ly)}const m=s.res!==null?s.res*2-1:s.mood*2-1.1;g.beginPath();g.moveTo(-7,8-m*2);g.quadraticCurveTo(0,8+m*5,7,8-m*2);line(g,INK,2.6)});
+  const c=L.critic;if(c)at(g,c.x,c.y,0,()=>{g.scale(c.k,c.k);rr(g,18,0,12,28,2);fill(g,INK);rr(g,20,0,8,26,1);fill(g,'#fff');rr(g,-27,-20,56,40,10);fill(g,INK);rr(g,-24.5,-17.5,51,35,8);fill(g,'#fff');const e=s.live?s.live.raw[s.live.raw.length-1]:[s.kx,s.ky],lx=cl((P.x+e[0]/s.X*P.w-c.x)/120,-1,1),ly=cl((P.y+e[1]/s.Y*P.h-c.y)/120,-1,1);for(const q of[-1,1]){dot(g,q*10,-4,7,INK);eye(g,q*10,-4,5.6,over?0:lx,over?0:ly)}const m=over?s.res*2-1:.35;g.beginPath();g.moveTo(-7,8-m*2);g.quadraticCurveTo(0,8+m*5,7,8-m*2);line(g,INK,2.6)});
   // the paper
-  at(g,PX,PY,-.0,()=>{rr(g,-PW-5,-PH-4,PW*2+10,PH*2+10,5);fill(g,'#2b0a1644');rr(g,-PW-3,-PH-3,PW*2+6,PH*2+6,3);fill(g,INK);drawing(g,s,n);
-   if(s.res!==null)return;still(s,g,'lines',s.cur+s.tr.map(t=>+t.done).join(''),-PW,-PH,PW*2,PH*2,g=>s.tr.forEach((t,i)=>{if(t.done)return;const on=i==s.cur,c=on?'#0f8f86':'#8d7f8a',pth=()=>{g.beginPath();for(const q of t.o)g.lineTo(q[0],q[1]);g.closePath()};g.setLineDash(on?[1,8]:[1,9]);
-    if(s.b>.1){g.setLineDash([]);g.globalAlpha=on?.2:.11;for(let j=1;j<5;j++){pth();line(g,c,3+j*s.b*6)}g.globalAlpha=1}else{pth();line(g,c,on?5:3.2)}g.setLineDash([])}));
-   const t=s.tr[s.cur];if(t&&!t.got){const a=t.o[0],r=k?Math.abs(Math.sin(n*5))*3:1;dot(g,a[0],a[1],9+r,INK);dot(g,a[0],a[1],6.5+r,TEAL)} // start here
-   at(g,s.x,s.y,.62,()=>{g.beginPath();g.moveTo(0,0);g.lineTo(-5,-13);g.lineTo(5,-13);g.closePath();fill(g,WOOD);g.beginPath();g.moveTo(0,0);g.lineTo(-2,-5);g.lineTo(2,-5);g.closePath();fill(g,INK);rr(g,-6,-46,12,34,2);fill(g,INK);rr(g,-4,-45,8,32,1);fill(g,BRASS);rr(g,-5,-52,10,9,3);fill(g,PINK)});
-   if(!s.touch)paw(g,s.x+22,s.y-26,Math.PI*.36+Math.PI,.62)})}};
+  rr(g,P.x-3,P.y+1,P.w+8,P.h+7,4);fill(g,'#2b0a1644');rr(g,P.x-3,P.y-3,P.w+6,P.h+6,3);fill(g,INK);g.drawImage(this.sheet(s,g,P.w,P.h),P.x,P.y,P.w,P.h);
+  g.save();g.beginPath();g.rect(P.x,P.y,P.w,P.h);g.clip();
+  if(s.live){g.save();g.translate(P.x,P.y);g.scale(P.w/s.X,P.h/s.Y);s.A.strokes(g,[{c:s.live.c,b:s.live.b,pts:s.live.raw.map(p=>[p[0]/s.X*511,p[1]/s.Y*511])}],s.cols,s.X,s.Y);g.restore()}
+  if(!over){const all=()=>{g.beginPath();for(const a of s.sh){a.forEach((q,i)=>i?g.lineTo(P.x+q[0]*P.w,P.y+q[1]*P.h):g.moveTo(P.x+q[0]*P.w,P.y+q[1]*P.h));g.closePath()}};all();line(g,'#ffffff38',3.4);all();line(g,'#2b0a1638',1.3)} // very faint, and it never hangs on the wall
+  g.restore();
+  if(!over){
+   for(let k=0;k<5;k++){const b=L['pot'+k];if(k==s.c){rr(g,b.x-4,b.y-4,b.w+8,b.h+8,13);fill(g,INK);rr(g,b.x-2,b.y-2,b.w+4,b.h+4,12);fill(g,TEAL)}rr(g,b.x+2,b.y+2,b.w-4,b.h-4,9);fill(g,INK);rr(g,b.x+4,b.y+4,b.w-8,b.h-8,7);fill(g,s.cols[k]);rr(g,b.x+8,b.y+7,b.w-16,4,2);fill(g,'#ffffff4d');
+    if(k==4)text(g,'Ink',b.x+b.w/2,b.y+b.h/2+3,14,CREAM);else if(!s.touch){rr(g,b.x+b.w/2-8,b.y+b.h/2-5,16,17,5);fill(g,CREAM);text(g,k+1,b.x+b.w/2,b.y+b.h/2+4,13,INK)}}
+   for(let k=0;k<3;k++){const b=L['pen'+k],on=k==s.pen,z=[3,7.5,14][k]*Math.min(1,b.h/44),x=b.x+b.w/2,y=b.y+b.h/2,wide=b.w>70?20:0;rr(g,b.x,b.y,b.w,b.h,10);fill(g,on?INK:'#2b0a1666');rr(g,b.x+2.5,b.y+2.5,b.w-5,b.h-5,8);fill(g,on?TEAL:CREAM);seg(g,x-wide,y,x+wide+.01,y,INK,z*2);seg(g,x-wide,y,x+wide+.01,y,s.cols[s.c],Math.max(1,z*2-2.4))}
+   const u=L.undo;g.globalAlpha=s.list.length||s.live?1:.45;rr(g,u.x,u.y,u.w,u.h,10);fill(g,INK);at(g,u.x+u.w/2,u.y+u.h/2,0,()=>{const t=u.w>60?-6:0;g.beginPath();g.arc(1,2+t,8,-2.4,1.9);line(g,CREAM,3.2);g.beginPath();g.moveTo(-10,-3+t);g.lineTo(-8,-10+t);g.lineTo(-1,-5+t);g.closePath();fill(g,CREAM);if(t)text(g,'Undo',0,15,13,CREAM)});g.globalAlpha=1;
+   const d=L.done;button(g,d.x,d.y,d.w,d.h-3,!s.touch&&d.w>150?'Done (Enter)':'Done',s.grab=='done',d.w>85?21:18);
+   const p=s.keys?[P.x+s.kx/s.X*P.w,P.y+s.ky/s.Y*P.h]:s.at&&has(P,s.at[0],s.at[1],0)?s.at:null; // how wide the brush is
+   if(p){const R=Math.max(2,this.R(s)/s.X*P.w);g.beginPath();g.arc(p[0],p[1],R,0,TAU);line(g,'#fff',3);g.beginPath();g.arc(p[0],p[1],R,0,TAU);line(g,INK,1.5);if(s.keys)paw(g,p[0]+20,p[1]+26,-.5,.7)}
+   if(s.zoom){const w=Math.min(r.w-24,(r.h-24)*s.a),h=w/s.a,x=r.x+(r.w-w)/2,y=r.y+(r.h-h)/2;rr(g,x-5,y-5,w+10,h+10,5);fill(g,INK);this.look(s,g,x,y,w,h)} // hold the photo to see it big
+   else if(s.nt>0){g.font='800 15px Figtree,system-ui,sans-serif';const t=g.measureText(s.note).width,w=Math.min(r.w-20,t+24),x=cl(P.x+P.w/2,r.x+w/2+8,r.x+r.w-w/2-8),f=Math.min(1,(w-16)/t);g.globalAlpha=cl(s.nt*3,0,1);rr(g,x-w/2,P.y+P.h-36,w,28,9);fill(g,INK);at(g,x,P.y+P.h-21.5,0,()=>{g.scale(f,f);text(g,s.note,0,0,15,CREAM)});g.globalAlpha=1}
+  }else{const u=calm?1:smooth(cl(s.ot*6,0,1)),w=this.lines[s.res>=.8?0:s.res>=.45?1:2],D=L.done;g.font='800 19px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+30;at(g,D.y>P.y+P.h?r.x+r.w/2:P.x+P.w/2,D.y>P.y+P.h?D.y+D.h/2-10:P.y+P.h-20,calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;rr(g,-m/2,-20,m,44,10);fill(g,INK);rr(g,-m/2,-22,m,44,10);fill(g,s.res>=.45?TEAL:BRASS);text(g,w,0,1,19,INK)});
+   if(!calm)for(let i=0;i<12;i++){const a=i*TAU/12,q=cl(s.ot*1.6,0,1);g.globalAlpha=1-q*q;star(g,P.x+P.w/2+Math.cos(a)*P.w*(.3+.3*q),P.y+P.h/2+Math.sin(a)*P.h*(.3+.3*q),9,i%2?TEAL:BRASS)}g.globalAlpha=1}
+  g.restore()}};
 
 G.cut={T:3.2,ctl:'round',outro:.85,lines:['Not a thread out of place','Nobody looks at the edges','Slightly nibbled','RRRRIP'],
- init(s){load(s);s.c=0;s.v=0;s.q=0;s.qt=0;s.hot=0;s.tears=[];s.V=1/2.05;s.u=0;const o=s.opt,L=LAST&&LAST.seed===(o.seed??0)?LAST:{};s.extra={picks:Array.isArray(o.picks)&&o.picks.length?o.picks:L.picks||s.colors.slice(),tilt:cl(Number.isFinite(o.tilt)?o.tilt:L.tilt||0,-.5,.5)}},
- X:134,Y:138,W:CW*.98/2,H:CH*.98/2,
+ init(s){load(s);s.c=0;s.v=0;s.q=0;s.qt=0;s.hot=0;s.tears=[];s.V=1/2.05;s.u=0;const o=s.opt,L=LAST&&LAST.seed===(o.seed??0)?LAST:{},A=MH.art&&MH.art.drawing,a=A?MH.art.aspect(o.seed??0):CW/CH;s.H=Math.min(76,97/a);s.W=s.H*a;this.size(s);s.extra={draw:A&&A.ok(o.draw)?o.draw:L.draw||null,picks:Array.isArray(o.picks)&&o.picks.length?o.picks:L.picks||s.colors.slice(),tilt:cl(Number.isFinite(o.tilt)?o.tilt:L.tilt||0,-.5,.5)}},
+ X:134,Y:138,size(s){this.W=s.W;this.H=s.H}, // the frame has the shape of the painting
  pt(c){const{W,H}=this,L=4*(W+H);let d=cl(c,0,1)*L;for(const[x,y,a,b,l]of[[-W,-H,1,0,2*W],[W,-H,0,1,2*H],[W,H,-1,0,2*W],[-W,H,0,-1,2*H]]){if(d<=l)return[this.X+x+a*d,this.Y+y+b*d];d-=l}return[this.X-W,this.Y-H]},
  where(p){const{W,H}=this,L=4*(W+H),x=(p.x-this.X)/W,y=(p.y-this.Y)/H,m=Math.max(Math.abs(x),Math.abs(y))||1,a=x/m,b=y/m;return(Math.abs(y)>=Math.abs(x)?y<0?(a+1)*W:2*W+2*H+(1-a)*W:x>0?2*W+(b+1)*H:4*W+2*H+(1-b)*H)/L},
- step(s,dt,i){
+ step(s,dt,i){this.size(s);
   if(i.down){const x=i.p.x-this.X,y=i.p.y-this.Y;let d=x*x+y*y<300?0:(this.where(i.p)-s.c+1)%1;if(d>.4)d=0;s.v+=(Math.min(3*s.V,d*11)-s.v)*(1-Math.exp(-dt*18))}
   else{const on=i.hold||Math.abs(i.ax)+Math.abs(i.ay)>.4;s.v+=((on?2.6*s.V:0)-s.v)*(1-Math.exp(-dt*(on?1.7:2.6)))} // it runs away if you only ever push
   s.c=Math.min(1,s.c+s.v*dt);const u=s.u=s.v/s.V,e=s.ease,hi=1.35+.2*e;
@@ -428,16 +452,17 @@ G.cut={T:3.2,ctl:'round',outro:.85,lines:['Not a thread out of place','Nobody lo
   s.hot=u>1.62+.25*e?s.hot+dt:0;if(s.hot>.07){s.hot=0;s.v*=.45;const p=this.pt(s.c);s.tears.push([p[0],p[1],s.rnd()]);s.slip(2.6,p[0],p[1],'rrrip');if(s.tears.length>4)return s.fail()}
   if(s.c>=1)s.end(s.q/(s.qt||1)-.17*s.tears.length)},
  late(s){s.c<.45?s.fail():s.end((s.q/(s.qt||1)-.17*s.tears.length)*s.c*.85)},
- swap(s){if(LAST&&LAST.seed===(s.opt.seed??0))return LAST;const P=s.src.map(shapeAt),c=s.extra.picks,f=P.map((p,k)=>({k,c:typeof c[k]=='number'?s.pots[c[k]]:c[k]||null,pts:p.a.map((a,i,A)=>[a[0]*PK+Math.sin(i/A.length*TAU*3+k)*4,a[1]*PK+Math.cos(i/A.length*TAU*2+k)*4])}));return{fills:f,lines:f.map(q=>q.pts.concat([q.pts[0]]))}},
+ // both pictures: the real one, and exactly the player's drawing (or, without one, the copy that will hang)
+ img(s,g,old){const A=MH.art,{W,H}=this,m=g.getTransform?g.getTransform():{a:1,b:0},k=s.px||(s.px=cl(Math.hypot(m.a,m.b),1,3)),w=W*2*k,h=H*2*k,e=s.opt.seed??0;if(!A||!A.fake){g.fillStyle=old?TEAL:'#fbf4e6';g.fillRect(-W,-H,W*2,H*2);return}g.drawImage(old?A.paint(e,w,h):A.fake(e,1,s.extra.picks,w,h,s.extra.draw),-W,-H,W*2,H*2)},
  draw(s,g){
-  const P=s.shp||(s.shp=DRIP(s)),D=s.D||(s.D=this.swap(s)),{X,Y,W,H}=this,won=s.res>0,ot=s.calm&&won?1:s.ot,off=won?smooth(cl(ot/.3,0,1)):0,pop=won?cl((ot-.26)/.26,0,1):0;
+  this.size(s);const{X,Y,W,H}=this,won=s.res>0,ot=s.calm&&won?1:s.ot,off=won?smooth(cl(ot/.3,0,1)):0,pop=won?cl((ot-.26)/.26,0,1):0;
   still(s,g,'room',0,10,40,300,200,g=>{
   g.fillStyle=CORAL;g.fillRect(10,40,300,200);for(let x=24;x<310;x+=28){g.fillStyle='#e87d68';g.fillRect(x,40,12,200)}
   at(g,X,Y,0,()=>{rr(g,-W-17,-H-16,W*2+34,H*2+32,7);fill(g,INK);rr(g,-W-14,-H-13,W*2+28,H*2+26,6);fill(g,BRASS);rr(g,-W-7,-H-7,W*2+14,H*2+14,3);line(g,'#b98327',2.5);g.fillStyle='#4a2f22';g.fillRect(-W-2,-H-2,W*2+4,H*2+4);for(let q=-1;q<2;q++)seg(g,q*40,-H,q*40,H,'#5c3c2b',3);})});
   at(g,X,Y,0,()=>{
-   if(off<1){g.save();const sag=s.c*.025*(s.out==='fail'?3:1);if(won){g.beginPath();g.rect(-W-30,-H-30,(W*2+30)*(1-off)+30,H*2+60);g.clip()}g.rotate(sag);g.scale(.97,.97);picture(g,P,s.colors,s.bg);g.restore();
+   if(off<1){g.save();const sag=s.c*.025*(s.out==='fail'?3:1);if(won){g.beginPath();g.rect(-W-30,-H-30,(W*2+30)*(1-off)+30,H*2+60);g.clip()}g.rotate(sag);g.scale(.97,.97);this.img(s,g,true);g.restore();
     if(won){const x=-W+W*2*(1-off);rr(g,x-9,-H-5,18+off*8,H*2+10,8);fill(g,INK);rr(g,x-6.5,-H-3,13+off*8,H*2+6,6);fill(g,CREAM);seg(g,x-1,-H+2,x-1,H-2,'#d8c3ae',2)}} // rolls itself up
-   if(pop>0){const z=s.calm?1:pop<1?pop*(1+.9*(1-pop)):1;g.save();g.rotate(s.extra.tilt*.4);g.scale(z*W/PW,z*H/PH);drawing(g,D);g.restore()}});
+   if(pop>0){const z=s.calm?1:pop<1?pop*(1+.9*(1-pop)):1;g.save();g.rotate(s.extra.tilt*.4);g.scale(z,z);this.img(s,g,false);g.restore()}});
   if(won)return;
   const ring=(a,b,c,w)=>{g.beginPath();const p=this.pt(a);g.moveTo(p[0],p[1]);for(const q of[.0,this.W/(this.W+this.H)/2,.5,.5+this.W/(this.W+this.H)/2])if(q>a&&q<b){const p=this.pt(q);g.lineTo(p[0],p[1])}const e=this.pt(b);g.lineTo(e[0],e[1]);line(g,c,w)};
   g.setLineDash([2,9]);ring(s.c,1,CREAM,4);g.setLineDash([]);if(s.c>.005){ring(0,s.c,INK,6);ring(0,s.c,'#e9fffc',2.4)}
@@ -448,42 +473,102 @@ G.cut={T:3.2,ctl:'round',outro:.85,lines:['Not a thread out of place','Nobody lo
   // how fast: too slow at the bottom, too fast at the top
   at(g,276,138,0,()=>{rr(g,-13,-70,26,140,9);fill(g,INK);const y=u=>62-cl(u/2.1,0,1)*124,a=y(1.35+.2*s.ease),b=y(.66-.14*s.ease);g.fillStyle=RED;rr(g,-9,-66,18,a+66,5);fill(g,RED);rr(g,-9,b,18,66-b,5);fill(g,BRASS);g.fillStyle=TEAL;g.fillRect(-9,a,18,b-a);const n=y(s.u)+jt;rr(g,-21,n-6,42,12,5);fill(g,INK);rr(g,-18.5,n-3.5,37,7,3);fill(g,CREAM)})}};
 
+// jailbreak: the way out of the jail, and meant to be really hard. One button for everything, so that a thumb, a mouse and a key are equally good at it.
+// First hold to reach out with a bent spoon, stop between the drip, the spider and the snore bubble, and let go right at the keys. Then three turning rings: press when the gap meets the key.
+// Everything runs like clockwork from the seed: nothing speeds up, turns round or appears by surprise, and the window is the same number of milliseconds on every seed. opts.level (0..1) makes the windows smaller; opts.ease is ignored.
+const LANE=148,SPOON=6,wrap=a=>adiff(0,a);
+G.jailbreak={T:18.5,ctl:'hold',outro:1.5,lines:['Free as a bunny','Out, and he snores on','Out, by a whisker','He is awake'],
+ init(s){const r=s.rnd,l=s.level=cl(num(+s.opt.level),0,1);s.ph='fish';s.x=62;s.v=0;s.pt2=0;s.k=0;s.lt=0;s.why='';s.stop=[];
+  s.P=[.85-.05*l,1.27-.08*l,1.58-.08*l];s.f=[r(),r(),r()]; // how long the drip, the spider and the snore take, and where they begin
+  s.w=[2.1,2.9,3.7].map(v=>v*(1+.08*l));s.dir=r()<.5?-1:1;s.a=[1.6+r()*3,1.6+r()*3,r()];s.h=[.033,.03,.028].map(v=>v*(1-.2*l)); // the rings: radians a second, starting places, seconds early or late that still fit
+  s.bad=(k,t)=>{const u=((t/s.P[k]+s.f[k])%1+1)%1;if(!k){const q=u*s.P[0]-(s.P[0]-.6);return{x:104,y:58+(q>0?430*q*q:0),r:5,u}}return k==1?{x:150,y:110+40*Math.sin(u*TAU),r:9,u}:{x:208,y:102,r:10+38*(.5-.5*Math.cos(u*TAU)),u}};
+  s.gap=(k,t)=>{const d=k==1?-s.dir:s.dir;if(k<2)return wrap(s.a[k]+d*s.w[k]*t);const B=1.9,q=((s.w[2]*t/(4*B)+s.a[2])%1+1)%1;return d*B*(q<.5?4*q-1:3-4*q)}}, // how far the gap is from the key; the last ring runs to and fro between two pegs
+ oops(s,x,y,word,why){s.why=why;s.fail(x,y);s.fx[s.fx.length-1].text=word},
+ step(s,dt,i){
+  const on=i.hold||i.down||i.act;
+  if(s.ph=='fish'){s.v+=((on?76:0)-s.v)*(1-Math.exp(-dt*15));s.x+=s.v*dt;
+   for(let k=0;k<3;k++){const o=s.bad(k,s.t);if(Math.hypot(s.x-o.x,LANE-o.y)<o.r+SPOON-1)return this.oops(s,s.x,LANE-14,['plink!','eek!','pop!'][k],['The drip hit the spoon','You poked the spider','You burst his bubble'][k])}
+   if(s.x>268)return this.oops(s,262,LANE-14,'boop!','Too far. That was his belly');
+   if(s.x>253&&!on&&s.v<14){s.ph='pull';s.pt2=0;s.hint='Got the keys. Quiet now';s.yay(262,LANE)}return}
+  if(s.ph=='pull'){if((s.pt2+=dt)>.8){s.ph='lock';s.hint='Press when the gap meets the key'}return}
+  s.lt+=dt;if(!(i.act||i.tap)||s.lt<.3)return;
+  // the press came somewhere between the last picture and this one, and a picture is a moment old when an eye sees it: that is not the player's fault, at any frame rate
+  const k=s.k,T=s.lt=s.lt-dt+s.fd/2-.012,d=s.gap(k,T),e=d/s.w[k];if(Math.abs(e)<=s.h[k]+s.fd*.12){s.stop[k]=d;s.yay(160,138-[78,55,32][k]);if(++s.k>2)s.end(.5+.5*cl((s.T-s.t)/8,0,1));return}
+  const early=d*(s.gap(k,T+.001)-d)<0,near=Math.abs(e)<s.h[k]*2.4;s.off=d;this.oops(s,250,84,'clank!',Math.abs(e)>.4?'Not even close to the gap':(near?'So close! A hair too ':'Too ')+(early?'early':'late'))},
+ late(s){this.oops(s,285,80,'yawn!','Too slow. He woke by himself')},
+ guard(s,g){const up=s.out==='fail',n=s.calm?0:s.now,b=.5-.5*Math.cos(s.bad(2,s.t).u*TAU),j=up&&!s.calm?Math.exp(-s.ot*5)*9:0;
+  at(g,296,0-j,0,()=>{rr(g,-6,186,60,10,3);fill(g,INK);oval(g,8,150,37+b*2,46,0,INK);oval(g,8,150,34+b*2,43,0,'#3d5a80');g.beginPath();g.ellipse(8,150,34+b*2,43,0,.05,Math.PI-.05);line(g,'#2b4260',3);rr(g,-28,160,66,9,3);fill(g,INK);for(let q=0;q<3;q++)dot(g,-10,122+q*13,2.4,BRASS); // a very big blue coat
+   for(const q of[-1,1])at(g,q*10+2,62,q*.22+(up?0:.35),()=>{oval(g,0,-14,7.5,20,0,INK);oval(g,0,-14,5.2,17,0,CREAM);oval(g,0,-12,2.4,11,0,PINK)});
+   dot(g,0,86,25,INK);dot(g,0,86,22,CREAM);rr(g,-24,60,48,11,4);fill(g,INK);rr(g,-18,50,38,14,5);fill(g,'#3d5a80');rr(g,-26,67,30,6,3);fill(g,INK);star(g,0,57,5,BRASS);
+   if(up)for(const q of[-1,1])eye(g,-7+q*8,84,7,-1,.4);else for(const q of[-1,1]){g.beginPath();g.arc(-7+q*8,84,5,.2,Math.PI-.2);line(g,INK,2.6)}
+   oval(g,-9,93,4,3,0,CORAL);if(up)oval(g,-8,101,5,5,0,INK);else dot(g,-8,99,3+b*2,INK)});
+  if(!up&&!s.calm)for(let q=0;q<2;q++){const u=(n*.4+q*.5)%1;g.globalAlpha=1-u;text(g,'z',262+u*22,52-u*10+q*4,12+u*8,CREAM);g.globalAlpha=1}},
+ draw(s,g){
+  const lock=s.ph=='lock',won=s.res>0;
+  g.fillStyle='#4a3350';g.fillRect(10,40,300,200);for(let y=0;y<8;y++)for(let x=0;x<9;x++){rr(g,12+x*42-(y%2)*21,42+y*25,39,22,4);fill(g,(x*3+y*5)%4?'#543b5b':'#5d4365')}
+  if(!lock){
+   g.fillStyle='#2f1c33';g.fillRect(10,196,300,44);seg(g,10,196,310,196,INK,3);
+   g.setLineDash([1,8]);seg(g,62,LANE,250,LANE,'#fbeee355',2.5);g.setLineDash([]);
+   rr(g,92,40,24,14,3);fill(g,INK);rr(g,95,40,18,11,2);fill(g,'#8d9aa5'); // the pipe
+   const D=s.bad(0,s.t),S=s.bad(1,s.t),B=s.bad(2,s.t),dr=cl(D.u*s.P[0]/.3,.2,1);if(D.y<200){g.beginPath();g.moveTo(D.x,D.y-10*dr);g.quadraticCurveTo(D.x+8*dr,D.y+2,D.x,D.y+6*dr);g.quadraticCurveTo(D.x-8*dr,D.y+2,D.x,D.y-10*dr);line(g,INK,3);fill(g,'#7fe3f0')}oval(g,104,205,13,3.5,0,'#7fe3f0');
+   seg(g,150,40,150,S.y,CREAM,1.6);for(const q of[-1,1])for(let j=0;j<3;j++){g.beginPath();g.moveTo(150,S.y);g.quadraticCurveTo(150+q*12,S.y-10+j*5,150+q*15,S.y-3+j*6);line(g,INK,2.4)}dot(g,150,S.y,10,INK);dot(g,150,S.y,7.6,'#8b5a86');for(const q of[-1,1])eye(g,150+q*3.6,S.y-1,3.4,cl((s.x-150)/30,-1,1),1);
+   this.guard(s,g);
+   if(s.out==='fail'){for(let q=0;q<8;q++){const a=q*TAU/8;seg(g,B.x+Math.cos(a)*36,B.y+Math.sin(a)*36,B.x+Math.cos(a)*46,B.y+Math.sin(a)*46,'#e9fffc',3)}} // awake: no more bubble
+   else{g.beginPath();g.arc(B.x,B.y,B.r,0,TAU);g.globalAlpha=.35;fill(g,'#c9f4ff');g.globalAlpha=1;line(g,'#e9fffc',2.6);g.beginPath();g.arc(B.x,B.y,B.r*.7,-2.6,-1.9);line(g,'#fff',3);seg(g,B.x+B.r,B.y,284,94,'#e9fffc',2)}
+   const pull=s.ph=='pull',u=pull?smooth(cl(s.pt2/.7,0,1)):0,x=mix(s.x,56,u),kx=pull?x+2:264,ky=LANE+(pull?4:6); // the keys, the spoon and the paw behind the bars
+   g.beginPath();g.arc(kx,ky,6,0,TAU);line(g,INK,5.5);g.beginPath();g.arc(kx,ky,6,0,TAU);line(g,BRASS,2.6);for(let q=0;q<3;q++)at(g,kx,ky+5,(q-1)*.45,()=>{seg(g,0,0,0,14,INK,5);seg(g,0,0,0,13,BRASS,2.8);seg(g,0,11,4,11,BRASS,2.6)});
+   seg(g,30,LANE+6,x-9,LANE,INK,5);seg(g,30,LANE+6,x-9,LANE,'#d5dde0',2.6);oval(g,x,LANE,9,6.5,0,INK);oval(g,x,LANE,7,4.6,0,'#eef4f5');oval(g,x-1,LANE+.6,4,2.4,0,'#b7c4c8');
+   paw(g,34,LANE+10,Math.PI/2,.72);for(const q of[18,40]){rr(g,q-5,40,10,200,3);fill(g,INK);rr(g,q-3,40,6,200,2);fill(g,'#97a3ad')}
+   return}
+  // the lock: three rings with a gap each, the key comes from above
+  const R=[78,55,32],Y=138,mid=(k,d,c,w)=>{const a=-Math.PI/2+d,o=(s.h[k]*s.w[k]*R[k]+5.5)/R[k];g.beginPath();g.arc(160,Y,R[k],a+o,a+TAU-o);line(g,c,w)}; // the gap is as wide as the key plus what the rules allow: if it looks right, it is
+  dot(g,160,Y,97,INK);dot(g,160,Y,94,'#7a5a2c');dot(g,160,Y,91,'#8f6c36');g.lineCap='butt';
+  for(let k=0;k<3;k++){const d=k<s.k?s.stop[k]:s.gap(k,s.lt),on=k==s.k&&s.out===null,bust=k==s.k&&s.out==='fail';mid(k,d,INK,19);mid(k,d,k<s.k?TEAL:bust?RED:on?'#ffd166':'#c9a05a',on||bust?14:11);
+   if(on)for(let q=0;q<4;q++){const v=s.gap(k,s.lt+.01)-d>0?1:-1,a=-Math.PI/2+d+Math.PI*.8+q*.32;at(g,160+Math.cos(a)*R[k],Y+Math.sin(a)*R[k],a+v*Math.PI/2,()=>{g.beginPath();g.moveTo(-3,-4);g.lineTo(3,0);g.lineTo(-3,4);line(g,INK,2.4)})}
+   if(k==2)for(const q of[-1,1]){const a=-Math.PI/2+q*(1.9+(s.h[2]*s.w[2]*R[2]+5.5)/R[2]);dot(g,160+Math.cos(a)*(R[2]+11),Y+Math.sin(a)*(R[2]+11),3.6,INK)}}
+  g.lineCap='round';dot(g,160,Y,15,INK);if(won){dot(g,160,Y,12,TEAL);text(g,'✓',160,Y+1,18,INK)}else{dot(g,160,Y,12,'#5d4365');dot(g,160,Y-2,3.6,INK);seg(g,160,Y,160,Y+6,INK,3.4)}
+  const tip=won?Y-14:Y-[R[0]+11,R[1]+11,R[2]+11,14][s.k],ty=s.ty=s.ty===undefined||s.calm?tip:mix(s.ty,tip,.4),bump=s.out==='fail'&&!s.calm?Math.abs(Math.sin(s.ot*30))*Math.exp(-s.ot*6)*4:0;at(g,160,ty-bump,0,()=>{rr(g,-5.5,-64,11,64,2);fill(g,INK);rr(g,-3.2,-64,6.4,62,1);fill(g,CREAM);seg(g,-3,-7,3,-7,INK,1.6);g.beginPath();g.arc(0,-72,9,0,TAU);line(g,INK,9);g.beginPath();g.arc(0,-72,9,0,TAU);line(g,CREAM,4.5)});
+  if(s.out==='fail'&&s.off!==undefined&&Math.abs(s.off)<1.4){const k=s.k,a=-Math.PI/2,b=a+s.off;g.setLineDash([2,6]);g.beginPath();g.arc(160,Y,R[k]+13,Math.min(a,b),Math.max(a,b));line(g,'#fff',3.5);g.setLineDash([])} // how far off
+  at(g,97,92,0,()=>{g.scale(.62,.62);this.guard(s,g)}); // he sleeps in the corner, for now
+  for(let k=0;k<3;k++){const y=78+k*34;rr(g,24,y-12,26,24,7);fill(g,INK);if(k<s.k){rr(g,26.5,y-9.5,21,19,5);fill(g,TEAL);text(g,'✓',37,y+1,14,INK)}else text(g,k+1,37,y+1,14,k==s.k?'#ffd166':'#a58fae')}}};
+
 // ---------- the card and the shared rules ----------
-const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the end of the red thread'],['swap','Sock swap','Hold to pour. Stop when level'],['screws','Four stubborn screws','Round and round, not too fast'],['glass','Snail’s pace','Cut beside the snail'],['lullaby','Alarm imp','Pat when the bubble fills'],['teeth','Wax and teeth','Match the key to the wax'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember these colours'],['snap','Say carrots','Snap it inside the corners'],['sketch','Cubicle artist','Trace the dotted lines'],['cut','Clean cut','Slide round, not too fast']].map(([id,name,hint])=>({id,name,hint}));
+const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the end of the red thread'],['swap','Sock swap','Hold to pour. Stop when level'],['screws','Four stubborn screws','Round and round, not too fast'],['glass','Snail’s pace','Cut beside the snail'],['lullaby','Alarm imp','Pat when the bubble fills'],['teeth','Wax and teeth','Match the key to the wax'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember these, then tap'],['snap','Say carrots','Snap it inside the corners'],['sketch','Cubicle artist','Copy the photo'],['cut','Clean cut','Slide round, not too fast'],['jailbreak','Jailbreak','Hold to reach. Let go to stop']].map(([id,name,hint])=>({id,name,hint}));
 const BY={f:['level','threads'],v:['swap','lullaby'],s:['screws','glass','teeth'],S:['dial'],D:['teeth']};
 function pick(l){const k=l&&BY[l.k]?l.k:'f',o=l&&l.locked&&k!='S'?BY.D:BY[k];return o[hash(k+':'+(l&&(l.seed??l.id)||0))%o.length]}
 
 function controls(g,s){ // which keys or gestures, shown until the controls are first used
- const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],grid:['←','→','↑','↓'],lrspin:['←','→']}[c];
- const w=keys.length*30+(keys.length?22:0)+34,x0=160-w/2,y=0,k=s.calm?0:s.now;g.translate(160,{level:176,teeth:62,threads:222,sketch:222,cut:222}[s.id]||218);g.scale(.88,.88);g.translate(-160,0);rr(g,x0-8,y-20,w+16,40,12);fill(g,'#2b0a16e8');
+ const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],lrspin:['←','→']}[c];
+ const w=keys.length*30+(keys.length?22:0)+34,x0=160-w/2,y=0,k=s.calm?0:s.now;g.translate(160,{level:176,teeth:62,threads:222,cut:222}[s.id]||218);g.scale(.88,.88);g.translate(-160,0);rr(g,x0-8,y-20,w+16,40,12);fill(g,'#2b0a16e8');
  keys.forEach((t,i)=>{const on=!s.calm&&(c=='hold'||c=='round'?k%1.4<.9:(k*2.4|0)%keys.length==i);cap(g,t,x0+15+i*30,y+(on?3:0))});let x=x0+keys.length*30;if(keys.length){text(g,'or',x+9,y,14,CREAM);x+=22}
- const spin=c=='spin'||c=='round'||c=='lrspin',m=k*4;finger(g,x+16+(spin?Math.cos(m)*7:c=='lr'?Math.sin(m)*8:0),y+(spin||c=='grid'?Math.sin(m)*6:c=='tap'||c=='udtap'?Math.abs(Math.sin(m*.7))*4:0));g.restore()}
+ const spin=c=='spin'||c=='round'||c=='lrspin',m=k*4;finger(g,x+16+(spin?Math.cos(m)*7:c=='lr'?Math.sin(m)*8:0),y+(spin?Math.sin(m)*6:c=='tap'||c=='udtap'?Math.abs(Math.sin(m*.7))*4:0));g.restore()}
 
 function shell(g,s,rect){
  const k=Math.min(rect.w/CARD.w,rect.h/CARD.h),grow=s.calm?1:s.ph0?.9+.1*smooth(cl(s.pt/INTRO*1.6,0,1)):1,sh=s.calm?0:s.shake*5;
  g.save();g.globalAlpha=1;g.globalCompositeOperation='source-over';g.shadowBlur=0;g.setLineDash([]);g.lineJoin='round';g.lineCap='round';
  g.translate(rect.x+rect.w/2,rect.y+rect.h/2);g.scale(k*grow,k*grow);g.translate(-160+Math.sin(s.now*71)*sh,-138+Math.cos(s.now*57)*sh*.5);
  rr(g,0,3,320,273,18);fill(g,'#16040b');rr(g,0,0,320,273,18);fill(g,INK);rr(g,2,2,316,269,16);line(g,s.flash>0?RED:s.res>0?TEAL:'#8d5460',2.5);
- const top=s.res!==null&&['snap','sketch','cut'].includes(s.id);if(!top)text(g,s.hint,160,21.5,18,CREAM); // these three have something worth looking at, so the verdict goes where the hint was
+ const top=s.res!==null&&['snap','cut'].includes(s.id);if(!top)text(g,s.hint,160,21.5,18,CREAM); // these two have something worth looking at, so the verdict goes where the hint was
  g.save();rr(g,10,40,300,200,10);g.clip();G[s.id].draw(s,g);g.lineCap='round';controls(g,s);
  for(const f of s.fx){const u=f.t/f.d;g.globalAlpha=1-u*u;if(f.k=='star'){const r=s.calm?18:10+u*32;star(g,f.x+Math.cos(f.a)*r,f.y+Math.sin(f.a)*r,7*(1-u*.6),f.c)}
   else{const y=f.y-(s.calm?0:u*20);for(let i=0;i<5;i++){const a=i*TAU/5+.3,r=25+(s.calm?0:u*12);seg(g,f.x+Math.cos(a)*r*1.3,f.y+Math.sin(a)*r,f.x+Math.cos(a)*(r+9)*1.3,f.y+Math.sin(a)*(r+9),CREAM,3)}g.font='800 18px Figtree,system-ui,sans-serif';const w=g.measureText(f.text).width,x=cl(f.x,20+w/2,300-w/2);rr(g,x-w/2-7,y-13,w+14,26,8);fill(g,RED);text(g,f.text,x,y+1,18,INK)}}
  g.globalAlpha=1;
  if(top)g.restore();
- if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:s.id=='copycat'||s.id=='level'?214:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
+ if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=s.why||G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:['copycat','level','jailbreak'].includes(s.id)?214:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
  if(!top)g.restore();
  // a bunny eats the time that is left, one carrot long
- const left=cl(1-s.t/s.T,0,1),m=s.res>0?1:s.res<0?0:cl(s.mood,0,1),X=30,Y=256,len=left*216,low=left<.25,bite=s.calm||s.res!==null?0:Math.abs(Math.sin(s.now*8))*1.5;
+ const free=s.T===Infinity,left=free?0:cl(1-s.t/s.T,0,1),m=s.res>0?1:s.res<0?0:cl(s.mood,0,1),X=30,Y=256,len=left*216,low=left<.25,bite=s.calm||s.res!==null?0:Math.abs(Math.sin(s.now*8))*1.5;
  if(len>3){g.beginPath();g.moveTo(52,Y-3-len*.018);g.lineTo(52+len,Y-8.5);g.quadraticCurveTo(58+len,Y,52+len,Y+8.5);g.lineTo(52,Y+3+len*.018);g.closePath();fill(g,low?RED:'#f08a3c');for(let q=16;q<len;q+=26)seg(g,52+q,Y-3,54+q,Y+1,'#2b0a1655',2);for(let q=-1;q<2;q++)at(g,55+len,Y,q*.5,()=>oval(g,9,0,10,3.6,0,'#7fb069'))}
+ if(free&&s.res===null&&G[s.id].foot)G[s.id].foot(s,g); // no clock: the button lies where the carrot would be
  for(const q of[-1,1])at(g,X+q*6,Y-8,q*(.2+(1-m)*.8),()=>{oval(g,0,-5,4.6,8,0,CREAM);oval(g,0,-4.5,2,5,0,PINK)});dot(g,X,Y,12.5,CREAM);
  for(const q of[-1,1])if(m<.4){dot(g,X+q*4.6,Y-2,3.8,INK);dot(g,X+q*4.6,Y-2,2.4,'#fff')}else dot(g,X+q*4.6,Y-2,2.2,INK);oval(g,X+1,Y+5+bite*.4,3.5,m<.4?3.6:1.5+bite,0,INK);oval(g,X+1,Y+1.4,2.4,1.6,0,CORAL);
  g.restore()}
 
 function start(id,opt){
- const def=Object.prototype.hasOwnProperty.call(G,id)?G[id]:null;if(!def)return null;opt=opt||{};let dead=false,rep=[0,0],last=[0,0],pd=false,grab=false,armH=false,armP=false,mute=0,quiet=0,lp=null;
+ const def=Object.prototype.hasOwnProperty.call(G,id)?G[id]:null;if(!def||def.big&&!(MH.art&&MH.art.drawing))return null;opt=opt||{};let dead=false,rep=[0,0],last=[0,0],pd=false,grab=false,armH=false,armP=false,mute=0,quiet=0,lp=null;
  const calm=opt.calm??!!(typeof matchMedia=='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
  const sfx=n=>{try{if(MH.audio&&MH.audio.play)MH.audio.play(n)}catch(e){}};
- const s={id,opt,hint:KINDS.find(k=>k.id==id).hint,t:0,T:def.T,now:0,pt:0,ph0:true,ot:0,res:null,out:null,rnd:rng(hash(id+':'+(opt.seed??0))),ease:cl(num(+opt.ease),0,1),calm,touch:!!opt.touch,mood:1,shake:0,flash:0,used:0,fx:[],
+ const s={id,opt,hint:KINDS.find(k=>k.id==id).hint,t:0,T:def.T,now:0,pt:0,ph0:true,ot:0,res:null,out:null,rnd:rng(hash(id+':'+(opt.seed??0))),ease:cl(num(+opt.ease),0,1),calm,sfx,touch:!!opt.touch,mood:1,shake:0,flash:0,used:0,fx:[],
   // slips are noisy here; the noise for a poor or failed result is made by core.finishJob
   slip(r,x,y,t){s.shake=1;s.flash=.35;s.fx.push({k:'word',x,y:cl(y,75,215),text:t,t:0,d:.7});if(r>0&&quiet<=0){quiet=.3;opt.onNoise&&opt.onNoise(r);sfx('miss')}},
   yay(x,y){for(let i=0;i<6;i++)s.fx.push({k:'star',x,y,a:i*TAU/6+.4,c:i%2?TEAL:CREAM,t:0,d:.5});sfx('click')},
@@ -491,23 +576,26 @@ function start(id,opt){
   fail(x,y){if(s.res!==null)return;s.res=-1;s.out='fail';s.slip(0,x||160,y||140,'uh oh')},
   wake(){s.open=1;s.stir++;s.stir>4?s.fail():s.slip(2,214,190,'hmf?')}};
  def.init(s);
- return{id,state:s,get result(){return s.res},get over(){return dead},
-  cancel(){dead=true},
+ return{id,state:s,big:!!def.big,get result(){return s.res},get over(){return dead},
+  cancel(){if(!dead&&def.leave)def.leave(s);dead=true},
   frame(ctx,rect,dt,inp){
-   if(dead)return;dt=cl(num(dt),0,.1);inp=inp||{};s.now+=dt;const k=rect?Math.min(rect.w/CARD.w,rect.h/CARD.h):0,has=k>0&&Number.isFinite(inp.px)&&Number.isFinite(inp.py);
+   if(dead)return;dt=cl(num(dt),0,.1);inp=inp||{};s.now+=dt;s.fd=dt;
+   if(def.big){if(rect&&rect.w>120&&rect.h>120){s.L=lay(rect,s.a);if(s.res===null)def.input(s,dt,inp);else s.ot+=dt;if(ctx)def.board(s,ctx,rect)}
+    if(s.res!==null&&s.ot>=def.outro&&!dead){dead=true;opt.onDone&&opt.onDone(s.res,s.extra)}return}
+   const k=rect?Math.min(rect.w/CARD.w,rect.h/CARD.h):0,has=k>0&&Number.isFinite(inp.px)&&Number.isFinite(inp.py);
    const p=has?{x:(inp.px-rect.x-rect.w/2)/k+160,y:(inp.py-rect.y-rect.h/2)/k+138}:null,inside=p&&p.x>-10&&p.x<330&&p.y>-10&&p.y<290,raw=!!inp.pdown&&!!p;
    if(!inp.hold)armH=true;if(!raw)armP=true; // whatever button opened the game must be let go first
    const tap=raw&&!pd&&armP&&inside,down=raw&&armP&&(tap||grab);grab=down;pd=raw;if(tap)mute=.12;else mute-=dt; // a click may also arrive as act: count it once
    const moved=!!p&&!!lp&&Math.abs(p.x-lp.x)+Math.abs(p.y-lp.y)>1;lp=p;
    const ax=cl(num(inp.ax),-1,1),ay=cl(num(inp.ay),-1,1),st=[ax,ay].map((v,i)=>{const d=v>.4?1:v<-.4?-1:0;let o=0;if(d!=last[i]){o=d;rep[i]=.26}else if(d&&(rep[i]-=dt)<=0){o=d;rep[i]+=.11}last[i]=d;return o});
-   const act=!!inp.act&&mute<=0&&!down,i={ax,ay,dirx:st[0],diry:st[1],act,hold:!!inp.hold&&armH&&!down,tap,down,p,moved,num:num(inp.num)};
+   const act=!!inp.act&&mute<=0&&!down,i={ax,ay,dirx:st[0],diry:st[1],act,hold:!!inp.hold&&armH&&!down,tap,down,p,moved,num:num(inp.num),done:!!inp.done};
    s.shake=Math.max(0,s.shake-dt*4);s.flash-=dt;quiet-=dt;for(const f of s.fx)f.t+=dt;s.fx=s.fx.filter(f=>f.t<f.d);
    if(s.ph0){s.pt+=dt;if(s.pt>=INTRO)s.ph0=false}
    else if(s.res===null){
     if(s.used||act||i.hold||down||st[0]||st[1])s.used+=dt;
-    const n=Math.max(1,Math.ceil(dt*60-.01)),h=dt/n;for(let j=0;j<n&&s.res===null;j++){s.t+=h;if(s.t>=s.T){s.t=s.T;def.late(s);break}def.step(s,h,i);i.act=i.tap=i.moved=false;i.dirx=i.diry=i.num=0}
+    const n=Math.max(1,Math.ceil(dt*60-.01)),h=dt/n;for(let j=0;j<n&&s.res===null;j++){s.t+=h;if(s.t>=s.T){s.t=s.T;def.late(s);break}def.step(s,h,i);i.act=i.tap=i.moved=i.done=false;i.dirx=i.diry=i.num=0}
    }else s.ot+=dt;
    if(ctx&&rect&&k>0)shell(ctx,s,rect);
    if(s.res!==null&&s.ot>=(def.outro||OUTRO)&&!dead){dead=true;opt.onDone&&opt.onDone(s.res,s.extra||{})}}}}
-MH.games={KINDS,CARD,pick,start};
+MH.games={KINDS,CARD,pick,start,has:id=>Object.prototype.hasOwnProperty.call(G,id)};
 })();

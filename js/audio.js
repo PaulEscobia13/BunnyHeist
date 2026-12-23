@@ -2,7 +2,7 @@
 window.MH=window.MH||{};
 (()=>{
 let ac=null,master,mus,fx,wet,trem,noiseB,pluckB,L={},muted=false,state=null,tempo=100,next=0,beat=0,quiet=0;
-const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,radio:2,thud:1.8},safe=f=>(...a)=>{try{return f(...a)}catch{}};
+const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,clang:1.6,radio:2,thud:1.8},safe=f=>(...a)=>{try{return f(...a)}catch{}};
 const hz=m=>440*2**((m-69)/12);
 
 function build(){
@@ -85,6 +85,7 @@ const S={
  land(t){osc(fx,120,t,.1,.22,'sine',60);hiss(fx,t,.05,.16,700,1)},
  step(t){foot^=1;hiss(fx,t,.045,.11,foot?1250:980,1.2);osc(fx,foot?165:140,t,.06,.1,'sine',80)},
  key(t){[0,.07,.13,.24].forEach((d,i)=>{osc(fx,2900+i*310,t+d,.14,.1);osc(fx,4700+i*190,t+d,.09,.05)});[79,86].forEach((m,i)=>vibe(fx,m,t+.3+i*.09,.18,.8))},
+ clang(t){osc(fx,150,t,.12,.6,'triangle',70);[[523,.5],[787,.34],[1290,.2]].forEach(([f,v],i)=>osc(fx,f,t+.01,.9-i*.2,v*.4,'square',f*.985));hiss(fx,t,.05,.4,3200,2);osc(fx,210,t+.2,.1,.25,'triangle',120)}, // the cell door
  door(t){hiss(fx,t,.03,.4,2600,2);osc(fx,200,t+.03,.09,.3,'triangle',110);osc(fx,88,t+.12,.55,.12,'sawtooth',128);hiss(fx,t+.12,.6,.1,520,2,'bandpass',.15,900);osc(fx,70,t+.66,.18,.5,'sine',42)},
  photo(t){hiss(fx,t,.03,.5,5200,2);hiss(fx,t+.07,.05,.4,3000,2);osc(fx,1500,t+.12,.4,.07,'sine',3400,.05)},                          // click, clack, and the flash charging again
  pencil(t){[0,.09,.17,.3,.38].forEach((d,i)=>hiss(fx,t+d,.075,.2,i%2?3600:2700,2.6,'bandpass',.02,i%2?2500:4200))},                   // scribble scribble

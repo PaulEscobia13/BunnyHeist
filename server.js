@@ -5,8 +5,12 @@
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 
 const TICK = 30, DT = 1 / TICK, SNAPS = 12, SEATS = 8;
-const MAX_MSG = 2048;                    // biggest message we accept, in bytes
+const MAX_MSG = 4096;                    // biggest message we accept, in bytes: room for one drawing of 3000 characters
+const LONG_MSG = 1024;                   // only a drawing is longer than this, and a player may send few of those
+const HOP = 6;                           // ticks a jump may wait for the ground, when the line was slow
 const GRACE = 30e3;                      // how long a dropped player's seat is kept
+const MIN = 2;                           // people needed for a round: thieves and Sergeants are never played by the computer
+const AWAY = 10, GONE = 45;              // seconds without any input (a sleeping phone): the bunny potters about, then the seat is given up
 const LETTERS = 'CDFGHJKMNPRTVWXY';      // room codes: no lookalikes, and no vowels so no words
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const JUMP = 6;                          // starved ticks we fill in with the last input
@@ -17,7 +21,7 @@ const isObj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 function loadGame(root, partyFile) {
   const MH = {}, win = { MH };
   const js = f => path.join(root, 'js', f), maps = js('maps.js'); // the big museums come first, core.js adds them to its list
-  for (const f of [...(fs.existsSync(maps) ? [maps] : []), js('core.js'), partyFile || js('party.js')])
+  for (const f of [...(fs.existsSync(maps) ? [maps] : []), js('core.js'), partyFile || js('party.js'), ...(fs.existsSync(js('replay.js')) ? [js('replay.js')] : [])])
     new Function('window', 'MH', fs.readFileSync(f, 'utf8') + '\n//# sourceURL=' + path.basename(f))(win, MH);
   if (!MH.party || typeof MH.party.create !== 'function') throw new Error('party.js did not define MH.party');
   return MH;
@@ -41,6 +45,7 @@ function cleanAction(a) { // a flat object of short strings, finite numbers and 
     const v = a[k]; if (v === null) continue; // the same as leaving it out
     if (typeof v === 'number') { if (!Number.isFinite(v) || Math.abs(v) > 1e6) return null; o[k] = v; }
     else if (typeof v === 'boolean') o[k] = v;
+    else if (k === 'draw') { if (a.type !== 'job' || typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,3000}$/.test(v)) return null; o[k] = v; }
     else if (typeof v === 'string') { if (!/^[\w -]{0,24}$/.test(v) || v in {}) return null; o[k] = v; }
     else return null;
   }
@@ -172,7 +177,7 @@ async function start(opt) {
     origins: (env.ORIGIN || '').split(',').map(s => s.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean),
     proxies: int(env.TRUST_PROXY, 0),    // how many proxies of yours sit in front
     maxRooms: int(env.MAX_ROOMS, 60), maxConns: int(env.MAX_PLAYERS, 400), maxPerIp: int(env.MAX_PER_ADDRESS, 16),
-    grace: GRACE, idle: 15 * 60e3, count: [3e3, 15e3, 20e3], // countdowns: all ready, alone in public, half ready in public
+    grace: GRACE, idle: 15 * 60e3, count: [3e3, 15e3, 20e3], // countdowns: all ready, all of a small public room ready (more may come), half ready in public
   }, opt);
   let MH = null; // without the match rules we still serve the solo game
   try { MH = loadGame(root, cfg.partyFile); } catch (e) { log('Online play is off, solo only:', e && e.message); }
@@ -253,7 +258,7 @@ async function start(opt) {
       if (host.n >= cfg.maxPerIp || host.dial.take() < 0) return no(429, 'Too Many Requests');
       const own = /^\/ws\?z=1$/.test(req.url), small = !own && squeeze(h['sec-websocket-extensions']);
       sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + GUID).digest('base64') + (small ? '\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover' : '') + '\r\n\r\n');
-      const c = { ws: null, host, me: null, room: null, active: now(), acts: new Bucket(10, 20), meta: new Bucket(3, 12) };
+      const c = { ws: null, host, me: null, room: null, active: now(), acts: new Bucket(10, 20), meta: new Bucket(3, 12), long: new Bucket(.2, 6) };
       host.n++; conns.add(c);
       let shut = false;
       c.ws = new WS(sock, s => { try { message(c, s); } catch (e) { log('message error', e && e.stack); } },
@@ -266,12 +271,14 @@ async function start(opt) {
   // ----- messages -----
   const fail = (c, code, text) => c.ws.send({ t: 'err', code, text });
   function message(c, s) {
+    if (s.length > LONG_MSG && c.long.take() < -20) return c.ws.close(1008, 'too many long messages');
     let m; try { m = JSON.parse(s); } catch { return strike(c); }
     if (!isObj(m) || typeof m.t !== 'string') return strike(c);
     if (m.t === 'in') return c.me && input(c, m);
     if (m.t === 'ping') { if (c.meta.take() >= 0) c.ws.send({ t: 'pong', c: num(m.c, 0, 1e15) }); return; }
     c.active = now();
-    if (m.t === 'act') return c.me && act(c, m);
+    if (m.t === 'act') return c.me && act(c, m, s.length > LONG_MSG && c.long.n < 0);
+    if (s.length > LONG_MSG) return strike(c);
     if (c.meta.take() < 0) return fail(c, 'slow', 'Slow down a little and try again.');
     switch (m.t) {
       case 'quick': case 'create': case 'join': return enter(c, m);
@@ -318,24 +325,24 @@ async function start(opt) {
     if (!e) return fail(c, 'gone', 'That game has moved on without you.');
     const old = e.p.conn; if (old) { old.me = old.room = null; e.p.conn = null; old.ws.close(4001, 'opened elsewhere'); }
     attach(c, e.r, e.p);
-    if (e.r.state === 'play' && e.p.playing) { bot(e.r, e.p, false); e.p.queue = []; begin(e.r, e.p, true); }
+    if (e.r.state === 'play' && e.p.playing) { away(e.r, e.p, false); e.p.queue = []; e.p.starve = 0; begin(e.r, e.p, true); }
     lobby(e.r);
   }
   function dropped(c) { // the connection went away without a goodbye
     const p = c.me, r = c.room; c.me = c.room = null; if (!p) return;
     p.conn = null; p.dropAt = now(); p.ready = false;
-    if (r.state === 'play' && p.playing) bot(r, p, true);
+    if (r.state === 'play' && p.playing) away(r, p, true);
     lobby(r);
   }
   function remove(r, p) {
     r.players.delete(p.pid); tokens.delete(p.token);
-    if (r.state === 'play' && p.playing) bot(r, p, true);
+    if (r.state === 'play' && p.playing) P.leave(r.G, p.pid); // for good: the round goes on without that bunny, or ends if one side is empty
     if (!r.players.size) rooms.delete(r.code); else lobby(r);
   }
   function lobby(r) { // work out the countdown, then tell everyone
     if (r.state === 'lobby') {
       const on = [...r.players.values()].filter(p => p.conn), k = on.filter(p => p.ready).length;
-      const mode = !k ? 0 : k === on.length ? (r.pub && k === 1 ? 2 : 1) : r.pub && k * 2 >= on.length ? 3 : 0;
+      const mode = k < MIN ? 0 : k === on.length ? (r.pub && k < 4 ? 2 : 1) : r.pub && k * 2 >= on.length ? 3 : 0;
       if (mode !== r.mode) { r.mode = mode; r.startAt = mode ? now() + cfg.count[mode - 1] : 0; }
     }
     r.dirty = true;
@@ -343,19 +350,19 @@ async function start(opt) {
   function tellLobby(r) {
     r.dirty = false;
     const players = [...r.players.values()].map(p => ({ pid: p.pid, name: p.name, who: p.who, ready: p.ready, on: !!p.conn, playing: r.state === 'play' && p.playing }));
-    for (const p of r.players.values()) if (p.conn) p.conn.ws.send({ t: 'lobby', code: r.code, pub: r.pub, state: r.state, max: SEATS, startIn: r.state === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now()) / 100) / 10) : null, players });
+    for (const p of r.players.values()) if (p.conn) p.conn.ws.send({ t: 'lobby', code: r.code, pub: r.pub, state: r.state, max: SEATS, need: Math.max(0, MIN - players.filter(q => q.on).length), startIn: r.state === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now()) / 100) / 10) : null, players });
   }
 
   // ----- rounds -----
-  function bot(r, p, on) { if (!r.G || p.bot === on) return; p.bot = on; P.setBot(r.G, p.pid, on); }
-  function begin(r, p, again) { p.conn.ws.send({ t: 'start', r: r.round, level: r.G.level, time: r.G.time, pid: p.pid, seq: p.seq, act: p.lastAct, again: !!again }); }
+  function away(r, p, on) { if (!r.G || p.away === on) return; p.away = on; P.away(r.G, p.pid, on); }
+  function begin(r, p, again) { p.have = new Set(); p.conn.ws.send({ t: 'start', r: r.round, level: r.G.level, time: r.G.time, pid: p.pid, seq: p.seq, act: p.lastAct, again: !!again }); }
   function startRound(r) {
-    const go = [...r.players.values()].filter(p => p.conn && p.ready); if (!go.length) return;
+    const go = [...r.players.values()].filter(p => p.conn && p.ready); if (go.length < MIN) { r.startAt = r.mode = 0; return; }
     // Two museums, each by day and by night. Rounds change museum every time, and go through all four before one comes back.
     const maps = P.MAPS || [1, 2], k = r.turn++, level = maps[k % maps.length], time = k % 4 === 1 || k % 4 === 2 ? 'day' : 'night';
     r.G = P.create({ level, time, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who })) });
     r.seats = new Set(go.map(p => p.pid)); r.state = 'play'; r.round++; r.startAt = 0; r.mode = 0; r.errs = 0; r.began = now();
-    for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.bot = false; p.queue = []; p.hop = false; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false, jump: false }; }
+    for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.away = false; p.queue = []; p.hop = 0; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false, jump: false }; }
     for (const p of go) begin(r, p);
     lobby(r); log('round started', 'rooms=' + rooms.size, 'players=' + conns.size);
   }
@@ -371,18 +378,18 @@ async function start(opt) {
     let mx = num(m.x, -1, 1), mz = num(m.z, -1, 1); const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
     const i = { mx, mz, a: num(m.a, -10, 10), sneak: m.k === 1 || m.k === 3, jump: m.k === 2 || m.k === 3, seq: m.s };
     if (mx || mz) c.active = now();
-    if (p.bot) bot(r, p, false);
+    if (p.away) away(r, p, false);
     p.starve = Math.min(p.starve, JUMP);
-    if (m.s <= p.seq) { p.last = i; if (i.jump) p.hop = true; return; } // we already filled this tick in, but keep its direction and its jump
+    if (m.s <= p.seq) { p.last = i; if (i.jump) p.hop = HOP; return; } // we already filled this tick in, but keep its direction and its jump
     const q = p.queue; if (q.length && m.s <= q[q.length - 1].seq) return;
-    q.push(i); if (q.length > 10 && q.splice(0, q.length - 4).some(o => o.jump)) p.hop = true; // never let anyone bank up time
+    q.push(i); if (q.length > 10 && q.splice(0, q.length - 4).some(o => o.jump)) p.hop = HOP; // never let anyone bank up time
   }
-  function act(c, m) {
+  function act(c, m, tooMany) {
     const p = c.me, r = c.room, id = m.id; if (!Number.isInteger(id) || id < 1 || id > 1e8) return strike(c);
     let ok = false;
     if (r.state === 'play' && p.playing && m.r === r.round) {
       if (id <= p.lastAct) return c.ws.send({ t: 'ack', id, ok: true, dup: true });
-      if (c.acts.take() < 0) return c.ws.send({ t: 'ack', id, ok: false, why: 'slow' });
+      if (c.acts.take() < 0 || tooMany) return c.ws.send({ t: 'ack', id, ok: false, why: 'slow' });
       const a = cleanAction(m.a); p.lastAct = id;
       if (a) try { ok = P.action(r.G, p.pid, a) !== false; } catch (e) { r.errs++; log('action error', e && e.stack); }
     }
@@ -392,22 +399,24 @@ async function start(opt) {
     const G = r.G;
     if (![...r.players.values()].some(p => p.playing)) { r.state = 'lobby'; r.G = r.seats = null; return lobby(r); } // everyone who was playing has left
     for (const p of r.players.values()) {
-      if (!p.playing || p.bot) continue;
+      if (!p.playing || !p.conn) continue;
       const i = p.queue.shift();
-      if (p.hop || (i && i.jump)) { p.hop = false; P.action(G, p.pid, { type: 'jump' }); }
+      if (i && i.jump) p.hop = HOP;
+      if (p.hop > 0) p.hop = P.action(G, p.pid, { type: 'jump' }) ? 0 : p.hop - 1;
       if (i) { p.last = i; p.seq = i.seq; p.starve = 0; P.input(G, p.pid, i); }
       else { // nothing arrived in time: carry on with the last input for a moment, then stand still
         p.starve++;
         if (p.starve <= JUMP && p.seq) { p.seq++; P.input(G, p.pid, { ...p.last, jump: false, seq: p.seq }); }
-        else P.input(G, p.pid, { mx: 0, mz: 0, a: p.last.a, sneak: p.last.sneak, seq: p.seq });
-        if (p.starve > TICK * 10) bot(r, p, true); // a hidden tab: let the computer mind the bunny
+        else if (!p.away) P.input(G, p.pid, { mx: 0, mz: 0, a: p.last.a, sneak: p.last.sneak, seq: p.seq });
+        if (p.starve > TICK * AWAY) away(r, p, true);
+        if (p.starve > TICK * GONE) { const c = p.conn; c.me = c.room = p.conn = null; remove(r, p); c.ws.close(4002, 'idle'); if (!r.G) return; }
       }
     }
     P.step(G, DT);
     let c; const k = SNAPS / TICK, over = P.over ? P.over(G) : G.status !== 'play';
     if (over || Math.floor((tick + r.phase) * k) !== Math.floor((tick - 1 + r.phase) * k))
       for (const p of r.players.values()) if (p.conn && p.playing && p.conn.ws.sock.writableLength < 24576)
-        p.conn.ws.send({ t: 'v', r: r.round, n: tick, a: p.seq, q: p.queue.length, v: P.viewFor(G, p.pid, c || (c = P.common && P.common(G))) });
+        p.conn.ws.send({ t: 'v', r: r.round, n: tick, a: p.seq, q: p.queue.length, v: P.viewFor(G, p.pid, c || (c = P.common && P.common(G)), p.have) });
     if (over) endRound(r); else if (now() - r.began > 20 * 60e3) endRound(r, true);
   }
   let last = now(), owed = 0;

@@ -132,13 +132,14 @@ const los=(W,a,b)=>clear(W,a,b);
 // ---------- finding a way ----------
 const walkable=(W,x,z,dx,dz,shut)=>{const nx=x+dx,nz=z+dz;return !solid(W,nx,nz)&&!(shut&&at(W,nx,nz)=='D')&&!W._eb[(z*W.w+x)*4+(dx==1?0:dx==-1?1:dz==1?2:3)]};
 function route(W,a,b,shut){ // to b, or to the reachable tile nearest b
-  const w=W.w,from=W._from,q=W._q,s=Math.floor(a.x)+Math.floor(a.z)*w,e=Math.floor(b.x)+Math.floor(b.z)*w;from.fill(-2);
+  const in_=W.p&&W.p.stall,w=W.w,from=W._from,q=W._q,s=Math.floor(a.x)+Math.floor(a.z)*w,e=Math.floor(b.x)+Math.floor(b.z)*w;from.fill(-2);
   let n=0,m=0,best=s,bd=1e9;q[m++]=s;from[s]=-1;
   while(n<m){const c=q[n++],x=c%w,z=(c/w)|0,d=Math.hypot(x+.5-b.x,z+.5-b.z);if(c==e){best=c;break}if(d<bd-.01){bd=d;best=c}
-    for(let i=0;i<4;i++){const dx=NB[i][0],dz=NB[i][1],k=c+dx+dz*w;if(from[k]==-2&&walkable(W,x,z,dx,dz,shut)){from[k]=c;q[m++]=k}}}
-  const p=[];for(let c=best;c!=s&&c>=0;c=from[c])p.unshift({x:c%w+.5,z:((c/w)|0)+.5});
+    for(let i=0;i<4;i++){const dx=NB[i][0],dz=NB[i][1],k=c+dx+dz*w;if(from[k]==-2&&walkable(W,x,z,dx,dz,shut)&&!(in_&&inStall(in_,{x:x+dx+.5,z:z+dz+.5}))){from[k]=c;q[m++]=k}}}
+  const p=[];if(b.cub&&best!=e)b={x:b.x,z:b.z};for(let c=best;c!=s&&c>=0;c=from[c])p.unshift({x:c%w+.5,z:((c/w)|0)+.5});
   // cut corners where the straight line is open
   const o=[];let cur={x:a.x,z:a.z};for(let i=0;i<p.length;){let j=i;while(j+1<p.length&&j-i<12&&openLine(W,cur,p[j+1],shut))j++;o.push(p[j]);cur=p[j];i=j+1}
+  if(b.cub){const l=o.length>1?o[o.length-2]:a;if(o.length&&openLine(W,l,b,shut))o.pop();if(dist(o[o.length-1]||a,b)>.05)o.push({x:b.x,z:b.z})} // right in front of a cubicle door, not just on that tile
   return o}
 function openLine(W,a,b,shut){const d=dist(a,b);if(d<.01)return true;const ux=(b.x-a.x)/d,uz=(b.z-a.z)/d,n=Math.ceil(d/.12);
   for(const s of [-.34,0,.34]){let px=-1,pz=-1;for(let i=0;i<=n;i++){const x=a.x+(b.x-a.x)*i/n-uz*s,z=a.z+(b.z-a.z)*i/n+ux*s,tx=Math.floor(x),tz=Math.floor(z);
@@ -152,8 +153,8 @@ function openLine(W,a,b,shut){const d=dist(a,b);if(d<.01)return true;const ux=(b
 function create(i,up,time){
   const q=L[i],R=q.m.map(r=>[...r]),H=q.y.map(r=>[...r].map(Number)),w=q.w,h=q.h;
   const day=time=='day',W={i,L:q,time:day?'day':'night',w,h,t:0,status:'play',R,H,S:R.map(r=>r.map(()=>null)),p:null,gs:[],cams:[],las:[],loot:[],plinths:[],sw:null,power:true,key:false,keyAt:null,doors:[],
-    start:null,ex:null,clouds:[],rings:[],thrown:[],crack:null,job:null,throwN:3,smokeN:1,cd:{toss:0,smoke:0,jump:0},cdMax:{toss:6,smoke:14,jump:1.2},seen:0,cash:0,events:[],
-    up:Object.assign({claw:0,talon:0,bag:0,pocket:0},up),_open:false,_hide:null,_callT:0,van:null,truck:null,eat:[],stalls:[],cctv:[],cap:99,vanN:0,photo:null,photoQ:0,sketch:null,phoner:-1,_pr:4321+i,_r:1234+i*77,_from:new Int32Array(w*h),_q:new Int32Array(w*h),_eb:new Uint8Array(w*h*4),_seg:[]};
+    start:null,ex:null,clouds:[],rings:[],thrown:[],crack:null,job:null,throwN:3,smokeN:1,cd:{toss:0,smoke:0,jump:0},cdMax:{toss:6,smoke:14,jump:0},seen:0,cash:0,events:[],
+    up:Object.assign({claw:0,talon:0,bag:0,pocket:0},up),_open:false,_hide:null,_callT:0,van:null,truck:null,eat:[],stalls:[],cctv:[],cap:99,vanN:0,photo:null,photoQ:0,sketch:null,sketches:{},drawT:0,jail:null,desk:null,arrest:null,jailed:0,escaped:false,calmT:0,phoner:-1,_pr:4321+i,_r:1234+i*77,_from:new Int32Array(w*h),_q:new Int32Array(w*h),_eb:new Uint8Array(w*h*4),_seg:[]};
   W.throwN+=lv(W,'pocket');
   R.forEach((r,z)=>r.forEach((c,x)=>{const d=DIR[c];if(!d)return;const [n,dx,dz]=d;let k=0,m=1;
     while(at(W,x-dx*(k+1),z-dz*(k+1))==c)k++;while(at(W,x+dx*m,z+dz*m)==c)m++;m+=k;
@@ -173,7 +174,7 @@ function create(i,up,time){
     if(c=='D')W.doors.push({x:o.x,z:o.z,y:o.y,open:false,axis:isWall(at(W,x,z-1))||isWall(at(W,x,z+1))?'z':'x'});
   }));
   for(let z=0;z<h;z++)for(let x=0;x<w;x++){W._seg.push([]);NB.forEach(([dx,dz],k)=>{if(edgeBlocked(W,x,z,dx,dz)){W._eb[(z*w+x)*4+k]=1;const X=x+(dx>0?1:0),Z=z+(dz>0?1:0);W._seg[z*w+x].push(dx?[X,z,X,z+1]:[x,Z,x+1,Z])}})}
-  const s=W.start;W.p={x:s.x,z:s.z,y:s.y,a:s.a,speed:0,sneak:false,pose:false,carry:0,taking:0,vx:0,vz:0,lift:0,foot:0,poseT:0,on:null,cover:false,air:0,vy:0,bag:[],stall:null};
+  const s=W.start;W.p={x:s.x,z:s.z,y:s.y,a:s.a,speed:0,sneak:false,pose:false,carry:0,held:null,taking:0,vx:0,vz:0,lift:0,foot:0,poseT:0,on:null,cover:false,air:0,vy:0,bag:[],stall:null};
   const mk=(kind,r)=>{const [x,z]=r.r[0],n=r.r[1]||r.r[0];W.gs.push({id:W.gs.length,kind,x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:Math.atan2(n[1]-z,n[0]-x),speed:0,st:'patrol',sus:0,ease:r.ease?1:0,range:kind=='owl'?(r.ease?4.6:VR)*(day?1.2:1):0,half:kind=='owl'?VA:0,
     r:r.r,v:r.v||(kind=='owl'?PATROL:BPAT),ri:0,path:[],wait:.6,look:0,lost:0,base:0,rep:0,run:0,grab:0,alert:0,goal:null,
     search:false,hunt:0,spots:null,seen:99,mem:null,wary:0,daze:0,peer:0,peeked:false,help:null,cut:null,call:0,phone:false,cam:-1,camT:9,shots:0,caught:0,knock:0,guess:false,face:null,sway:1.1,t0:0})};
@@ -182,7 +183,8 @@ function create(i,up,time){
   W.las=(q.l||[]).map(([x1,z1,x2,z2,ph])=>({x1,z1,x2,z2,y:floorY(W,(x1+x2)/2,(z1+z2)/2),on:true,steady:ph<0,ph,cool:0}));
   const mid=([x,z,a])=>({x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:a||0});
   if(q.van){W.van=mid(q.van);W.cap=3+lv(W,'bag')}if(q.truck)W.truck=mid(q.truck);W.eat=(q.eat||[]).map(mid);
-  W.stalls=(q.wc||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),dx:c.dx,dz:c.dz,shut:false}));
+  W.stalls=(q.wc||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),dx:c.dx,dz:c.dz,w:c.w||1,d:c.d||1,shut:false}));
+  if(q.jail&&!1){const c=q.jail;W.jail={x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),w:c.w,d:c.d,dx:c.dx,dz:c.dz,open:false}}if(q.desk)W.desk=mid([q.desk.x,q.desk.z,q.desk.a]);
   W.cctv=(q.cctv||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),a:c.a,n:c.n,live:false}));
   if(W.cctv.length){const o=W.gs.filter(g=>g.kind=='owl'&&!g.ease)[0];if(o)W.phoner=o.id}
   W._hide=hides(W);beams(W);return W}
@@ -195,7 +197,7 @@ function sees(W,o,p,flat){const d=dist(o,p);if(d>o.range)return false;
   return clear(W,o,p,flat)&&!smoked(W,p)&&!smoked(W,o)}
 // How far the thief's own feet carry: rugs, soft claws and the bustle of the day all help.
 const hush=(W,rug)=>(at(W,Math.floor(W.p.x),Math.floor(W.p.z))==','?rug:1)*(1-.18*lv(W,'claw'))*(W.time=='day'?.75:1);
-function noise(W,x,z,r,loud){const y=floorY(W,x,z);W.rings.push({x,z,y,r,t:0,loud:!!loud});
+function noise(W,x,z,r,loud){const y=floorY(W,x,z);W.rings.push({x,z,y,r,t:0,loud:!!loud});if(W.calmT>0)return;
   for(const o of W.gs){let d=Math.hypot(o.x-x,o.z-z);if(!clear(W,o,{x,z},false))d*=1.8;if(Math.abs(o.y-y)>.7)d+=1;
     if(d>=r*(o.kind=='beetle'?1.7:1))continue;
     if(o.st!='chase')investigate(W,o,{x,z},2.6);
@@ -222,7 +224,9 @@ function beside(W,q,from){ // the free tile next to a plinth or column (q is its
   const x=Math.floor(q.x),z=Math.floor(q.z);let b=null,bd=1e9;
   for(const [dx,dz] of NB){if(solid(W,x+dx,z+dz)||edgeBlocked(W,x,z,dx,dz))continue;const c={x:x+dx+.5,z:z+dz+.5},d=dist(c,from);if(d<bd){bd=d;b=c}}
   return b}
-const stallAt=(W,q)=>W.stalls.find(s=>same(s,q)),frontOf=s=>({x:s.x+s.dx,z:s.z+s.dz});
+// A cubicle is a rectangle round s.x,s.z: s.w wide across the door, s.d deep; (s.dx,s.dz) points out of the door.
+const inStall=(s,q)=>Math.abs((q.x-s.x)*s.dx+(q.z-s.z)*s.dz)<=s.d/2&&Math.abs((q.x-s.x)*s.dz-(q.z-s.z)*s.dx)<=s.w/2;
+const stallAt=(W,q)=>W.stalls.find(s=>inStall(s,q)),frontOf=s=>({x:s.x+s.dx*(s.d/2+.5),z:s.z+s.dz*(s.d/2+.5),cub:s});
 function stand(W,q,from){ // where a warden stands to get at someone on a plinth or behind a stall door
   if(at(W,Math.floor(q.x),Math.floor(q.z))=='o')return beside(W,{x:Math.floor(q.x)+.5,z:Math.floor(q.z)+.5},from)||q;
   const s=stallAt(W,q);return s&&s.shut?frontOf(s):q}
@@ -232,14 +236,14 @@ function ahead(W,p,ux,uz,len){ // how far someone at p gets going that way
   return{x,z}}
 function hides(W){ // places worth a look: plinths, columns and doorways
   const r=[],open=(x,z)=>!solid(W,x,z)||at(W,x,z)=='D',wall=(x,z)=>isWall(at(W,x,z));
-  for(let z=1;z<W.h-1;z++)for(let x=1;x<W.w-1;x++){const c=at(W,x,z);
+  for(let z=1;z<W.h-1;z++)for(let x=1;x<W.w-1;x++){const c=at(W,x,z);const m={x:x+.5,z:z+.5};if(stallAt(W,m)||(W.jail&&inStall(W.jail,m)))continue;
     if(c=='o'||c=='C')r.push({k:c,x:x+.5,z:z+.5});else if(open(x,z))for(const [ax,az] of [[1,0],[0,1]]){ // ax,az: the way through
       if(open(x+ax,z+az)&&open(x-ax,z-az)&&wall(x-az,z-ax)&&!wall(x-az+ax,z-ax+az)&&!wall(x-az-ax,z-ax-az)&&(wall(x+az,z+ax)||(open(x+az,z+ax)&&wall(x+2*az,z+2*ax)))){r.push({k:'d',x:x+.5,z:z+.5});break}}}
   for(const s of W.stalls)r.push({k:'w',x:s.x,z:s.z,s});
   return r}
 function pick(W,o,m,n,far){ // choose n of them near m, sooner the ones you were heading for
   const v=Math.hypot(m.vx||0,m.vz||0),ux=v>.5?m.vx/v:0,uz=v>.5?m.vz/v:0,c=[];
-  for(const h of W._hide){const d=dist(h,m);if(d>(h.k=='o'?Math.min(far,4.5):far)||W.gs.some(g=>g!=o&&g.spots&&g.spots.includes(h)))continue;
+  for(const h of W._hide){if(h.s&&h.s.shut&&!o.search)continue;const d=dist(h,m);if(d>(h.k=='o'?Math.min(far,4.5):far)||W.gs.some(g=>g!=o&&g.spots&&g.spots.includes(h)))continue;
     c.push([d-2*((h.x-m.x)*ux+(h.z-m.z)*uz)/(d||1)+rnd(W)*1.5+(h.k=='C'?.8:0),h])}
   const r=c.sort((a,b)=>a[0]-b[0]).slice(0,n).map(q=>q[1]);let at=o; // then the shortest round
   for(let i=0;i<r.length;i++){let k=i;for(let j=i+1;j<r.length;j++)if(dist(r[j],at)<dist(r[k],at))k=j;const t=r[i];r[i]=r[k];r[k]=t;at=r[i]}
@@ -273,7 +277,7 @@ function phone(W,o,dt,vis){
   if(vis){off();return false}
   if((o.camT-=dt)<=0){if(!o.shots--){off();return false}let n=Math.floor(pr()*W.cctv.length);if(n==o.cam)n=(n+1)%W.cctv.length;o.cam=n;o.camT=3;o.caught=0;ev(W,'cam',{i:n,guard:o.id})}
   const c=W.cctv[o.cam],busy=W.crack||(W.job&&W.job.step!='photo'&&W.job.step!='sketch')||p.taking>0||p.air>0||p.speed>2.1;
-  if(o.camT<2&&busy&&!p.stall&&!p.pose&&!smoked(W,p)&&camSees(W,c,p)){o.caught+=dt;if(o.caught>.5){
+  if(o.camT<2&&busy&&!W.arrest&&!(W.calmT>0)&&!p.stall&&!p.pose&&!smoked(W,p)&&camSees(W,c,p)){o.caught+=dt;if(o.caught>.5){
     const h=W.gs.filter(g=>g!=o&&g.kind=='owl'&&g.st=='patrol').sort((a,b)=>dist(a,p)-dist(b,p))[0]||o;off();sfx(W,'radio');ev(W,'radio',{x:p.x,z:p.z,cam:W.cctv.indexOf(c),guard:h.id});
     say(W,'Caught on camera: '+c.n+'. A warden is on his way there.');investigate(W,h,p,3);h.wary=Math.max(h.wary,8);h.goal={x:p.x,z:p.z};return h!=o}}
   return true}
@@ -281,13 +285,13 @@ function guard(W,o,dt){
   const p=W.p,x0=o.x,z0=o.z,owl=o.kind=='owl';o.speed=0;o.seen+=dt;o.wary=Math.max(0,o.wary-dt);
   if(o.daze>0){o.daze-=dt;o.grab=0;o.a+=Math.sin(W.t*5)*dt*.8;return}
   const fog=o.st!='patrol'&&smoked(W,o)?.35:1; // groping about in the smoke
-  const ch=o.st=='chase',d=dist(o,p),level=Math.abs(o.y-floorY(W,p.x,p.z))<.7,shut=p.stall,fooled=(p.pose||!!shut)&&p.cover;
-  const vis=owl&&!fooled&&sees(W,o,p,ch?false:true);let arm=GRAB;
+  const ch=o.st=='chase',d=dist(o,p),level=Math.abs(o.y-floorY(W,p.x,p.z))<.7,shut=p.stall,fooled=(p.pose||!!shut)&&p.cover,off=!!W.arrest||W.calmT>0; // off: nobody is after a thief in jail, or for a moment after he got out
+  const vis=owl&&!off&&!fooled&&sees(W,o,p,ch?false:true);let arm=GRAB;
   const mind=()=>{o.mem={x:p.x,z:p.z,vx:p.vx,vz:p.vz}};
   if(vis){o.seen=0;mind();
     o.sus=Math.min(1,o.sus+dt/(.5+1.3*Math.min(1,d/o.range))*(p.sneak&&!p.pose?.7:1)*(o.phone?.4:1)*(o.ease?.6:1)*(o.wary&&!o.search?1.25:1));
     if(!ch&&o.sus>(o.wary?.3:.4)&&(o.st=='patrol'||!o.goal||dist(o.goal,p)>1)){investigate(W,o,p,2.6);o.goal={x:p.x,z:p.z}}
-  }else if(owl&&!ch&&!p.pose&&p.speed>1.9&&!p.air&&level&&d<1.9*hush(W,.7)&&clear(W,o,p)&&!smoked(W,o)&&!smoked(W,p)){
+  }else if(owl&&!off&&!ch&&!p.pose&&p.speed>1.9&&!p.air&&level&&d<1.9*hush(W,.7)&&clear(W,o,p)&&!smoked(W,o)&&!smoked(W,p)){
     o.sus=Math.max(o.sus,Math.min(.8,o.sus+dt*(o.ease?.6:1.2)));if(o.st=='patrol')investigate(W,o,p,2.6);turn(o,facing(o,p),dt*6) // somebody is running right behind him
   }else if(!ch&&!o.search)o.sus=Math.max(0,o.sus-dt*(o.st=='look'?.04:o.seen<1.5?0:.14)*(o.ease?1.8:1));
   if(o.st=='look')o.alert+=dt;
@@ -316,7 +320,7 @@ function guard(W,o,dt){
     if(o.lost>4.5){say(W,'They lost sight of you and are searching. Get well away.',5);hunt(W,o,Object.assign({},o.mem||o,{x:o.x,z:o.z}))}
   }else if(o.st=='look'){
     if(o.help!==null){const c=W.gs.find(g=>g.id===o.help);if(!c||c.st!='chase')o.help=null}
-    const door=shut&&fooled&&o.face&&o.search&&same(o.face,shut)&&!o.path.length;
+    const door=shut&&fooled&&o.face&&o.search&&o.face.s===shut&&!o.path.length;
     if(door&&(o.knock+=dt)-dt<=0){ev(W,'knock',{x:shut.x,z:shut.z,guard:o.id});sfx(W,'knock');say(W,W.job?'Knock, knock! Stop drawing and sit very still.':'Knock, knock! Sit very still.')}
     if(door&&o.knock>2.4){if(W.job&&!o.ease){W.job=null;p.cover=false;p.stall=null;shut.shut=false;o.sus=1;o.grab=-.9;sfx(W,'door');say(W,'He heard the pencil and opened the door. Run!')}
       else{o.look=0;o.knock=-99;say(W,'He thinks it is taken. That was close.')}}
@@ -332,11 +336,59 @@ function guard(W,o,dt){
     if(o.wait<=0){o.ri=(o.ri+1)%o.r.length;o.wait=o.wary?2:1;o.path=route(W,o,wp(o,o.ri),true)}}
   o.y=floorY(W,o.x,o.z);o.speed=dt>0?Math.hypot(o.x-x0,o.z-z0)/dt:0;
   // Being touched is not the end at once: there is a moment to wriggle free. A warden's arm reaches the top of a plinth.
-  if(p.pose||shut)arm=1.15;
-  if(d<arm&&level&&(owl?!fooled:!p.pose&&!shut&&p.air<.35)&&clear(W,o,p)){
+  if(p.pose)arm=1.15;else if(shut)arm=shut.d/2+.65;
+  if(!off&&d<arm&&level&&(owl?!fooled:!p.pose&&!shut&&p.air<.35)&&clear(W,o,p)){
     if(owl&&o.st!='chase'){o.sus=Math.min(1,o.sus+dt/.4);if(o.st=='patrol')investigate(W,o,p,2.6);turn(o,facing(o,p),dt*6)}
-    else{o.grab+=dt*(fog<1?.5:1);if(o.grab>.28){W.status='caught';W.job=null;sfx(W,'lose');ev(W,'caught')}}
+    else{o.grab+=dt*(fog<1?.5:1);if(o.grab>.28)nab(W,o)}
+  }else if(!owl&&p.air>=.35&&d<arm&&level){ // hopping on the spot does not shake a beetle off, only getting away does
   }else o.grab=o.grab<0?Math.min(0,o.grab+dt):Math.max(0,o.grab-dt)}
+
+// ---------- the jail ----------
+// The first catch on a map with a cell is not the end. The warden carries you there (W.arrest.phase 'carry'), throws you in ('throw')
+// and you have three tries at the break-out game ('cell'). p.held says the same for the figures: 'carried', 'thrown' or 'cell'.
+// Out again, nobody notices you for W.calmT seconds. Three failures or a second catch: the job is lost.
+const HAUL=2.7,TOSS=.7,CALM=7,RETRY=6;
+const jailFront=W=>{const j=W.jail;for(let k=j.d/2+.5;;k++){const x=j.x+j.dx*k,z=j.z+j.dz*k;if(k>j.d/2+3||!solid(W,Math.floor(x),Math.floor(z)))return{x,z}}}; // the free floor in front of the bars
+const jailOpen=W=>W.jail&&!W.jailed&&!!MH.games&&!!MH.games.has&&MH.games.has('jailbreak');
+function lost(W){W.status='caught';W.job=null;sfx(W,'lose');ev(W,'caught')}
+function rest(W,o){o.st='patrol';o.search=o.phone=o.guess=o.peeked=false;o.cam=-1;o.camT=Math.max(o.camT,9);o.help=o.spots=o.goal=o.face=o.mem=null;o.sus=o.wary=o.grab=o.peer=o.daze=o.run=o.lost=o.hunt=0;o.seen=99;o.path=route(W,o,wp(o,o.ri),true)}
+function putBack(W,l){ // a piece from the bag hangs in its place again, and your own drawing is back in your pocket
+  if(l.fake&&needsPhoto(l)){const k=Object.assign({id:l.id},l.fake);W.sketches[l.id]=k;W.sketch=W.sketch||k}
+  l.got=l.found=false;l.state='real';l.fake=null;l.bonus=l.dial=0;l.known=[]}
+function nab(W,o){
+  if(!jailOpen(W))return lost(W);const p=W.p,ids=W.p.bag,f=jailFront(W);
+  W.jailed++;W.seen=Math.max(1,W.seen);W.job=W.crack=null;if(p.stall){p.stall.shut=false;p.stall=null}
+  p.pose=p.cover=false;p.on=null;p.bag=[];p.carry=p.air=p.vy=p.lift=p.vx=p.vz=p.speed=p.taking=0;for(const id of ids)putBack(W,W.loot[id]);
+  for(const g of W.gs)rest(W,g);
+  const owl=o.kind=='owl',g=owl?o:W.gs.filter(g=>g.kind=='owl').sort((a,b)=>dist(a,p)-dist(b,p))[0];
+  const a=W.arrest={phase:'carry',t:0,k:0,guard:g?g.id:-1,tries:3,wait:0,seed:1+W._r%99991,all:0,far:0,from:null};p.held='carried';sfx(W,'spot');ev(W,'nabbed',{guard:o.id,ids});
+  if(g){g.carry=true;g.path=route(W,g,f);let q=g;for(const n of g.path){a.far+=dist(q,n);q=n}if(!owl||dist(q,f)>.1)a.far=99} // a beetle holds on to you until a warden is there
+  say(W,ids.length?'Got you! Off to jail, and everything in your bag goes back.':'Got you! Off to jail.');if(!g)cell(W)}
+function cell(W){ // the door shuts behind you
+  const a=W.arrest,p=W.p,j=W.jail,g=W.gs.find(g=>g.id==a.guard);a.phase='cell';a.t=0;a.k=1;a.wait=1;p.held='cell';p.x=j.x;p.z=j.z;p.y=floorY(W,p.x,p.z);p.a=Math.atan2(j.dz,j.dx);j.open=false;
+  if(g){if(dist(g,jailFront(W))>.1){const f=jailFront(W);g.x=f.x;g.z=f.z;g.y=floorY(W,g.x,g.z)}g.carry=g.toss=false;g.a=Math.atan2(-j.dz,-j.dx);rest(W,g)}
+  sfx(W,'door');ev(W,'jailed');say(W,'You are in jail. You have three tries to break out.')}
+function haul(W,dt){
+  const a=W.arrest,p=W.p,j=W.jail,g=W.gs.find(g=>g.id==a.guard);a.t+=dt;a.all+=dt;p.speed=p.vx=p.vz=0;p.sneak=false;
+  if(a.phase=='cell'){if(!W.job)a.wait=Math.max(0,a.wait-dt);return}
+  if(a.phase=='carry'){
+    const long=a.far>HAUL*4,f=jailFront(W);
+    if(long&&a.t>(a.far==99?.9:2)){ // a long way: show how he sets off and how he arrives
+      let q=[{x:g.x,z:g.z},...g.path];if(a.far==99){const from=route(W,f,wp(g,0));q=[f,...from].reverse()}q[q.length-1]=f;let l=4,i=q.length-1;
+      for(;i>0;i--){const d=dist(q[i],q[i-1]);if(d>=l)break;l-=d}
+      if(i>0){const d=dist(q[i],q[i-1]);g.x=q[i].x+(q[i-1].x-q[i].x)*l/d;g.z=q[i].z+(q[i-1].z-q[i].z)*l/d;g.path=q.slice(i)}else{g.x=q[0].x;g.z=q[0].z;g.path=q.slice(1)}
+      if(g.path.length)g.a=facing(g,g.path[0]);a.far=0;a.up=1;ev(W,'cut')}
+    let s=a.far==99?0:HAUL*dt;g.speed=s?HAUL:0;
+    while(g.path.length&&s>0){const n=g.path[0],d=dist(g,n);if(d>1e-4)turn(g,facing(g,n),dt*9);if(d<=s){g.x=n.x;g.z=n.z;s-=d;g.path.shift()}else{g.x+=(n.x-g.x)/d*s;g.z+=(n.z-g.z)/d*s;s=0}}
+    g.y=floorY(W,g.x,g.z);if(a.far!=99){const d=dist(p,g),k=a.up||d<9*dt?1:9*dt/d;if(k==1){a.up=1;p.x=g.x;p.z=g.z;p.y=g.y}else{p.x+=(g.x-p.x)*k;p.z+=(g.z-p.z)*k;p.y+=(g.y-p.y)*k}p.a=g.a} // lifted onto his shoulder first, then always exactly where he is
+    if(!g.path.length&&a.far!=99){a.phase='throw';a.t=0;a.from={x:p.x,z:p.z};p.held='thrown';g.toss=true;g.speed=0;j.open=true;sfx(W,'door')}
+  }else{const k=a.k=Math.min(1,a.t/TOSS);turn(g,Math.atan2(-j.dz,-j.dx),dt*12);p.x=a.from.x+(j.x-a.from.x)*k;p.z=a.from.z+(j.z-a.from.z)*k;p.y=floorY(W,p.x,p.z);if(k>=1)cell(W)}}
+const hurry=W=>{if(W.arrest.phase!='cell'&&W.arrest.all>.6)cell(W)}; // seen it before
+function tryJail(W,score){
+  const a=W.arrest,p=W.p,j=W.jail;if(!a)return;
+  if(score<0){jobNoise(W,5.5);W.job=null;a.tries--;sfx(W,'miss');ev(W,'jailfail',{left:a.tries});if(!a.tries)return lost(W);a.wait=RETRY;say(W,a.tries>1?'That did not work, and it was loud. Two tries left.':'So close! One last try.');return}
+  const f=jailFront(W);W.job=W.arrest=null;W.escaped=true;W.calmT=CALM;p.held=null;p.x=f.x;p.z=f.z;p.y=floorY(W,p.x,p.z);p.a=Math.atan2(j.dz,j.dx);p.foot=0;j.open=true;for(const g of W.gs)rest(W,g);
+  sfx(W,'door');ev(W,'jailout');say(W,'You are out! Nobody has noticed yet. Hop away!')}
 
 // ---------- the thief ----------
 const ROUND={C:.42,v:.4,s:.4,o:.46,w:.38};
@@ -354,7 +406,7 @@ function push(W,p){ // slide out of whatever we overlap, deepest first
 function magpie(W,dt,inp){
   const p=W.p;let mx=inp.mx||0,mz=inp.mz||0,m=Math.hypot(mx,mz);if(m>1){mx/=m;mz/=m;m=1}if(m<.12)m=0;
   p.sneak=!!inp.sneak;p.carry=W.van?p.bag.length:W.loot.reduce((n,l)=>n+(l.got?1:0),0);
-  if(p.stall){p.poseT+=dt;const o=p.stall,k=Math.min(1,dt*14);p.x+=(o.x-p.x)*k;p.z+=(o.z-p.z)*k;p.vx=p.vz=p.speed=0;turn(p,Math.atan2(o.dz,o.dx),dt*12);if(m>.35&&p.poseT>.3&&!W.job)leave(W)}
+  if(p.stall){p.poseT+=dt;const o=p.stall,l=dist(o,p),k=l<.002?1:Math.min(1,dt*9,dt*WALK/l);p.x+=(o.x-p.x)*k;p.z+=(o.z-p.z)*k;p.vx=p.vz=p.speed=0;turn(p,Math.atan2(o.dz,o.dx),dt*12);if(m>.35&&p.poseT>.3&&!W.job)leave(W)}
   if(p.pose){p.poseT+=dt;const o=p.on,k=Math.min(1,dt*14);p.x+=(o.x-p.x)*k;p.z+=(o.z-p.z)*k;p.vx=p.vz=0;if(m>.35&&p.poseT>.3)p.pose=p.cover=false}
   if(!p.pose&&!p.stall){
     if(m>.35){W.crack=null;W.job=null}
@@ -372,26 +424,27 @@ function magpie(W,dt,inp){
   if(p.on&&!p.pose&&dist(p,p.on)>ROUND.o+RAD)p.on=null;
   const up=p.on&&dist(p,p.on)<ROUND.o?MH.PLINTH:0;p.lift+=(up-p.lift)*Math.min(1,dt*14);if(Math.abs(p.lift)<.002)p.lift=0;
   p.y=floorY(W,p.x,p.z)+p.lift}
-// Seconds until an ability is ready again: W.cd. Pressing too soon costs nothing. The jump's wait starts on landing.
+// Seconds until an ability is ready again: W.cd. Pressing too soon costs nothing.
+// A jump never waits (W.cd.jump stays 0): it only needs feet on the ground, so it works again in the step after landing.
 const ready=(W,k)=>{if(W.cd[k]>0){ev(W,'notyet',{name:k});return false}W.cd[k]=W.cdMax[k];return true};
-function jump(W){const p=W.p;if(W.status!='play'||p.pose||p.stall||W.crack||W.job||p.air||p.vy||!ready(W,'jump'))return false;p.vy=JV;p.taking=0;sfx(W,'jump');return true}
+function jump(W){const p=W.p;if(W.arrest&&W.status=='play'){hurry(W);return false}if(W.status!='play'||p.pose||p.stall||W.crack||W.job||p.air||p.vy)return false;p.vy=JV;p.taking=0;sfx(W,'jump');return true}
 // A pose fools the wardens only if none of them saw it begin, is chasing, or had you in sight a moment ago.
 function strike(W,door){const p=W.p;let who=0;
-  for(const o of W.gs){if(o.kind!='owl')continue;const now=sees(W,o,p,o.st!='chase');if(!now&&o.st!='chase'&&!(o.seen<1.5&&o.sus>.12))continue;
+  for(const o of W.gs){if(o.kind!='owl'||W.calmT>0)continue;const now=sees(W,o,p,o.st!='chase');if(!now&&o.st!='chase'&&!(o.seen<1.5&&o.sus>.12))continue;
     who=Math.max(who,now?2:1);if(now){o.sus=Math.max(o.sus,.45);if(o.st=='patrol')investigate(W,o,p.on||p,2.6);o.goal={x:p.x,z:p.z}}}
-  if(W.cams.some(c=>!c.cool&&sees(W,c,p)))who=2;
+  if(!(W.calmT>0)&&W.cams.some(c=>!c.cool&&sees(W,c,p)))who=2;
   p.cover=!who;if(who&&door)say(W,'They saw you go in. That door will not help.');else if(who)say(W,who==2?'They saw you climb up. That statue fools nobody.':'They were right behind you. They will not fall for a statue.')}
 function leave(W){const p=W.p,s=p.stall;if(!s)return;s.shut=false;p.stall=null;p.cover=false;p.on=null;sfx(W,'door')}
 function near(W){
-  const p=W.p;if(p.pose||W.crack||W.job||W.status!='play')return null;let b=null,bs=9;const y=floorY(W,p.x,p.z),full=W.van&&p.bag.length>=W.cap;
+  const p=W.p;if(p.pose||W.crack||W.job||W.status!='play')return null;if(W.arrest)return W.arrest.phase=='cell'&&W.arrest.wait<=0?{type:'jail',x:p.x,z:p.z,y:p.y,label:'Break out'}:null;let b=null,bs=9;const y=floorY(W,p.x,p.z),full=W.van&&p.bag.length>=W.cap;
   if(p.stall){const s=p.stall,l=W.photo!==null&&W.loot[W.photo];return l?{type:'sketch',id:l.id,x:s.x,z:s.z,y:s.y,label:'Sketch it'}:{type:'stall',id:W.stalls.indexOf(s),x:s.x,z:s.z,y:s.y,label:'Open the door'}}
   if(W.van&&dist(W.ex,p)<1.6&&Math.abs(W.ex.y-y)<.7){const o={type:'van',x:W.ex.x,z:W.ex.z,y:W.ex.y};if(p.bag.length)return Object.assign(o,{label:'Throw it in'});if(W.loot.some(l=>l.prize&&l.van))return Object.assign(o,{label:'Drive off'})}
-  for(let i=0;i<W.stalls.length;i++){const s=W.stalls[i];if(!s.shut&&dist(s,p)<.75)return{type:'stall',id:i,x:s.x,z:s.z,y:s.y,label:'Shut the door'}}
+  for(let i=0;i<W.stalls.length;i++){const s=W.stalls[i];if(!s.shut&&!p.air&&inStall(s,p)&&!W.gs.some(g=>inStall(s,g)))return{type:'stall',id:i,x:s.x,z:s.z,y:s.y,label:'Shut the door'}}
   const seek=(o,type,label,range,fx,fz)=>{if(Math.abs(o.y-y)>.7)return;const d=Math.hypot(fx-p.x,fz-p.z);if(d>range)return;
     const s=d-.35*Math.cos(adiff(p.a,Math.atan2(o.z-p.z,o.x-p.x)))+(type=='pose'?.35:0);if(s<bs){bs=s;b={type,x:o.x,z:o.z,y:o.y,label};if(o.id!==undefined)b.id=o.id}};
   for(const l of W.loot)if(l.got){ // an empty frame can still be filled
     if(l.state=='empty'&&MH.games){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5;if((p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,'paint','Hang a copy',1.15,fx,fz)}}
-  else if(needsPhoto(l)){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5,ready=W.sketch&&W.sketch.id==l.id;if((ready||W.photo!==l.id)&&(p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,ready?'cut':'photo',!ready?'Take a photo':full?'Your bag is full':'Swap it',1.15,fx,fz)}
+  else if(needsPhoto(l)){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5,ready=sketchOf(W,l.id);if((ready||W.photo!==l.id)&&(p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,ready?'cut':'photo',!ready?'Take a photo':full?'Your bag is full':'Swap it',1.15,fx,fz)}
   else{
     const Take=full?'Your bag is full':'Take';
     if(l.k=='f'){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5;if((p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,'loot',Take,1.15,fx,fz)}
@@ -401,6 +454,9 @@ function near(W){
   return b}
 // ---------- the van ----------
 // On the big maps nothing counts until it lies in the van: p.bag holds loot ids, W.cap is how many fit.
+// Finished drawings wait in W.sketches by loot id until they hang on the wall, so drawing another painting loses none.
+// W.sketch is the one to use next: the newest that is not hung yet.
+const sketchOf=(W,id)=>W.sketch&&W.sketch.id==id?W.sketch:W.sketches[id]||null;
 const needsPhoto=l=>l.master&&!!MH.games;
 function full(W){if(!W.van||W.p.bag.length<W.cap)return false;say(W,'Your bag is full. Throw it all in the van first.',2);return true}
 function vanAct(W){const p=W.p;
@@ -419,16 +475,17 @@ const gameFor=l=>{const g=MH.games;if(!g||!g.pick||!l||l.k=='S')return null;cons
 const rank=W=>W.L.main?3:W.i; // the big maps are open from the start, so their games are of middling difficulty
 const ease=W=>clamp(.55-rank(W)*.08+lv(W,'talon')*.2,0,1);
 const copyJob=(W,l)=>W.job={id:l.id,game:'copycat',step:'copy',seed:l.seed,ease:ease(W)};
-function cancelJob(W){W.job=null}
-function jobNoise(W,r){if(W.job&&r>0)noise(W,W.p.x,W.p.z,Math.min(7,+r),r>2)}
+function cancelJob(W){if(W.job&&W.job.step=='jail')return tryJail(W,-1);W.job=null} // no peeking: giving up in the cell costs a try
+function jobNoise(W,r){if(W.job&&W.job.step!='sketch'&&r>0)noise(W,W.p.x,W.p.z,Math.min(7,+r),r>2)}
 function finishJob(W,score,extra){
-  const j=W.job;if(!j||W.status!='play'||typeof score!='number'||score!==score)return;const l=W.loot[j.id];
+  const j=W.job;if(!j||W.status!='play'||typeof score!='number'||score!==score)return;if(j.step=='jail')return tryJail(W,score);const l=W.loot[j.id];
   if(score<0){if(j.step!='photo'&&j.step!='sketch')jobNoise(W,5.5);W.job=null;sfx(W,'miss');say(W,j.step=='photo'?'All thumb. Try the photo again.':j.step=='sketch'?'The paper tore. Try again.':j.step=='cut'?'RIP! That was loud. The painting is still up.':j.step=='copy'?'The copy is ruined, and the frame is still empty.':'It slipped, and everyone heard it.');return}
-  score=Math.min(1,score);const x=extra||{},art=x=>({picks:Array.isArray(x.picks)?x.picks.slice(0,5):[],tilt:clamp(+x.tilt||0,-.6,.6)});
+  score=Math.min(1,score);const x=extra||{},art=x=>({picks:Array.isArray(x.picks)?x.picks.slice(0,5):[],tilt:clamp(+x.tilt||0,-.6,.6),draw:typeof x.draw=='string'&&/^[A-Za-z0-9_-]{1,3000}$/.test(x.draw)?x.draw:null});
   if(j.step=='photo'){W.job=null;if(l.got)return;W.photo=l.id;W.photoQ=score;sfx(W,'click');ev(W,'photo',{id:l.id,score});say(W,'Got the photo. Now find a bathroom, shut the door and draw it.');return}
-  if(j.step=='sketch'){W.job=null;if(!W.p.stall||W.photo!==l.id)return;W.photo=null;W.sketch=Object.assign({id:l.id,score},art(x));sfx(W,'click');ev(W,'sketch',{id:l.id,score});say(W,score>=.7?'That could fool its own mother. Go and swap it.':score>=.4?'Not bad. From far away. Go and swap it.':'Is that a potato? Oh well. Go and swap it.');return}
-  if(j.step=='cut'){if(l.got||!W.sketch||W.sketch.id!=l.id||full(W)){W.job=null;return}if(score<.4)jobNoise(W,3.4);W.job=null;const s=W.sketch,b=Math.round(l.v*.25*s.score/5)*5;W.sketch=null;
-    l.state='fake';l.fake={score:s.score,picks:s.picks,tilt:s.tilt};l.bonus=b;got(W,l);return}
+  if(j.step=='sketch'){W.job=null;if(l.got)return;if(W.photo===l.id)W.photo=null;W.sketch=W.sketches[l.id]=Object.assign({id:l.id,score},art(x));sfx(W,'click');ev(W,'sketch',{id:l.id,score});say(W,score>=.7?'That could fool its own mother. Go and swap it.':score>=.4?'Not bad. From far away. Go and swap it.':'Is that a potato? Oh well. Go and swap it.');return}
+  if(j.step=='cut'){const s=sketchOf(W,l.id);if(l.got||!s||full(W)){W.job=null;return}if(score<.4)jobNoise(W,3.4);W.job=null;const b=Math.round(l.v*.25*s.score/5)*5;
+    delete W.sketches[l.id];if(W.sketch===s)W.sketch=Object.values(W.sketches).pop()||null;
+    l.state='fake';l.fake={score:s.score,picks:s.picks,tilt:s.tilt,draw:s.draw};l.bonus=b;got(W,l);return}
   if(score<.4)jobNoise(W,3.4);W.job=null;
   if(j.step=='grab'){if(l.got)return;l.state='empty';got(W,l);copyJob(W,l);return}
   if(j.step=='copy'){if(l.state!='empty')return}else if(l.got)return;
@@ -450,37 +507,39 @@ function act(W){
   if(c){const l=W.loot[c.id];if(Math.abs(adiff(c.a,c.n))<c.w){c.i++;l.dial=c.i;sfx(W,'click');if(c.i>=3){W.crack=null;got(W,l)}else{c.sp*=-1.12;c.n=c.a+Math.sign(c.sp)*Math.PI*(.6+rnd(W)*.7)}}
     else{sfx(W,'miss');c.i=l.dial=Math.max(0,c.i-1);noise(W,p.x,p.z,3.2,true);say(W,'The dial slipped, and that was loud.',2)}return}
   if(p.pose){p.pose=p.cover=false;return}
-  const n=near(W);if(!n)return;
+  if(W.arrest&&W.arrest.phase!='cell')return hurry(W);const n=near(W);if(!n)return;
+  if(n.type=='jail'){W.job={id:'jail',game:'jailbreak',step:'jail',seed:W.arrest.seed,ease:0,level:0,tries:W.arrest.tries};return}
   if((n.type=='loot'||n.type=='safe'||n.type=='cut')&&full(W))return;
   if(n.type=='van')return vanAct(W);
   if(n.type=='stall'){if(p.stall)return leave(W);const s=W.stalls[n.id];p.stall=s;p.on=null;strike(W,true);s.shut=true;p.poseT=0;p.vx=p.vz=0;sfx(W,'door');ev(W,'stall',{i:n.id});return}
   const job=(game,step,more)=>{const l=W.loot[n.id];W.job=Object.assign({id:l.id,game,step,seed:l.seed,ease:ease(W)},more)};
-  if(n.type=='photo')return job('snap','photo');if(n.type=='sketch')return job('sketch','sketch',{photo:W.photoQ});if(n.type=='cut')return job('cut','cut',{picks:W.sketch.picks});
+  if(n.type=='photo')return job('snap','photo');if(n.type=='sketch')return job('sketch','sketch',{photo:W.photoQ});if(n.type=='cut'){const s=sketchOf(W,n.id);return job('cut','cut',{picks:s.picks,tilt:s.tilt,draw:s.draw})}
   if(n.type=='paint')copyJob(W,W.loot[n.id]);
   if(n.type=='loot'){const l=W.loot[n.id],game=gameFor(l);if(game!==null)W.job={id:l.id,game,step:l.k=='f'?'grab':'take',seed:l.seed,ease:ease(W)}}
   if(n.type=='safe')W.crack={id:n.id,a:0,n:2.4,w:.3+lv(W,'talon')*.09,i:W.loot[n.id].dial||0,sp:2.4+rank(W)*.1}; // finished notches are remembered
   if(n.type=='switch'){W.power=false;sfx(W,'click');sfx(W,'beam');say(W,'The steady beam is down.');beams(W)}
   if(n.type=='pose'){p.on=W.plinths.find(o=>o.x==n.x&&o.z==n.z);strike(W);p.pose=true;p.poseT=0;sfx(W,'click')}}
-function toss(W,yaw){const p=W.p;if(W.status!='play'||!W.throwN||p.pose||p.stall||W.crack||W.job||!ready(W,'toss'))return;
+function toss(W,yaw){const p=W.p;if(W.status!='play'||!W.throwN||W.arrest||p.pose||p.stall||W.crack||W.job||!ready(W,'toss'))return;
   const a=yaw===undefined||yaw===null?p.a:yaw;let x=p.x,z=p.z;for(let d=0;d<5.2;d+=.1){const nx=p.x+Math.cos(a)*d,nz=p.z+Math.sin(a)*d;if(solid(W,Math.floor(nx),Math.floor(nz)))break;x=nx;z=nz}
   W.throwN--;W.thrown.push({x:p.x,z:p.z,y:p.y+.7,t:0,x0:p.x,z0:p.z,y0:p.y+.7,x1:x,z1:z,y1:floorY(W,x,z)+.08})}
-function smoke(W){const p=W.p;if(W.status!='play'||!W.smokeN||!ready(W,'smoke'))return;W.smokeN--;W.clouds.push({x:p.x,z:p.z,y:floorY(W,p.x,p.z),t:4.5});sfx(W,'puff');
+function smoke(W){const p=W.p;if(W.status!='play'||!W.smokeN||W.arrest||!ready(W,'smoke'))return;W.smokeN--;W.clouds.push({x:p.x,z:p.z,y:floorY(W,p.x,p.z),t:4.5});sfx(W,'puff');
   let n=0;for(const o of W.gs)if(o.st!='patrol'&&dist(o,p)<6){o.daze=o.st=='chase'?1.6:.8;o.grab=0;if(o.st=='chase'){n++;hunt(W,o,{x:p.x,z:p.z})}}
   if(n)say(W,'They cannot see through the smoke. Go, they will search here first.')}
 
 // ---------- one tick ----------
 function tick(W,dt,inp){
-  const p=W.p;W.t+=dt;for(const k in W.cd)if(W.cd[k]>0&&!(k=='jump'&&(p.air||p.vy)))W.cd[k]=Math.max(0,W.cd[k]-dt);beams(W);magpie(W,dt,inp);
-  const n=inp.hold&&!p.pose&&!W.crack&&!W.job?near(W):null;
+  const p=W.p;W.t+=dt;for(const k in W.cd)if(W.cd[k]>0)W.cd[k]=Math.max(0,W.cd[k]-dt);if(W.job&&W.job.step=='sketch')W.drawT+=dt;beams(W);if(W.calmT>0)W.calmT=Math.max(0,W.calmT-dt);if(W.jail&&W.jail.open&&!W.arrest&&W.calmT<CALM-1.5)W.jail.open=false;
+  const was=W.arrest;if(was)haul(W,dt);else magpie(W,dt,inp);
+  const n=inp.hold&&!was&&!p.pose&&!W.crack&&!W.job?near(W):null;
   if(n&&n.type=='loot'&&gameFor(W.loot[n.id])===null){if(p._tid!==n.id){p._tid=n.id;p.taking=0}p.taking+=dt/(.85-.2*lv(W,'talon'));if(p.taking>=1){if(full(W))p.taking=0;else got(W,W.loot[n.id])}}else p.taking=Math.max(0,p.taking-dt*4);
   if(W.crack)W.crack.a+=W.crack.sp*dt;
-  if(W.keyAt&&!W.key&&dist(W.keyAt,p)<.75&&Math.abs(W.keyAt.y-p.y)<.7){W.key=true;sfx(W,'key');say(W,'You have the key. Which door does it fit?')}
-  if(!W._open)for(const d of W.doors)if(dist(d,p)<1.35&&Math.abs(d.y-p.y)<.7){if(W.key){W._open=true;W.doors.forEach(e=>e.open=true);sfx(W,'door');say(W,'The door is open.');break}else{say(W,'Locked. There is a key somewhere.',4);break}}
+  if(W.keyAt&&!W.key&&!was&&dist(W.keyAt,p)<.75&&Math.abs(W.keyAt.y-p.y)<.7){W.key=true;sfx(W,'key');say(W,'You have the key. Which door does it fit?')}
+  if(!W._open&&!was)for(const d of W.doors)if(dist(d,p)<1.35&&Math.abs(d.y-p.y)<.7){if(W.key){W._open=true;W.doors.forEach(e=>e.open=true);sfx(W,'door');say(W,'The door is open.');break}else{say(W,'Locked. There is a key somewhere.',4);break}}
   W._nt=(W._nt||0)+dt;const look=W._nt>=.1;if(look)W._nt-=.1;
-  for(const o of W.gs){if(look&&o.kind=='owl')notice(W,o);guard(W,o,dt);if(W.status!='play')return}
+  for(const o of W.gs){if(o.carry)continue;if(look&&o.kind=='owl')notice(W,o);guard(W,o,dt);if(W.status!='play')return}
   for(const c of W.cams){c.a=c.a0+Math.sin(W.t*.7)*.75;c.cool=Math.max(0,c.cool-dt);
-    if(!c.cool&&!(p.pose&&p.cover)&&sees(W,c,p)){c.sus+=dt/1.1;if(c.sus>=1){c.cool=5;c.sus=0;alarm(W,'The mechanical eye saw you. Wardens are coming.')}}else c.sus=Math.max(0,c.sus-dt)}
-  for(const l of W.las){l.cool-=dt;if(!l.on||l.cool>0||p.air>.4||Math.abs(l.y-p.y)>.9)continue;
+    if(!c.cool&&!W.arrest&&!(W.calmT>0)&&!((p.pose||p.stall)&&p.cover)&&sees(W,c,p)){c.sus+=dt/1.1;if(c.sus>=1){c.cool=5;c.sus=0;alarm(W,'The mechanical eye saw you. Wardens are coming.')}}else c.sus=Math.max(0,c.sus-dt)}
+  for(const l of W.las){l.cool-=dt;if(!l.on||W.arrest||l.cool>0||p.air>.4||Math.abs(l.y-p.y)>.9)continue;
     const vx=l.x2-l.x1,vz=l.z2-l.z1,k=clamp(((p.x-l.x1)*vx+(p.z-l.z1)*vz)/(vx*vx+vz*vz),0,1);
     if(Math.hypot(l.x1+vx*k-p.x,l.z1+vz*k-p.z)<.22){l.cool=2.5;sfx(W,'beam');alarm(W,'You broke a beam. Wardens are coming.')}}
   for(const q of W.thrown){q.t=Math.min(1,q.t+dt/.5);q.x=q.x0+(q.x1-q.x0)*q.t;q.z=q.z0+(q.z1-q.z0)*q.t;q.y=q.y0+(q.y1-q.y0)*q.t+Math.sin(q.t*Math.PI)*.9;if(q.t>=1){sfx(W,'clink');noise(W,q.x1,q.z1,6.5,true)}}
@@ -491,9 +550,10 @@ function tick(W,dt,inp){
   if(!W.van&&dist(W.ex,p)<.85&&Math.abs(W.ex.y-p.y)<.7){if(W.loot.find(l=>l.prize).got){W.status='won';sfx(W,'win');ev(W,'won')}else say(W,'Not without the prize: '+W.L.prize+'.',5)}}
 const NONE={mx:0,mz:0,sneak:false,hold:false};
 function step(W,dt,inp){dt=clamp(dt||0,0,.1);const n=Math.max(1,Math.ceil(dt/.034));for(let i=0;i<n&&W.status=='play';i++)tick(W,dt/n,inp||NONE)}
-function result(W){const taken=W.loot.filter(l=>W.van?l.van:l.got).length,total=W.loot.length,unseen=!W.seen,fast=W.t<W.L.par;
-  return{stars:1+(taken==total?1:0)+(unseen?1:0),cash:W.cash,taken,total,unseen,fast,sum:W.cash+(unseen?150:0)+(fast?100:0)}}
-MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,
+function result(W){const taken=W.loot.filter(l=>W.van?l.van:l.got).length,total=W.loot.length,unseen=!W.seen,fast=W.t-W.drawT<W.L.par; // time at the drawing board does not count
+  const jail=W.escaped?150:0; // breaking out is worth something
+  return{stars:1+(taken==total?1:0)+(unseen?1:0),cash:W.cash,taken,total,unseen,fast,escaped:W.escaped,jail,sum:W.cash+(unseen?150:0)+(fast?100:0)+jail}}
+MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,inStall,frontOf,jailFront,
   // extras for tests
   route,sees,walkable,adiff,clear,push, // clear(W,a,b,false) ignores floor levels, push(W,p) slides p out of walls
   K:{WALK,SNEAK,RAD,FOOT,BEAM,BEAMON,GRAB,PEER,JV,JG}};

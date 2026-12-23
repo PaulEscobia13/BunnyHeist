@@ -18,7 +18,7 @@ To stop it, press Ctrl+C. To use another port:
 - Windows PowerShell: `$env:PORT=8090; node server.js`
 - Mac or Linux: `PORT=8090 node server.js`
 
-Opening `index.html` by double-clicking it still works, but only for the solo game.
+Opening `index.html` by double-clicking it, or putting the files on a plain web host such as GitHub Pages, still works for one player, as the thief or as the guard. Only rounds with other people need this server.
 
 ## 2. With friends on the same Wi-Fi
 
@@ -130,6 +130,8 @@ If you forget `TRUST_PROXY=1` behind a proxy, everyone seems to come from one ad
 
 - **Restarting ends the matches being played.** Update when it is quiet: copy the new files, then `sudo systemctl restart dibs`.
 - **What is kept:** nothing is written to disk by the game. Names and addresses stay in memory only while needed, and the log has neither. Caddy, nginx or your host may keep their own logs.
+- **Players:** a round needs 2 to 8 people. Every thief and every Sergeant is a person; the computer only plays the visitors. Somebody who loses the connection has 30 seconds to come back. After that, or when they leave, the round goes on without them, and ends when all thieves or all Sergeants are gone.
+- **Drawings:** a player's own sketch travels as a text of at most 3000 characters, once to each player who can see it. The server takes messages of up to 4 KB. Of those over 1 KB a player may send 6 at once and then 12 a minute; more are refused, and a flood ends the connection. Drawings are gone when the round is over.
 - **Names:** players choose their own names and strangers in quick-join rooms can see them. There is no chat and no word filter.
 - **Big attacks:** the server limits what each visitor can do, but it cannot stop a very large flood. Your hosting company or a protection service in front has to do that.
 - **Keep it fresh:** now and then run `sudo apt upgrade` to update Node and Caddy.

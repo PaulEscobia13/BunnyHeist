@@ -1,15 +1,24 @@
 // BunnyHeist: online play, the team mode. Pure logic: no rendering, no network. Needs core.js first.
 //
-// MH.party.create({level,time,seed,players:[{pid,name,who,bot}],fill}) -> G    level is an index into MH.LEVELS: 6 or 7, the two
+// In a real round every thief and every Sergeant is a person, and the computer plays the visitors only. Thieves or Sergeants played by
+// the computer exist for MH.net.solo (solo:true) and for tests (fill, or bot:true).
+// MH.party.create({level,time,seed,players:[{pid,name,who,bot}],fill,solo}) -> G    level is an index into MH.LEVELS: 6 or 7, the two
 //     big museums (MAPS lists them), or 1..5 for tests; time is 'day' or 'night'. Left out, both are drawn from the seed
-//   step(G,dt)  over(G)  results(G)  setBot(G,pid,on)
+//   step(G,dt)  over(G)  results(G)  setBot(G,pid,on) (for tests)
+//   away(G,pid,on)   somebody lost the connection (true) or is back (false): meanwhile the bunny potters about like a visitor
+//   leave(G,pid)     somebody is gone for good: the loot in that bag goes back, the quota gets fairer, and a round with one side empty ends ('left')
 //   input(G,pid,{mx,mz,a,sneak,seq})   speed follows the length of (mx,mz): send MH.party.STROLL (.6) to walk like a visitor and 1 to run
 //   action(G,pid,{type,...}) -> true if it was allowed
 //     jump (refused in the air, posing, locked up, stunned or busy), act (does whatever near() offers), stop, gaze, sit, pose, chat, photo, whistle {id: bunny, optional}, noise {r}, cancel,
-//     eat (at the food truck), phone {cam: number or null} (Sergeants: watch a camera, standing still, 12 s at most),
-//     job {step,score,picks,tilt}: the result of a mini-game. picks is a string, one letter a shape, see picks() below
-//   viewFor(G,pid,common(G)) -> compact snapshot holding only what that player may know. This is what to send. The third
+//     eat (at the food truck), phone {cam: number or null} (Sergeants: watch a camera, standing still, 12 s at most; at the desk of the
+//     security room, near() type 'desk', for as long as you like: null, act, jump or walking gets up),
+//     shout (over a shoulder or behind bars), act with a thief on the shoulder: throw in at the cell door, elsewhere put down (1.5 s),
+//     job {step,score,picks,tilt,draw}: the result of a mini-game. picks is a string, one letter a shape, see picks() below. draw is the
+//     player's own drawing (step 'sketch'), 1 to 3000 characters A-Z a-z 0-9 _ -: it is what hangs on the wall after the swap
+//   viewFor(G,pid,common(G),have) -> compact snapshot holding only what that player may know. This is what to send. The third
 //     argument may be left out: it saves work when several views of the same moment are made.
+//     have is a Set you keep for each connection: a drawing is long, so it is sent once and its number remembered there. Empty it when
+//     somebody comes back. Without have every view holds all the drawings that player can see.
 //   snapshot(G) -> everything, secrets included, for tests and replays. viewFor(snapshot,pid) works too.
 //   apply(view,snap) -> view (pass {} the first time): easy to read state for rendering, see the bottom of this file
 //   move(W,p,input,dt), leap(p), fall(p,dt): the movement step itself and jumping, for prediction on the client. p.air is the height
@@ -18,20 +27,29 @@ window.MH=window.MH||{};
 (function(){
 'use strict';
 const C=MH.core,{WALK,SNEAK}=C.K,adiff=C.adiff,TAU=Math.PI*2;
-const STROLL=.6,ROUND=300,LONG=420,LEAP=5.1,GRAV=18.5,WAIT={jump:1.2,whistle:4,wrong:8,phone:10,look:12}; // seconds before you may do it again; look is how long the phone stays out. And the big museums get a longer round. A jump takes .55 s and is .7 high
-const REACH=2.8,WHISTLES=3,TRAIL=20;
+const STROLL=.6,ROUND=300,LONG=420,LEAP=5.1,GRAV=18.5,WAIT={jump:0,whistle:4,wrong:8,phone:10,look:12}; // seconds before you may do it again (jump again the moment you land); look is how long the phone stays out. And the big museums get a longer round. A jump takes .55 s and is .7 high
+// The jail: seconds a guard can carry somebody, the least a try at breaking out takes, the wait before the next one, how long a lone thief
+// sits before the rusty door gives way (once), the last chance when all are in, and how fast one walks with a bunny over the shoulder.
+const JAIL={carry:35,least:5.5,rest:6,rust:45,last:30,slow:.8,fly:.7};
+const QUEUE=20,REACH=2.8,WHISTLES=3,TRAIL=20;
 const WHO=['dibs','pudge','noodle','patches','crumb','moth','mumbles'],HUES=4,LOOKN=7*4;
 const NAMES=['Bramble','Button','Clover','Pickle','Mabel','Thimble','Biscuit','Fern','Waffle','Juniper','Socks','Turnip'];
-const ST={idle:0,gaze:1,lean:2,sit:3,pose:4,chat:5,laugh:6,stare:7,climb:8,inspect:9,whistle:10,stun:11,photo:12,phone:13,eat:14,throw:15,knock:16,stall:17},STN=Object.keys(ST);
+const ST={idle:0,gaze:1,lean:2,sit:3,pose:4,chat:5,laugh:6,stare:7,climb:8,inspect:9,whistle:10,stun:11,photo:12,phone:13,eat:14,throw:15,knock:16,stall:17,carried:18,jailed:19,thrown:20},STN=Object.keys(ST);
 const CROWD={2:10,3:12,4:15,5:18,6:18,7:21,8:24}; // computer visitors, by number of players: enough cover for every thief
 const CROWDS={2:14,3:16,4:19,5:22,6:23,7:25,8:27}; // and in the big museums
 // How each table is balanced, by Sergeants then thieves: the quota, then in seconds how long paint takes to dry,
 // how long loot must sit in a basket before it is safe, how long the cupboard stays shut, and how long an inspection takes.
 const BAL={1:{1:[6,36,35,15,2],2:[9,43,35,15,2],3:[11,57,45,28,1.6],4:[12,64,80,40,1.2]},2:{3:[9,42,35,15,2],4:[10,58,38,17,2],5:[12,51,38,17,2],6:[12,65,45,25,2]}};
 // The same for the big museums, and how the quota differs from museum to museum and from day to night.
-const BIG={1:{1:[9,38,35,20,2],2:[17,48,35,22,2],3:[22,64,40,28,1.8],4:[25,82,45,34,1.5]},2:{3:[21,50,38,20,2],4:[23,58,38,22,2],5:[26,70,40,24,2],6:[28,80,42,26,1.7]}};
+const BIG={1:{1:[5,38,35,20,2],2:[10,48,35,22,2],3:[18,64,40,28,1.8],4:[22,82,45,34,1.5]},2:{3:[14,50,38,20,2],4:[18,58,38,22,2],5:[22,70,40,24,2],6:[24,80,42,26,1.7]}};
 // Which wing you get changes things a little too: points on the quota and seconds of drying, by number of players.
-const TWEAK={6:{day:{2:[1,-4],3:[0,4],8:[0,3]},night:{2:[1,-8],3:[1,0],6:[1,0],8:[1,2]}},7:{day:{3:[-1,0],4:[-1,0],5:[0,-2],6:[0,-7],7:[-1,0],8:[-1,0]},night:{2:[0,2],3:[0,-8],4:[-1,6],6:[-1,2]}}};
+const TWEAK={6:{day:{2:[0,-4],3:[1,4],6:[1,0],7:[-1,0],8:[0,3]},night:{2:[0,-8],4:[1,0],6:[2,0],8:[0,2]}},7:{day:{2:[-1,0],4:[-1,0],5:[-1,-2],6:[-1,-7],7:[-1,0],8:[-1,0]},night:{2:[-1,2],3:[0,-8],4:[-1,6],6:[-1,2],8:[1,0]}}};
+// Alone on this device (MH.net.solo): one person is the Sergeant and the computer plays the thieves. n is everybody but the visitors.
+// A small round is a shorter one, by number of players: with two of you, five minutes are plenty. PINS: how often a lone thief gets out of the jail for free.
+const LEN={2:300,3:360},PINS=1;
+const SOLO={6:{day:{n:4,len:360,crowd:19,bal:[17,64,40,28,1.8]},night:{n:4,len:360,crowd:19,bal:[18,64,40,28,1.8]}},7:{day:{n:4,len:360,crowd:19,bal:[14,64,40,28,1.8]},night:{n:4,len:360,crowd:19,bal:[14,70,40,28,1.8]}}};
+// The table for a team of any size: somebody may leave.
+const table=(big,ns,nt)=>{const T=(big?BIG:BAL)[ns],k=Object.keys(T).map(Number),m=clamp(nt,Math.min(...k),Math.max(...k)),b=(T[m]||T[k[0]]).slice();b[0]*=1+(nt-m)*(nt>m?.12:1/m);return b};
 // Extra places on each level (the big ones bring their own): two drop baskets and the broom cupboard.
 const PLACE={1:{b:[[8,1],[22,16]],c:[15,15]},2:{b:[[1,1],[25,12]],c:[7,16]},3:{b:[[1,1],[26,18]],c:[8,18]},4:{b:[[1,1],[11,18]],c:[28,13]},5:{b:[[4,1],[25,19]],c:[7,20]}};
 const spots=i=>Number.isInteger(i)&&i>0&&MH.LEVELS[i]?PLACE[i]||MH.LEVELS[i].party||null:null,MAPS=[6,7].filter(spots);if(!MAPS.length)MAPS.push(1,2,3,4,5);
@@ -43,6 +61,9 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v,dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),num=v
 const rnd=G=>{G.r=G.r+0x6D2B79F5|0;let t=Math.imul(G.r^G.r>>>15,1|G.r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const rr=(G,a,b)=>a+rnd(G)*(b-a),pickOne=(G,a)=>a[Math.floor(rnd(G)*a.length)];
 const shuffle=(G,a)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd(G)*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// A cubicle: c is its middle, (dx,dz) points out of the door, w wide and d deep. m makes it that much bigger all round.
+const out=(c,o)=>(o.x-c.x)*c.dx+(o.z-c.z)*c.dz,side=(c,o)=>Math.abs((o.x-c.x)*c.dz-(o.z-c.z)*c.dx),inStall=(c,o,m)=>side(c,o)<c.w/2+(m||0)&&Math.abs(out(c,o))<c.d/2+(m||0);
+const atDoor=(W,c,o)=>side(c,o)<c.w/2+.3&&out(c,o)>c.d/2&&out(c,o)<c.d/2+1.4&&same(W,c,o);
 const levelOf=(W,o)=>C.floorY(W,o.x,o.z),same=(W,a,b)=>Math.abs(levelOf(W,a)-levelOf(W,b))<.7;
 const clearTo=(W,a,b)=>C.clear(W,a,b,false);
 
@@ -54,11 +75,12 @@ function move(W,p,i,dt){
   const x0=p.x,z0=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;C.push(W,p);
   if(dt>0){const rx=(p.x-x0)/dt,rz=(p.z-z0)/dt,r=Math.hypot(rx,rz),v=Math.hypot(p.vx,p.vz);p.speed=Math.min(r,top);if(r<v){p.vx=rx;p.vz=rz}}
   if(m)turn(p,Math.atan2(mz,mx),dt*14);
-  if(W.stalls)for(const c of W.stalls)if(c.shut&&!(p.stall!==null&&p.stall!==undefined&&W.stalls[p.stall]===c)){const u=(p.x-c.x)*c.dx+(p.z-c.z)*c.dz,v=Math.abs((p.x-c.x)*c.dz-(p.z-c.z)*c.dx);if(v<.5&&u>-.5&&u<.78){p.x+=c.dx*(.78-u);p.z+=c.dz*(.78-u)}}
+  if(W.stalls)for(const c of W.stalls)if(c.shut&&!(p.stall!==null&&p.stall!==undefined&&W.stalls[p.stall]===c)){const u=out(c,p),far=c.d/2+.28;if(side(c,p)<c.w/2&&u>-c.d/2&&u<far){p.x+=c.dx*(far-u);p.z+=c.dz*(far-u)}} // a shut door keeps everybody else out
+  if(W.jail&&!p.held&&inStall(W.jail,p)){const c=W.jail,u=c.d/2+.28-out(c,p);p.x+=c.dx*u;p.z+=c.dz*u} // only prisoners are inside
   if(p.on&&Math.hypot(p.x-p.on.x,p.z-p.on.z)>.74)p.on=null;
   fall(p,dt)}
-function leap(p){if(p.air>0||p.vy||p.hop>0||p.st===ST.pose)return false;p.vy=LEAP;return true}
-function fall(p,dt){if(p.hop>0)p.hop=Math.max(0,p.hop-dt);if(!p.vy&&!(p.air>0))return;p.air=(p.air||0)+p.vy*dt-GRAV/2*dt*dt;p.vy-=GRAV*dt;if(p.air<=0){p.air=p.vy=0;p.hop=WAIT.jump;p.land=true}}
+function leap(p){if(p.air>0||p.vy||p.st===ST.pose)return false;p.vy=LEAP;return true}
+function fall(p,dt){if(!p.vy&&!(p.air>0))return;p.air=(p.air||0)+p.vy*dt-GRAV/2*dt*dt;p.vy-=GRAV*dt;if(p.air<=0){p.air=p.vy=0;p.land=true}}
 const turn=(p,a,m)=>{p.a+=clamp(adiff(p.a,a),-m,m)};
 
 // ---------- setting up ----------
@@ -66,35 +88,36 @@ function create(o){
   o=o||{};const G={r:(num(o.seed)?o.seed:Math.random()*2**31)|0,t:0,n:0,status:'play'};for(let i=0;i<4;i++)rnd(G);
   G.level=spots(o.level)?o.level:pickOne(G,MAPS);const big=G.level>5;
   G.time=o.time=='day'||o.time=='night'?o.time:big&&rnd(G)<.5?'day':'night';
-  const W=G.W=hall(G.level,G.time);G.len=G.left=roundOf(G.level);G.rq=99;
+  const W=G.W=hall(G.level,G.time);G.rq=99;
   const s=Math.floor(W.start.x)+Math.floor(W.start.z)*W.w,seen=new Set([s]),q=[s];
   for(const n of q){const x=n%W.w,z=(n/W.w)|0;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const m=n+dx+dz*W.w;if(!seen.has(m)&&C.walkable(W,x,z,dx,dz)){seen.add(m);q.push(m)}}}
   G.floor=q.map(n=>({x:n%W.w+.5,z:((n/W.w)|0)+.5}));
-  const pl=places(G.level);G.baskets=pl.baskets.map(b=>({...b,held:[]}));G.cup=pl.cup;
+  const pl=places(G.level,W);G.baskets=pl.baskets.map(b=>({...b,held:[]}));G.cup=pl.cup;
   // The big museums have a street: a van to throw the loot into instead of laundry baskets, a food truck, bathrooms and cameras.
-  const L=W.L;G.van=L.van?{x:W.ex.x,z:W.ex.z,held:[],n:0}:null;G.bagMax=G.van?3:1;G.stalls=W.stalls.map(c=>({x:c.x,z:c.z,dx:c.dx,dz:c.dz,e:null,t:0}));G.cctv=W.cctv;
-  G.eat=(L.eat||[]).map(([x,z])=>({x:x+.5,z:z+.5}));G.stalls.forEach(c=>{c.out={x:c.x+c.dx,z:c.z+c.dz}});G.inside=c=>!G.stalls.some(q=>dist(q,c)<.7)&&!(G.van&&dist(c,G.van)<1.5);
+  const L=W.L;G.van=L.van?{x:W.ex.x,z:W.ex.z,held:[],n:0}:null;G.bagMax=G.van?3:1;G.stalls=W.stalls.map(c=>({x:c.x,z:c.z,dx:c.dx,dz:c.dz,w:c.w,d:c.d,e:null,t:0}));G.cctv=W.cctv;
+  G.eat=(L.eat||[]).map(([x,z])=>({x:x+.5,z:z+.5}));G.stalls.forEach(c=>{c.out={x:c.x+c.dx*(c.d/2+.5),z:c.z+c.dz*(c.d/2+.5)}});G.inside=c=>!G.stalls.some(q=>inStall(q,c,.2))&&!(G.van&&dist(c,G.van)<1.5)&&!(W.jail&&inStall(W.jail,c,.2));G.jail=W.jail;G.jailT=0;G.last=null;
   G.loot=W.loot.map(l=>{const f=l.k=='f'?{x:l.x+l.nx*.55,z:l.z+l.nz*.55}:{x:l.x,z:l.z},e={id:l.id,k:l.k,x:l.x,z:l.z,nx:l.nx,nz:l.nz,seed:l.seed,name:l.n,face:f,master:!!l.master,worth:l.k=='S'||l.master?3:l.k=='f'?2:1,big:l.k!='f',state:'real',fake:null,at:0,by:null,trail:[],hot:0,found:0,rest:Math.round(rr(G,-6,6))};
     e.near=G.floor.filter(c=>reach(W,e,c));e.far=G.floor.filter(c=>{const d=dist(c,f);return d>1.3&&d<3.2&&(l.k!='f'||(c.x-f.x)*l.nx+(c.z-f.z)*l.nz>.8)&&same(W,c,e.near[0]||c)&&clearTo(W,c,f)});return e});
   G.floor=G.floor.filter(G.inside);G.sits=G.floor.filter(c=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>W.R[Math.floor(c.z)+b]?.[Math.floor(c.x)+a]=='#')&&!W.S[Math.floor(c.z)][Math.floor(c.x)]);
   // who is who
   const list=[],ids=new Set();for(const p of Array.isArray(o.players)?o.players.slice(0,8):[]){if(!p||p.pid===undefined||p.pid===null||ids.has(String(p.pid)))continue;ids.add(String(p.pid));list.push(p)}
-  const want=clamp(num(o.fill)?Math.floor(o.fill):5,2,8),free=shuffle(G,NAMES.slice());
+  const alone=o.solo===true&&SOLO[G.level]?SOLO[G.level][G.time]:null,want=alone?alone.n:num(o.fill)?clamp(Math.floor(o.fill),2,8):o.solo===true?5:0,free=shuffle(G,NAMES.slice());
   for(let i=1;list.length<want;i++)if(!ids.has('bot'+i))list.push({pid:'bot'+i,name:free.pop(),bot:true,want:'any'});
   const n=list.length,ns=n>5?2:1;
   const role=new Map(),left=()=>list.filter(p=>!role.has(p));
   // roles are drawn at random; nobody chooses. (want is for the tests: the server never passes it on.)
   const sg=[...left().filter(p=>p.want=='sergeant'),...shuffle(G,left().filter(p=>p.want!='sergeant'&&p.want!='thief')),...left().filter(p=>p.want=='thief')];
   for(const p of sg){if([...role.values()].filter(r=>r=='sergeant').length>=ns)break;if(!role.has(p))role.set(p,'sergeant')}
-  G.ents=[];G.used=new Set();
-  G.players=list.map(p=>({pid:p.pid,name:String(p.name||'Bunny').slice(0,32),who:p.who,role:role.get(p)||'thief',bot:!!p.bot,inp:{mx:0,mz:0,a:0,sneak:false},seq:0,e:null,job:null,hold:null,bag:[],photo:null,sketch:null,phone:null,phoneT:0,lookT:0,rang:0,coolMax:WAIT.whistle,vanN:0,whistles:WHISTLES,cool:0,stun:0,wrongT:-99,i:0,hopT:-9,eyes:false,mark:0,
-    pins:0,locked:false,lockT:0,out:false,heat:0,wet:0,study:{},look:{},checks:{},trails:[],clues:[],box:[],en:0,b:p.bot?{}:null,st:{stole:0,stashed:0,art:0,caught:0,right:0,wrong:0,found:0,freed:0,lost:0}}));
+  G.len=G.left=alone?alone.len:big&&LEN[n]||roundOf(G.level);
+  G.ents=[];G.used=new Set();G.nos=new Set();G.hung=new Map(); // the drawings that have been on a wall, by number
+  G.players=list.map(p=>({pid:p.pid,name:String(p.name||'Bunny').slice(0,32),who:p.who,role:role.get(p)||'thief',bot:!!p.bot,inp:{mx:0,mz:0,a:0,sneak:false},seq:0,e:null,job:null,hold:null,bag:[],photo:null,sketch:null,away:false,left:false,w:null,desk:false,from:null,lastCam:0,load:null,loadT:0,carrier:null,next:0,shoutT:-9,phone:null,phoneT:0,lookT:0,rang:0,coolMax:WAIT.whistle,vanN:0,whistles:WHISTLES,cool:0,stun:0,wrongT:-99,i:0,hopT:-9,tried:-9,sat:0,satT:-99,queue:0,eyes:false,mark:0,
+    pins:0,locked:false,lockT:0,out:false,heat:0,wet:0,study:{},look:{},checks:{},trails:[],clues:[],box:[],en:0,b:p.bot?{}:null,st:{stole:0,stashed:0,art:0,caught:0,right:0,wrong:0,found:0,freed:0,lost:0,threw:0,broke:0}}));
   G.players.forEach((p,i)=>{p.i=i});
-  const th=G.players.filter(p=>p.role=='thief'),bal=(big?BIG:BAL)[ns][th.length]||[9,50,35,15,2];
-  const tw=big&&TWEAK[G.level][G.time][n]||[0,0];
+  const th=G.players.filter(p=>p.role=='thief'),bal=alone?alone.bal:table(big,ns,th.length);
+  const tw=big&&!alone&&TWEAK[G.level][G.time][n]||[0,0];
   G.quota=num(o.quota)?o.quota:Math.min(bal[0]+(big?tw[0]:bal[0]<9?0:{1:n>5?-1:0,4:1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
   [G.dry,G.bank,G.shut,G.peer]=num(o.dry)?[o.dry,o.bank||35,o.shut||15,o.peer||2]:bal.slice(1);G.dry+=tw[1]; // after a theft your paws are covered in paint, and the whole team shares one towel
-  if(th.length==1)th[0].pins=1; // a lone thief has one hairpin
+  if(th.length==1)th[0].pins=G.jail?PINS:1; // nobody can let a lone thief out
   const looks=shuffle(G,Array.from({length:LOOKN},(_,i)=>[i%WHO.length,(i/WHO.length)|0]));let li=0;
   for(const p of G.players){const sgt=p.role=='sergeant';p.e=ent(G,sgt?[Math.max(0,WHO.indexOf(p.who)),0]:looks[li++%LOOKN],p);p.e.sgt=sgt;
     // one Sergeant starts at the door, a second one near the rope; thieves well away from them and from each other
@@ -102,25 +125,31 @@ function create(o){
     for(let k=0,b=-1;!sgt&&k<12;k++){const f=pickOne(G,G.floor),d=Math.min(9,dist(f,W.start),...G.players.filter(q=>q.e&&q!=p).map(q=>dist(q.e,f)));if(d>b){b=d;c=f}}
     place(G,p.e,c,sgt&&c==W.start?.5:.2)}
   // visitors repeat the thieves' looks, so that nobody is the only bunny of a kind
-  for(let i=0;i<(big?CROWDS:CROWD)[n];i++){const e=ent(G,i<li?looks[i]:looks[li++%LOOKN],null);e.tote=rnd(G)<.25;place(G,e,pickOne(G,G.floor),.2);e.n={do:'rest',t:rr(G,0,3),pace:rnd(G)<.5?1:rr(G,.84,1),next:null};G.ents.push(e)}
+  for(let i=0;i<(alone?alone.crowd:(big?CROWDS:CROWD)[n]);i++){const e=ent(G,i<li?looks[i]:looks[li++%LOOKN],null);e.tote=rnd(G)<.25;place(G,e,pickOne(G,G.floor),.2);e.n={do:'rest',t:rr(G,0,3),pace:rnd(G)<.5?1:rr(G,.84,1),next:null};G.ents.push(e)}
   for(const p of G.players)G.ents.push(p.e);shuffle(G,G.ents);zones(G);
-  G.nT=th.length;for(const p of G.players)seeArt(G,p);return G}
+  G.nS=ns;G.nT=th.length;for(const p of G.players)seeArt(G,p);G.solo=!!alone;rec(G,'start');return G}
+// js/replay.js, if it is there, films every round for the show at the end. What it keeps (G.rec) stays here until the round is over.
+function rec(G,what,dt){const R=MH.replay&&MH.replay.rec;if(!R||G.noRec)return null;try{return R[what](G,dt)}catch(e){G.noRec=true;if(typeof console!='undefined')console.error('replay',e);return null}}
 function hall(i,time){const W=C.create(i,undefined,time);W.gs=[];W.cams=[];W.las=[];W.power=false;W._open=true;W.doors.forEach(d=>d.open=true);W.keyAt=null;
   const L=W.L,m=L.master||[];for(const l of W.loot)l.master=m.some(([x,z])=>Math.floor(l.x)==x&&Math.floor(l.z)==z);
-  W.stalls=(L.wc||[]).map(c=>({x:Math.floor(c.x)+.5,z:Math.floor(c.z)+.5,dx:c.dx,dz:c.dz,y:C.floorY(W,Math.floor(c.x)+.5,Math.floor(c.z)+.5),shut:false}));
+  W.stalls=(L.wc||[]).map(c=>({x:c.x+.5,z:c.z+.5,dx:c.dx,dz:c.dz,w:c.w||1,d:c.d||1,y:C.floorY(W,c.x+.5,c.z+.5),shut:false}));
+  W.jail=W.jail||null;
+  W.desk=L.desk?{x:L.desk.x+.5,z:L.desk.z+.5,a:L.desk.a,y:C.floorY(W,L.desk.x+.5,L.desk.z+.5)}:null;
   W.cctv=(W.cctv&&W.cctv.length?W.cctv:(L.cctv||[]).map(c=>({x:c.x+.5,z:c.z+.5,a:c.a,n:c.n}))).map(c=>({...c,live:false}));return W}
 // Rough regions of the floor, for patrols: when was a Sergeant last there?
 const zoneOf=o=>Math.floor(o.x/8)+Math.floor(o.z/8)*9;
 function zones(G){const m=new Map();for(const c of G.floor){const k=zoneOf(c);if(!m.has(k))m.set(k,[]);m.get(k).push(c)}G.zones=new Map();
   for(const [k,f] of m){if(f.length<6)continue;const m={x:f.reduce((n,c)=>n+c.x,0)/f.length,z:f.reduce((n,c)=>n+c.z,0)/f.length};G.zones.set(k,{t:-30,c:f.reduce((a,b)=>dist(a,m)<dist(b,m)?a:b)})}}
-function places(i){const p=spots(i),at=([x,z])=>({x:x+.5,z:z+.5});return{baskets:MH.LEVELS[i].van?[]:p.b.map(at),cup:at(p.c)}}
+function places(i,W){const p=spots(i),at=([x,z])=>({x:x+.5,z:z+.5});return{baskets:MH.LEVELS[i].van?[]:p.b.map(at),cup:W&&W.jail?C.jailFront(W):at(p.c)}} // on the main maps: the floor in front of the bars
 function newId(G){let i;do i=1+Math.floor(rnd(G)*250);while(G.used.has(i));G.used.add(i);if(G.used.size>200)G.used=new Set([i,...G.ents.map(e=>e.id)]);return i}
-function ent(G,look,p){return{id:newId(G),who:look[0],hue:look[1],pl:p?p.pid:null,x:0,z:0,a:rr(G,0,TAU),vx:0,vz:0,speed:0,st:0,stT:0,on:null,face:null,sgt:false,tote:false,gone:false,nav:null,cry:0,air:0,vy:0,hop:0,land:false,stall:null,food:0}}
+function ent(G,look,p){return{id:newId(G),who:look[0],hue:look[1],pl:p?p.pid:null,x:0,z:0,a:rr(G,0,TAU),vx:0,vz:0,speed:0,st:0,stT:0,on:null,face:null,sgt:false,tote:false,gone:false,nav:null,cry:0,air:0,vy:0,land:false,stall:null,food:0,held:0}}
 function place(G,e,c,j){e.x=c.x+rr(G,-j,j);e.z=c.z+rr(G,-j,j);e.vx=e.vz=e.air=e.vy=0;C.push(G.W,e)}
 const reach=(W,l,c)=>{const f=l.face;if(l.k=='f'){if((c.x-f.x)*l.nx+(c.z-f.z)*l.nz<.02)return false}return dist(c,f)<(l.k=='f'?1.2:1.4)&&Math.abs(levelOf(W,c)-levelOf(W,{x:l.x+l.nx,z:l.z+l.nz}))<.7&&clearTo(W,c,l.k=='f'?f:{x:l.x+(c.x-l.x)*.45,z:l.z+(c.z-l.z)*.45})};
 const who=(G,pid)=>G.players.find(p=>p.pid===pid);
+const inside=p=>p.locked&&!p.carrier; // in the jail (or the broom cupboard)
 const free=p=>p.role=='thief'&&!p.locked&&!p.out;
-const hidden=e=>e.gone||e.stall!==null; // not to be seen by anybody
+const unseen=e=>e.gone||e.stall!==null; // not to be seen by anybody
+const hidden=e=>unseen(e)||e.held>0; // or in plain sight, but out of the game for now
 const full=(G,p)=>p.bag.length>=G.bagMax;
 const stores=G=>G.van?[G.van]:G.baskets;
 const stashed=G=>stores(G).reduce((n,b)=>n+b.held.reduce((m,h)=>m+G.loot[h.id].worth,0),0)+(G.banked||0);
@@ -134,24 +163,29 @@ function sound(G,x,z,r,t){r*=EARS[G.time];tellAll(G,t||'squeak',{x:r1(x),z:r1(z)
   for(const p of G.players)if(p.b&&p.role=='sergeant'&&dist(p.e,{x,z})<r)p.b.heard={x,z,t:G.t,rope:t=='rope'}}
 function thud(G,p){const e=p.e,r=(e.speed>2.75?5:3.4)*EARS[G.time];tellAll(G,'thud',{x:r1(e.x),z:r1(e.z)},q=>q!=p&&!q.locked&&dist(q.e,e)<r);
   if(p.role=='thief')for(const q of guards(G))if(q.b&&!q.b.heard&&dist(q.e,e)<r)q.b.heard={x:e.x,z:e.z,t:G.t}}
-const ear=(G,p)=>p.locked?G.cup:p.e;
+const ear=(G,p)=>p.locked&&!G.jail?G.cup:p.e;
 
 // ---------- what can this player do here? ----------
 function near(G,p){
   const W=G.W,e=p.e;if(G.status!='play'||p.out||p.stun>0||p.job||p.hold)return null;
   if(p.role=='thief'){
+    if(G.jail&&p.locked)return p.carrier||p.lockT<1||G.t<p.next?null:{type:'jail',label:'Break out'};
     if(p.locked)return p.pins>0&&p.lockT>12?{type:'pick',label:'Pick the lock'}:null;
     if(e.stall!==null)return p.photo!==null&&!p.sketch?{type:'sketch',id:p.photo,label:'Sketch it'}:{type:'stall',id:e.stall,label:'Open the door'};
     if(e.air>0)return null;
     if(G.van){const d=dist(G.van,e);
       if(p.bag.length&&d<2.2&&clearTo(W,e,G.van))return{type:'van',id:0,label:'Throw it in'};
       if(!p.bag.length&&ropeDown(G)&&d<1.3)return{type:'van',id:1,label:'Drive off'};
-      const i=G.stalls.findIndex(c=>!c.e&&dist(c,e)<.75);if(i>=0)return{type:'stall',id:i,label:'Shut the door'}}
+      const i=G.stalls.findIndex(c=>!c.e&&inStall(c,e));if(i>=0)return{type:'stall',id:i,label:'Shut the door'}}
     if(p.bag.length&&G.baskets.some(b=>dist(b,e)<1.3&&same(W,b,e)))return{type:'stash',label:'Drop it in the basket'};
     if(!G.van&&ropeDown(G)&&dist(W.ex,e)<1.1&&same(W,W.ex,e))return{type:'escape',label:'Climb the rope'};
-    if(dist(G.cup,e)<1.5&&same(W,G.cup,e)&&G.players.some(q=>q.locked&&q.lockT>G.shut))return{type:'free',label:'Let your friend out'};
+    if(dist(G.cup,e)<1.5&&same(W,G.cup,e)&&G.players.some(q=>inside(q)&&q.lockT>G.shut))return{type:'free',label:'Let your friend out'};
   }
-  if(p.role=='sergeant'){const c=G.stalls.findIndex(c=>c.e&&dist(c.out,e)<1.1);if(c>=0)return{type:'knock',id:c,label:'Knock'};
+  if(p.load)return dist(G.cup,e)<1.5&&same(W,G.cup,e)?{type:'throw',label:'Throw them in'}:null;
+  if(p.role=='sergeant'){if(e.stall!==null)return{type:'stall',id:e.stall,label:'Open the door'};
+    const i=G.van&&G.t>=p.queue?G.stalls.findIndex(c=>!c.e&&inStall(c,e)):-1;if(i>=0)return{type:'stall',id:i,label:'Shut the door'}; // a guard may need a cubicle too, or wait in one
+    if(p.desk)return{type:'desk',label:'Get up'};if(W.desk&&dist(W.desk,e)<1.2&&same(W,W.desk,e)&&!(e.air>0)&&!G.players.some(q=>q.desk))return{type:'desk',label:'Watch the cameras'};
+    const c=G.stalls.findIndex(c=>c.e&&atDoor(W,c,e));if(c>=0)return{type:'knock',id:c,label:'Knock'};
     const b=G.baskets.findIndex(b=>dist(b,e)<1.3&&same(W,b,e));if(b>=0)return{type:'search',id:b,label:'Search the basket'}}
   let best=null,bs=9;for(const l of G.loot){if(!reach(W,l,e))continue;const s=dist(e,l.face)-.35*Math.cos(adiff(e.a,Math.atan2(l.z-e.z,l.x-e.x)));if(s>=bs)continue;
     let n=null;if(p.role=='sergeant')n={type:'inspect',id:l.id,label:'Inspect it'};
@@ -166,42 +200,59 @@ function near(G,p){
 
 // ---------- actions ----------
 const canEat=(G,e)=>G.eat.some(c=>dist(c,e)<1.1);
-function shutIn(G,e,i){const c=G.stalls[i];c.e=e;c.t=G.t;G.W.stalls[i].shut=true;e.stall=i;e.x=c.x;e.z=c.z;e.nav=null;begin(G,e,ST.stall);e.a=Math.atan2(c.dz,c.dx)}
+function shutIn(G,e,i){const c=G.stalls[i];c.e=e;c.t=G.t;G.W.stalls[i].shut=true;e.stall=i;e.nav=null;tuck(c,e);begin(G,e,ST.stall);e.a=Math.atan2(c.dz,c.dx)}
+// in from the door and the walls, but not to the very middle: nobody likes being tugged
+function tuck(c,e){const u=out(c,e),v=(e.x-c.x)*c.dz-(e.z-c.z)*c.dx,a=Math.max(0,c.d/2-.4),b=Math.max(0,c.w/2-.4),U=clamp(u,-a,a),V=clamp(v,-b,b);e.x=c.x+c.dx*U+c.dz*V;e.z=c.z+c.dz*U-c.dx*V;e.vx=e.vz=0}
 function openUp(G,e){if(e.stall===null)return;const c=G.stalls[e.stall];c.e=null;G.W.stalls[e.stall].shut=false;e.stall=null;rest(e)}
 // A camera shows what is in front of it, when the light is on. Everyone can see the light.
 const camSees=(G,i,q)=>{const c=G.cctv[i],d=dist(c,q);return d<12&&Math.abs(adiff(c.a,Math.atan2(q.z-c.z,q.x-c.x)))<1&&clearTo(G.W,q,c)};
 const watching=G=>[...new Set(G.players.filter(p=>p.phone!==null).map(p=>p.phone))].sort((a,b)=>a-b);
-const holdFor=(G,t)=>t=='inspect'?G.peer:HOLD[t],HOLD={van:1.1,drive:2.4,knock:2,search:2,free:2.5,stash:.7,escape:2.2,pick:6},LOOKS={van:ST.throw,drive:ST.climb,knock:ST.knock,inspect:ST.inspect,search:ST.inspect,free:ST.lean,stash:ST.lean,escape:ST.climb,pick:ST.lean};
+const holdFor=(G,t)=>t=='inspect'?G.peer:HOLD[t],HOLD={throw:.6,drop:1.5,van:1.1,drive:2.4,knock:2,search:2,free:2.5,stash:.7,escape:2.2,pick:6},LOOKS={throw:ST.throw,drop:ST.lean,van:ST.throw,drive:ST.climb,knock:ST.knock,inspect:ST.inspect,search:ST.inspect,free:ST.lean,stash:ST.lean,escape:ST.climb,pick:ST.lean};
 function rest(e){e.st=0;e.face=null;e.stT=0}
 function begin(G,e,st,face){e.st=st;e.stT=0;e.face=face||null;e.vx=e.vz=0}
 const POSE={photo:ST.photo};
 function startJob(G,p,l,step){const s=p.study[l.id]||0;p.job={id:l.id,step,t:0,ease:clamp(.2+s*.13,0,.75)};begin(G,p.e,POSE[step]||ST.lean,step=='sketch'?null:l)}
-const pocket=p=>{if(p.phone!==null){p.phone=null;p.rang=WAIT.phone}}; // the phone goes away, and stays there for a while
-function dropWork(p){p.job=p.hold=null;pocket(p);rest(p.e);if(p.e.stall!==null)p.e.st=ST.stall}
+// The chair in the security room: the same cameras as the phone, for as long as you like. One guard at a time.
+function sitDown(G,p){const e=p.e,d=G.W.desk;pocket(p);p.from={x:e.x,z:e.z};p.desk=true;p.phone=p.lastCam;p.phoneT=G.t;begin(G,e,ST.sit);e.x=d.x;e.z=d.z;e.a=d.a;e.speed=0;e.on=null}
+const pocket=p=>{if(p.desk){p.desk=false;p.phone=null;p.e.x=p.from.x;p.e.z=p.from.z}else if(p.phone!==null){p.phone=null;p.rang=WAIT.phone}}; // the phone goes away, and stays there for a while
+function dropWork(p){p.job=p.hold=null;pocket(p);rest(p.e);if(p.e.stall!==null)p.e.st=ST.stall;if(p.e.held&&!p.e.fly)p.e.st=p.e.held>1?ST.jailed:ST.carried}
+// ---- the jail: a caught thief goes over the shoulder, to the cell and in; friends open it, and the lucky few break out ----
+function lift(G,p,v){const e=v.e;p.load=v;p.loadT=0;v.carrier=p;e.held=1;e.st=ST.carried;e.stT=0;e.face=e.nav=e.on=null;e.vx=e.vz=e.air=e.vy=e.speed=0;e.x=p.e.x;e.z=p.e.z}
+function unload(G,p){const v=p.load;p.load=null;v.carrier=null;v.lockT=0;return v}
+function wriggle(G,p){const v=unload(G,p),e=v.e;v.locked=false;e.held=0;e.x=p.e.x;e.z=p.e.z;rest(e);v.b=v.bot?{}:null;p.stun=1.5;p.hold=null;p.e.st=ST.stun;p.e.stT=0;p.cool=p.coolMax=WAIT.whistle;tellAll(G,'wriggle',{pid:v.pid,by:p.pid});sound(G,e.x,e.z,5)}
+function throwIn(G,p){const v=unload(G,p),e=v.e,j=G.jail,i=G.players.filter(q=>q.e.held>1).length,a=(i%3-1)*.9,b=-(j.d/2-.55)+Math.floor(i/3)*.6;e.held=2;e.st=ST.thrown;e.stT=0;e.fly=[p.e.x,p.e.z,j.x+j.dx*b+j.dz*a,j.z+j.dz*b-j.dx*a];G.jailT=G.t+1;e.a=Math.atan2(j.dz,j.dx);v.next=G.t+2;p.st.threw++;tellAll(G,'jailed',{pid:v.pid,by:p.pid});sound(G,G.cup.x,G.cup.z,6,'clang')}
 function noise(G,p,r){sound(G,p.e.x,p.e.z,r);p.e.cry=1}
 function action(G,pid,a){
   const p=who(G,pid);if(!p||!a||typeof a!='object'||typeof a.type!='string'||G.status!='play'||p.out)return false;
   const e=p.e,W=G.W,t=a.type;
+  if(t=='shout'){if(!e.held||G.t-p.shoutT<2.5)return false;p.shoutT=G.t;const k=Math.floor(rnd(G)*100);tellAll(G,'shout',{e:e.id,k},q=>dist(ear(G,q),e)<14);return true} // all a prisoner can do
   if(p.stun>0)return false;
-  if(t=='jump'){if(p.locked||p.job||p.hold||e.stall!==null||e.st==ST.pose||!leap(e))return false;if(e.st)dropWork(p);p.hopT=G.t;return true}
-  if(t=='cancel'||t=='stop'){if(!p.job&&!p.hold&&!e.st)return false;if(!p.job&&e.stall!==null)openUp(G,e);dropWork(p);return true}
+  if(t=='jump'){if(p.desk){dropWork(p);return true}if(p.locked||p.job||p.hold||e.stall!==null||e.st==ST.pose||!leap(e))return false;if(e.st)dropWork(p);p.hopT=G.t;return true}
+  if(t=='cancel'||t=='stop'){if(!p.job&&!p.hold&&(!e.st||e.held))return false;if(p.job&&p.job.step=='jail')p.next=G.t+JAIL.rest; // giving up counts as a try
+    if(!p.job&&e.stall!==null)openUp(G,e);dropWork(p);return true}
   if(t=='noise'){if(!p.job||!num(a.r)||a.r<=0||G.t<(p.quiet||0))return false;p.quiet=G.t+.4;noise(G,p,clamp(a.r,1,6)*1.3);return true}
   if(t=='job')return finish(G,p,a);
   if(t=='act'){if(p.hold||p.job||e.air>0)return false;
-    const n=near(G,p);if(!n){if(e.st){dropWork(p);return true}return false}
+    if(G.jail&&p.locked&&!near(G,p))return false; // over a shoulder, or resting between two tries
+    if(p.load&&!near(G,p)){p.hold={type:'drop',t:0};begin(G,e,LOOKS.drop);return true} // put them down again: takes a moment, so it does not happen by mistake
+    const n=near(G,p);if(!n){if(e.st){dropWork(p);return true}
+      if(p.role=='thief'&&!(G.t-p.tried<1)&&G.stalls.some(c=>c.e&&atDoor(W,c,e))){p.tried=G.t;tell(G,p,'occupied',{});return true}return false}
     if(n.type=='steal'){const l=G.loot[n.id];startJob(G,p,l,l.k=='f'?'grab':'take');return true}
     if(n.type=='paint'){startJob(G,p,G.loot[n.id],'copy');return true}
     if(n.type=='photo'||n.type=='cut'||n.type=='sketch'){startJob(G,p,G.loot[n.id],n.type);return true}
-    if(n.type=='stall'){if(e.stall!==null)openUp(G,e);else shutIn(G,e,n.id);return true}
+    if(n.type=='jail'){p.job={id:-1,step:'jail',t:0,ease:0,seed:1+Math.floor(rnd(G)*1e6)};return true}
+    if(n.type=='stall'){if(e.stall!==null)openUp(G,e);else{pocket(p);if(G.t-p.satT>QUEUE)p.sat=0;shutIn(G,e,n.id)}return true}
+    if(n.type=='desk'){if(p.desk)dropWork(p);else sitDown(G,p);return true}
     if(n.type=='pose'||n.type=='eat')return action(G,pid,{type:n.type});
     if(n.type=='van'&&n.id==1)n.type='drive';
     pocket(p);p.hold={type:n.type,t:0,id:n.id};begin(G,e,LOOKS[n.type],n.type=='van'||n.type=='drive'?{x:G.van.x,z:G.van.z}:n.type=='knock'?G.stalls[n.id]:n.type=='inspect'?G.loot[n.id]:n.type=='search'?G.baskets[n.id]:n.type=='free'?G.cup:null);
-    if(n.type=='escape')sound(G,e.x,e.z,8,'rope');if(n.type=='drive')sound(G,e.x,e.z,13,'engine');if(n.type=='knock')sound(G,e.x,e.z,6,'knock');return true}
-  if(p.locked||p.job||p.hold||e.stall!==null)return false;
+    if(n.type=='escape')sound(G,e.x,e.z,8,'rope');if(n.type=='drive')sound(G,e.x,e.z,13,'engine');if(n.type=='free'&&G.jail)sound(G,e.x,e.z,6);if(n.type=='knock')sound(G,e.x,e.z,6,'knock');return true}
+  if(p.locked||p.job||p.hold||(e.stall!==null&&!(t=='phone'&&p.role=='sergeant')))return false; // behind a shut door a Sergeant can still look at the cameras
+  if(p.load)return false; // hands full
   if(t=='whistle')return whistle(G,p,a.id);
   if(e.air>0)return false; // land first
   if(t=='phone'){if(p.role!='sergeant'||!G.cctv.length)return false;if(a.cam===null||a.cam===undefined){if(p.phone===null)return false;dropWork(p);return true}
-    if(!Number.isInteger(a.cam)||!G.cctv[a.cam]||(p.phone===null&&p.rang>0))return false;if(p.phone===null)p.lookT=G.t;if(e.st!=ST.phone)begin(G,e,ST.phone);p.phone=a.cam;p.phoneT=G.t;return true}
+    if(!Number.isInteger(a.cam)||!G.cctv[a.cam]||(p.phone===null&&p.rang>0))return false;if(p.phone===null)p.lookT=G.t;if(!p.desk&&e.st!=ST.phone)begin(G,e,ST.phone);p.phone=p.lastCam=a.cam;p.phoneT=G.t;return true}
   pocket(p);
   if(t=='eat'){if(!canEat(G,e))return false;begin(G,e,ST.eat);e.food=G.t+rr(G,50,90);return true}
   if(t=='gaze'){let l=null,bd=3.4;for(const q of G.loot){const d=dist(q.face,e);if(d<bd&&clearTo(W,e,q.face)&&same(W,e,{x:q.x+q.nx,z:q.z+q.nz})){bd=d;l=q}}if(!l)return false;begin(G,e,ST.gaze,l);e.look=l.id;return true}
@@ -210,30 +261,36 @@ function action(G,pid,a){
   if(t=='chat'){let q=null,bd=2.2;for(const o of G.ents)if(o!=e&&!hidden(o)&&!o.sgt&&(o.n?o.speed<.3:o.st!=ST.lean)){const d=dist(o,e);if(d<bd){bd=d;q=o}}if(!q)return false;begin(G,e,ST.chat,q);if(q.n&&q.n.do!='chat'){q.n.do='chat';q.n.t=rr(G,4,8);begin(G,q,ST.chat,e)}return true}
   if(t=='photo'){if(p.cool>0||p.role=='sergeant')return false;p.cool=3;const a0=p.bot?e.a:p.inp.a;begin(G,e,ST.photo);e.a=a0;return true}
   return false}
+function breakOut(G,p,score){const j=p.job;if(j.t<(score<0?.3:JAIL.least))return false; // nobody is that quick
+  dropWork(p);p.next=G.t+JAIL.rest;if(score<0){sound(G,G.cup.x,G.cup.z,5);return true}p.st.broke++;letOut(G,p,'broke');return true}
+const DRAW=/^[A-Za-z0-9_-]{1,3000}$/;
+function drawNo(G){let n;do n=1+Math.floor(rnd(G)*9999);while(G.nos.has(n));G.nos.add(n);return n} // a random number, so that it does not tell how many there are
 function finish(G,p,a){
-  const j=p.job;if(!j||!num(a.score)||(a.step!==undefined&&a.step!==j.step))return false;const l=G.loot[j.id];
+  const j=p.job;if(!j||!num(a.score)||(a.step!==undefined&&a.step!==j.step))return false;if(j.step=='jail')return breakOut(G,p,a.score);const l=G.loot[j.id],draw=a.score>=0&&j.step=='sketch'&&a.draw!==undefined&&a.draw!==null?a.draw:null;
+  if(draw!==null&&!(typeof draw=='string'&&DRAW.test(draw)))return false; // never hang something else instead
   if(a.score<0){if(j.t<.3)return false;noise(G,p,{photo:2.5,sketch:4}[j.step]||7);dropWork(p);return true}
-  if(j.t<{grab:2,copy:3,take:2.5,photo:1.5,sketch:5,cut:2.5}[j.step])return false; // nobody is that quick
+  if(j.t<{grab:2,copy:3,take:2.5,photo:1.5,sketch:2,cut:2.5}[j.step])return false; // nobody is that quick
   const score=Math.min(1,a.score),how={score:Math.round(score*10)/10,picks:typeof a.picks=='string'&&/^[cxyz-]{1,5}$/.test(a.picks)?a.picks:'',tilt:num(a.tilt)?Math.round(clamp(a.tilt,-.6,.6)*100):0};
   // the masterpieces: a photo, then a sketch behind a shut stall door, then the swap
   if(j.step=='photo'){dropWork(p);if(l.state!='real')return false;p.photo=l.id;tell(G,p,'photo',{id:l.id});return true}
-  if(j.step=='sketch'){dropWork(p);if(l.state!='real'){p.photo=null;return false}p.sketch={id:l.id,...how};p.photo=null;p.st.art=Math.max(p.st.art,score);tell(G,p,'sketch',{id:l.id,s:how.score});return true}
+  if(j.step=='sketch'){dropWork(p);if(l.state!='real'){p.photo=null;return false}p.sketch={id:l.id,...how,n:draw?drawNo(G):0,draw:draw||''};p.photo=null;p.st.art=Math.max(p.st.art,score);tell(G,p,'sketch',{id:l.id,s:how.score});return true}
   if(score<.4)noise(G,p,5);
   if(j.step=='copy'){if(l.state!='empty'){dropWork(p);return false}}else if(l.state!='real'||full(G,p)||(j.step=='cut'&&!(p.sketch&&p.sketch.id==l.id))){dropWork(p);return false}
   if(j.step!='copy'){p.bag.push(l.id);p.wet=G.dry;p.st.stole++;l.by=p.pid;l.at=G.t;l.trail=[];l.found=0;tellAll(G,'got',{id:l.id,pid:p.pid},q=>q.role=='thief');l.wore={who:p.e.who,hue:p.e.hue}}
   if(j.step=='grab'){l.state='empty';l.fake=null;startJob(G,p,l,'copy');return true}
-  l.state='fake';l.at=G.t;l.hot=G.t;l.painter=p.pid;l.fake=j.step=='cut'?{score:p.sketch.score,picks:p.sketch.picks,tilt:how.tilt||p.sketch.tilt}:how;if(l.master)for(const q of G.players){if(q.photo===l.id)q.photo=null;if(q.sketch&&q.sketch.id===l.id)q.sketch=null} // nobody else needs their drawing of it now
+  l.state='fake';l.at=G.t;l.hot=G.t;l.painter=p.pid;l.fake=j.step=='cut'?{score:p.sketch.score,picks:p.sketch.picks,tilt:how.tilt||p.sketch.tilt,n:p.sketch.n}:how;if(l.fake.n)G.hung.set(l.fake.n,p.sketch.draw);
+  if(l.master)for(const q of G.players){if(q!=p&&q.job&&q.job.step=='sketch'&&q.job.id===l.id){dropWork(q);tell(G,q,'late',{id:l.id})}if(q.photo===l.id)q.photo=null;if(q.sketch&&q.sketch.id===l.id)q.sketch=null} // nobody else needs their drawing of it now
 
   p.st.art=Math.max(p.st.art,score);dropWork(p);tell(G,p,'hung',{id:l.id,s:l.fake.score});return true}
 function whistle(G,p,id){
-  if(p.role!='sergeant'||p.whistles<1||p.cool>0)return false;const e=p.e;
+  if(p.role!='sergeant'||p.whistles<1||p.cool>0||p.desk)return false;const e=p.e;
   const ok=q=>q&&!hidden(q)&&!q.sgt&&dist(q,e)<REACH&&clearTo(G.W,e,q);let q=null;
   if(id!==undefined&&id!==null){q=G.ents.find(o=>o.id===id);if(!ok(q))return false}
   else{let bs=9;for(const o of G.ents)if(ok(o)){const s=dist(o,e)+1.6*Math.abs(adiff(p.bot?e.a:p.inp.a,Math.atan2(o.z-e.z,o.x-e.x)));if(s<bs){bs=s;q=o}}if(!q)return false}
   p.cool=p.coolMax=WAIT.whistle;dropWork(p);begin(G,e,ST.whistle,q);const v=q.pl===null?null:who(G,q.pl),good=!!v&&v.role=='thief';
   tellAll(G,'whistle',{x:r1(q.x),z:r1(q.z),e:q.id,ok:good?1:0,by:p.pid});
   if(good){p.st.right++;v.st.caught++;for(const id of v.bag)putBack(G,v,id);v.bag=[];v.photo=v.sketch=null; // a caught thief gives up whatever is not safe yet
-    for(const b of stores(G))b.held=b.held.filter(h=>{if(h.by!==v.pid)return true;if(G.van)G.van.n--;v.st.stashed-=G.loot[h.id].worth;putBack(G,v,h.id);return false});dropWork(v);v.locked=true;v.lockT=0;v.known=true;v.e.gone=true;v.e.nav=null;v.e.x=G.cup.x;v.e.z=G.cup.z;v.e.vx=v.e.vz=v.e.air=v.e.vy=0;v.mark=0;tellAll(G,'busted',{pid:v.pid})}
+    for(const b of stores(G))b.held=b.held.filter(h=>{if(h.by!==v.pid)return true;if(G.van)G.van.n--;v.st.stashed-=G.loot[h.id].worth;putBack(G,v,h.id);return false});dropWork(v);v.locked=true;v.lockT=0;v.known=true;v.mark=0;if(G.jail)lift(G,p,v);else{v.e.gone=true;v.e.nav=null;v.e.x=G.cup.x;v.e.z=G.cup.z;v.e.vx=v.e.vz=v.e.air=v.e.vy=0}tellAll(G,'busted',{pid:v.pid,by:p.pid})}
   else{p.whistles--;p.st.wrong++;p.stun=2;p.cool=p.coolMax=WAIT.wrong;p.wrongT=G.t;e.st=ST.stun;e.stT=0;
     for(const o of G.ents)if(!o.sgt&&!hidden(o)&&dist(o,e)<7&&clearTo(G.W,o,e)){if(o.n){if(rnd(G)<.8){o.n.keep=o.n.keep||{do:o.n.do,t:o.n.t};o.n.hush=rr(G,1.6,2.8);begin(G,o,ST.laugh,e)}}else if(o.st!=ST.lean&&o.speed<.3&&!who(G,o.pl).job)begin(G,o,ST.laugh,e)}}
   return true}
@@ -245,13 +302,16 @@ function endHold(G,p){
     tellAll(G,'stash',{pid:p.pid,sum:stashed(G),n},q=>q.role=='thief');if(!was&&ropeDown(G))tellAll(G,'van',{go:1},q=>q.role=='thief')}
   if(h.type=='drive'&&ropeDown(G)){p.out=true;e.gone=true;finishRound(G,'thieves','escape')}
   if(h.type=='knock'){const c=G.stalls[h.id],q=c&&c.e;if(!q){tell(G,p,'knocked',{art:0});return}
-    const v=q.pl===null?null:who(G,q.pl),art=!!(v&&v.job&&v.job.step=='sketch');openUp(G,q);q.x=c.out.x;q.z=c.out.z;C.push(G.W,q);tell(G,p,'knocked',{e:q.id,art:art?1:0});
+    const v=q.pl===null?null:who(G,q.pl),art=!!(v&&v.job&&v.job.step=='sketch');openUp(G,q);
+    if(v&&v.role=='sergeant'){dropWork(v);tell(G,p,'knocked',{e:q.id,art:0,who:'sergeant'});tell(G,v,'walkedin',{art:0,who:'sergeant'});return} // a colleague. Awkward, but no harm done
+    q.x=c.out.x;q.z=c.out.z;C.push(G.W,q);tell(G,p,'knocked',{e:q.id,art:art?1:0});
     if(v){dropWork(v);tell(G,v,'walkedin',{art:art?1:0});if(art){v.mark=1;if(p.cool<1.2)p.cool=p.coolMax=1.2}}
     else{q.n.do='rest';q.n.t=1.6;begin(G,q,ST.stare,e)}
     if(p.b&&p.b.sus){p.b.at[q.id]={x:q.x,z:q.z,t:G.t};if(art)suspects(p.b,q.id,2,1,G.t);else p.b.sus[q.id]=(p.b.sus[q.id]||0)*.6}}
   if(h.type=='escape'){if(ropeDown(G)){p.out=true;e.gone=true;finishRound(G,'thieves','escape')}}
+  if(h.type=='throw'&&p.load)throwIn(G,p);if(h.type=='drop'&&p.load)wriggle(G,p);
   if(h.type=='pick'){p.pins--;letOut(G,p)}
-  if(h.type=='free'){const q=G.players.filter(q=>q.locked&&q.lockT>G.shut).sort((a,b)=>b.lockT-a.lockT)[0];if(q){p.st.freed++;letOut(G,q)}}
+  if(h.type=='free'){const q=G.players.filter(q=>inside(q)&&q.lockT>G.shut).sort((a,b)=>b.lockT-a.lockT)[0];if(q){p.st.freed++;letOut(G,q,'friend')}}
   if(h.type=='search'){const b=G.baskets[h.id],n=b.held.length;for(const x of b.held){const l=G.loot[x.id],t=who(G,x.by);t.st.stashed-=l.worth;Object.assign(l,{state:'real',fake:null,found:0,by:null,trail:[],hot:0});for(const q of G.players)delete q.checks[l.id]}b.held=[];tell(G,p,'searched',{n});if(n)tellAll(G,'raid',{n,sum:stashed(G)},q=>q.role=='thief');if(p.b)p.b.basketT=G.t}
   if(h.type=='inspect'){const l=G.loot[h.id];
     if(l.state=='real'){p.checks[l.id]={t:G.t,bad:0};tell(G,p,'clean',{id:l.id});return}
@@ -262,8 +322,8 @@ function endHold(G,p){
     if(age<45)G.players.filter(sg).forEach(q=>{q.trails.push({id:l.id,t:G.t});if(q.b)q.b.trail={l,t:G.t}});
     tellAll(G,'found',ev,sg)}}
 // A freed thief walks in again through the front door in new clothes, along with any visitors who had stepped out.
-function letOut(G,p){const e=p.e,v=G.ents.filter(o=>o.n&&!hidden(o));const m=pickOne(G,v);G.used.delete(e.id);e.id=newId(G);e.who=m.who;e.hue=Math.floor(rnd(G)*HUES);p.locked=false;p.lockT=0;e.gone=false;rest(e);place(G,e,G.W.start,.5);e.nav=null;p.b=p.bot?{}:null;
-  for(const o of G.ents)if(o.n&&o.gone)o.n.t=Math.min(o.n.t,rnd(G)*.8);tellAll(G,'freed',{});}
+function letOut(G,p,how){dropWork(p);p.e.held=0;p.e.fly=null;G.jailT=G.t+1.5;const e=p.e,v=G.ents.filter(o=>o.n&&!hidden(o));const m=pickOne(G,v);G.used.delete(e.id);e.id=newId(G);e.who=m.who;e.hue=Math.floor(rnd(G)*HUES);p.locked=false;p.lockT=0;e.gone=false;rest(e);place(G,e,G.W.start,.5);e.nav=null;p.b=p.bot?{}:null;
+  for(const o of G.ents)if(o.n&&o.gone)o.n.t=Math.min(o.n.t,rnd(G)*.8);tellAll(G,'freed',{how:how||'pin'});}
 function finishRound(G,win,why){if(G.status!='play')return;G.status='over';G.win=win;G.why=why;for(const p of G.players)p.job=p.hold=null}
 
 // ---------- walking somewhere like a person ----------
@@ -289,7 +349,7 @@ function plan(G,e){const n=e.n,W=G.W,x=rnd(G);let c=null;n.next=null;rest(e);
   else if(x<.79){c={x:W.start.x+rr(G,-.4,.4),z:W.start.z+rr(G,-.4,.4)};n.next={do:'away',t:rr(G,4,12)}}
   else if(x<.83&&G.baskets.length){const b=pickOne(G,G.baskets);c={x:b.x,z:b.z};n.next={do:'poke',t:rr(G,.8,1.6)}}
   else if(x<.87&&G.eat.length){c=spot(G,G.eat,e);n.next={do:'eat',t:rr(G,8,20)}}
-  else if(x<.94&&G.stalls.length){const i=freeStall(G,e);if(i>=0){c=G.stalls[i];n.next={do:'stall',t:rr(G,6,15),i}}}
+  else if(x<.94&&G.stalls.length){const i=freeStall(G,e);if(i>=0){c=G.stalls[i];n.next={do:'stall',t:rnd(G)<S.sit?rr(G,15,S.draw[1]):rr(G,6,15),i}}}
   else if(x<.97){n.next={do:'photo',t:rr(G,1.2,3)};c=spot(G,pickOne(G,G.loot).far,e)}
   if(!c){c=stroll(G,e);n.next={do:'rest',t:rr(G,.6,4)}}
   n.do='walk';n.pause=0;goTo(G,e,c.x,c.z,false)}
@@ -305,7 +365,7 @@ function visitor(G,e,dt){
       if(k.do=='gaze'){begin(G,e,ST.gaze,k.l);n.leanAt=k.lean?k.t-k.lean:-1;n.leanFor=rr(G,3,9);if(k.lean)n.t=Math.max(n.t,k.lean+n.leanFor)}
       if(k.do=='chat'){const o=k.q;if(hidden(o)||dist(o,e)>1.9||!o.n||o.n.do=='walk'||o.n.do=='away'){n.do='rest';n.t=rr(G,.4,1.5)}else{begin(G,e,ST.chat,o);if(o.n.do!='chat'){o.n.do='chat';o.n.t=k.t+rr(G,-1,1);begin(G,o,ST.chat,e)}}}
       if(k.do=='sit')begin(G,e,ST.sit);if(k.do=='photo')begin(G,e,ST.photo);if(k.do=='poke')begin(G,e,ST.lean);if(k.do=='eat'){begin(G,e,ST.eat);if(rnd(G)<.7)e.food=G.t+k.t+rr(G,30,80)}
-      if(k.do=='stall'){if(G.stalls[k.i].e||dist(G.stalls[k.i],e)>.7){n.do='rest';n.t=1}else shutIn(G,e,k.i)}
+      if(k.do=='stall'){if(G.stalls[k.i].e||!inStall(G.stalls[k.i],e)){n.do='rest';n.t=1}else shutIn(G,e,k.i)}
       if(k.do=='pose'){begin(G,e,ST.pose);if(dist(k.o,e)<1.4&&!G.ents.some(q=>q.on==k.o)){e.on=k.o;e.x=k.o.x;e.z=k.o.z}}
       if(k.do=='away'){e.gone=true;rest(e)}}}
   else{
@@ -319,22 +379,25 @@ function gossip(G){ // heads turn at runners, and an empty frame draws gasps
 // ---------- computer players ----------
 // They press the same buttons as people do, through action(), and only use what somebody standing there could see.
 const sees=(G,e,q,r,h)=>{const d=dist(q,e);return d<r&&(d<1.5||Math.abs(adiff(e.a,Math.atan2(q.z-e.z,q.x-e.x)))<h)&&clearTo(G.W,e,q)};
-const guards=G=>G.players.filter(p=>p.role=='sergeant');
+const guards=G=>G.players.filter(p=>p.role=='sergeant'&&!p.left);
 const onCam=(G,e)=>G.players.some(p=>p.phone!==null&&camSees(G,p.phone,e)); // a red light, looking this way
-const watched=(G,e,r)=>guards(G).some(p=>dist(p.e,e)<r&&clearTo(G.W,p.e,e))||onCam(G,e);
+const about=G=>guards(G).filter(p=>p.e.stall===null); // the ones that anybody could see
+const watched=(G,e,r)=>about(G).some(p=>dist(p.e,e)<r&&clearTo(G.W,p.e,e))||onCam(G,e);
 function mingle(G,p,b){ // do as the visitors do
   const x=rnd(G),e=p.e;b.after=null;let c=null;
   if(x<.6){const l=pickOne(G,G.loot);c=spot(G,l.far.length?l.far:l.near,e);b.after='gaze'}else if(x<.67&&G.eat.length){c=spot(G,G.eat,e);b.after='eat'}else if(x<.75){c=spot(G,G.sits,e);b.after='sit'}else if(x<.85){c=pickOne(G,G.floor);b.after='chat'}else{c=pickOne(G,G.floor);b.after=rnd(G)<.5?'pose':null}
   if(!c)c=pickOne(G,G.floor);b.do='mingle';b.t=rr(G,3,7);goTo(G,e,c.x,c.z,false)}
 function thiefBot(G,p,dt){
   const b=p.b,e=p.e;b.t=(b.t||0)-dt;if(b.skill===undefined){b.skill=rr(G,.45,.92);b.nerve=rr(G,.3,1);b.t=rr(G,2,7);b.do='wait';b.shy=Math.floor(rr(G,1,3.5))}
-  if(p.locked){if(!p.hold&&p.pins>0&&p.lockT>14)action(G,p.pid,{type:'act'});return null}
+  if(p.locked&&!G.jail){if(!p.hold&&p.pins>0&&p.lockT>14)action(G,p.pid,{type:'act'});return null}
+  if(p.locked){ // trying to break out, about as well as people do
+    if(p.job){if(!b.len)b.len=rr(G,10,18);if(p.job.t>=b.len){b.len=0;b.t=rr(G,.5,3);action(G,p.pid,{type:'job',step:'jail',score:rnd(G)<S.jail?1:-1})}}else if(b.t<=0)action(G,p.pid,{type:'act'});return null}
   if(p.job){ // playing the mini-game
-    const j=p.job;if(!b.len||b.step!=j.step||b.jid!=j.id){b.step=j.step;b.jid=j.id;b.len=j.step=='photo'?rr(G,2,3.4):j.step=='sketch'?rr(G,6.5,10):j.step=='cut'?rr(G,3.2,4.6):j.step=='grab'?rr(G,3.2,5):j.step=='copy'?rr(G,5,7.5):rr(G,4,7.5);b.scare=rnd(G)<b.nerve*.75}
+    const j=p.job;if(!b.len||b.step!=j.step||b.jid!=j.id){b.step=j.step;b.jid=j.id;b.len=j.step=='photo'?rr(G,2,3.4):j.step=='sketch'?rr(G,S.draw[0],S.draw[1]):j.step=='cut'?rr(G,3.2,4.6):j.step=='grab'?rr(G,3.2,5):j.step=='copy'?rr(G,5,7.5):rr(G,4,7.5);b.scare=rnd(G)<b.nerve*.75}
     if(!b.scare&&j.step!='copy'&&j.step!='sketch'&&j.step!='photo'&&watched(G,e,4.5)){b.len=0;action(G,p.pid,{type:'cancel'});mingle(G,p,b);return null}
     if(rnd(G)<dt*.035)action(G,p.pid,{type:'noise',r:2});
     if(j.t>=b.len){b.len=0;let s=clamp(b.skill+j.ease*.25+rr(G,-.3,.2),.05,1);if(rnd(G)<.07*(1.2-j.ease))s=-1;else if(j.step=='sketch')s=clamp(s+.12,0,1);
-      let picks='';if(j.step=='copy'||j.step=='sketch')for(let i=0;i<5;i++)picks+=rnd(G)<.35+Math.max(0,s)*.65?'c':pickOne(G,['x','y','z']);
+      let picks='';if(j.step=='copy'||j.step=='sketch')if(s>=.9)picks='ccccc';else for(let i=0;i<5;i++)picks+=rnd(G)<.35+Math.max(0,s)*.65?'c':pickOne(G,['x','y','z']);
       action(G,p.pid,{type:'job',step:j.step,score:s,picks,tilt:(1-Math.max(0,s))*rr(G,-.4,.4)});if(!p.job){b.do='leave';b.t=rr(G,.2,.9)}}
     return null}
   if(e.stall!==null){ // behind a shut door: draw, listen for a moment, go
@@ -342,10 +405,10 @@ function thiefBot(G,p,dt){
     if(b.do!='stall'&&b.do!='leave'){b.t=rr(G,3,8)}b.do='leave';if(b.t<=0){action(G,p.pid,{type:'act'});b.do='wait';b.t=.2}return null}
   if(p.hold)return null;
   // Somebody has seen us at it: walk off to somewhere quiet, and run only if a Sergeant is coming at a run.
-  if(p.mark>.35&&!(b.ev>G.t)&&b.do!='escape'){const g=guards(G).filter(g=>dist(g.e,e)<11&&clearTo(G.W,g.e,e));if(g.length){b.ev=G.t+rr(G,5,9);let c=null,bs=-99;
-    for(let i=0;i<9;i++){const f=pickOne(G,G.floor),d=Math.min(...guards(G).map(g=>dist(g.e,f))),v=Math.min(d,16)-dist(f,e)*.35-(g.some(o=>Math.abs(adiff(Math.atan2(o.e.z-e.z,o.e.x-e.x),Math.atan2(f.z-e.z,f.x-e.x)))<.9)?7:0);if(v>bs){bs=v;c=f}}
+  if(p.mark>.35&&!(b.ev>G.t)&&b.do!='escape'){const g=about(G).filter(g=>dist(g.e,e)<11&&clearTo(G.W,g.e,e));if(g.length){b.ev=G.t+rr(G,5,9);let c=null,bs=-99;
+    for(let i=0;i<9;i++){const f=pickOne(G,G.floor),d=Math.min(...about(G).map(g=>dist(g.e,f))),v=Math.min(d,16)-dist(f,e)*.35-(g.some(o=>Math.abs(adiff(Math.atan2(o.e.z-e.z,o.e.x-e.x),Math.atan2(f.z-e.z,f.x-e.x)))<.9)?7:0);if(v>bs){bs=v;c=f}}
     b.do='mingle';b.after=rnd(G)<.5?'gaze':'sit';b.t=rr(G,4,9);b.shy=Math.max(b.shy,1);if(e.st)rest(e);goTo(G,e,c.x,c.z,false)}}
-  if(e.nav&&b.ev>G.t)e.nav.run=guards(G).some(g=>g.e.speed>2.75&&dist(g.e,e)<7);
+  if(e.nav&&b.ev>G.t)e.nav.run=about(G).some(g=>g.e.speed>2.75&&dist(g.e,e)<7);
   if(e.nav){ // on the way
     if(b.do=='escape'||b.do=='stash'||b.do=='van')e.nav.run=b.rush&&!watched(G,e,9);
     if(b.do=='stall'&&G.stalls[b.id].e){e.nav=null;b.do='wait';b.t=rr(G,.5,2)}
@@ -375,9 +438,9 @@ function thiefBot(G,p,dt){
   // to the van with a full bag, or when what we carry would do, or time is short; and with nothing in the bag to drive it away
   if(G.van&&(p.bag.length||gen)){const w=p.bag.reduce((n,i)=>n+G.loot[i].worth,0);
     if(gen||w>=4||full(G,p)||stashed(G)+w>=G.quota||G.left<120||rnd(G)<S.haul){if(rnd(G)<.06){mingle(G,p,b);return null}go2('van',G.van);return null}}
-  if(!G.van&&p.bag.length){const bs=G.baskets.slice().sort((x,y)=>dist(x,e)-dist(y,e)),q=bs.find(x=>!guards(G).some(g=>dist(g.e,x)<4))||bs[0];if(rnd(G)<.12){mingle(G,p,b);return null}go('stash',q);return null}
-  if(!G.van&&ropeDown(G)){if(guards(G).some(g=>dist(g.e,G.W.ex)<5)&&G.left>25&&rnd(G)<.8)mingle(G,p,b);else go('escape',G.W.ex);return null}
-  if(G.players.some(q=>q.locked&&q.lockT>G.shut)&&!G.players.some(q=>q!=p&&q.b&&q.b.do=='free')&&rnd(G)<.6&&!guards(G).some(g=>dist(g.e,G.cup)<5)){go('free',G.cup);return null}
+  if(!G.van&&p.bag.length){const bs=G.baskets.slice().sort((x,y)=>dist(x,e)-dist(y,e)),q=bs.find(x=>!about(G).some(g=>dist(g.e,x)<4))||bs[0];if(rnd(G)<.12){mingle(G,p,b);return null}go('stash',q);return null}
+  if(!G.van&&ropeDown(G)){if(about(G).some(g=>dist(g.e,G.W.ex)<5)&&G.left>25&&rnd(G)<.8)mingle(G,p,b);else go('escape',G.W.ex);return null}
+  if(G.players.some(q=>inside(q)&&q.lockT>G.shut)&&!G.players.some(q=>q!=p&&q.b&&q.b.do=='free')&&rnd(G)<.6&&!about(G).some(g=>dist(g.e,G.cup)<5)){go('free',G.cup);return null}
   if(p.photo!==null&&!p.sketch&&p.mark<.3){const i=freeStall(G,e);if(i>=0&&rnd(G)<.8){b.id=i;go2('stall',G.stalls[i]);return null}}
   const at=(what,l)=>{b.id=l.id;b.do=what;go(what,l.near.filter(c=>l.k!='f'||dist(c,l.face)<.9).sort((a,c)=>dist(a,e)-dist(c,e))[0]||l.near[0]);return null};
   if(p.sketch){const l=G.loot[p.sketch.id];if(l.state!='real')p.sketch=null;else if(p.mark<.3&&rnd(G)<.75)return at('cut',l)}
@@ -388,8 +451,9 @@ function thiefBot(G,p,dt){
   const mine=G.loot.filter(l=>l.state=='real'&&!l.master&&l.near.length&&!G.players.some(q=>q!=p&&((q.b&&q.b.do=='steal'&&q.b.id==l.id)||(q.job&&q.job.id==l.id))));
   if(!mine.length){mingle(G,p,b);return null}
   mine.sort((a,c)=>dist(a,e)-dist(c,e)-(a.worth-c.worth)*3);const l=mine[Math.min(mine.length-1,Math.floor(rnd(G)*rnd(G)*4))];return at('steal',l)}
-const S={van:.45,postT:50,postLen:18,haul:.3,master:.45,phone:.16,knock:.05,idle:.4, // how often a computer thief dawdles, then how sharp computer Sergeants are
-  lean:.025,proof:1.2,run:.34,hop:.5,act:.6,daub:.3,seen:1.3,tote:.012,trail:.6,clue:.35,fade:.006,thr:.8,spread:.25,range:9.5,tail:.5,post:.9};
+const S={van:.45,postT:50,postLen:18,haul:.3,master:.45,phone:.16,knock:.05,idle:.4, // how often a computer thief dawdles, then how sharp computer Sergeants are. draw: seconds a computer thief needs for a sketch, about
+  // what people need; sit: how many visitors stay as long as that in a cubicle; ear: a door shut for longer than this may get a knock; jail: how many tries at breaking out work: a beginner's 1 of 15, a practised thief's 1 of 5
+  lean:.025,proof:1.2,jail:.12,draw:[18,45],sit:.4,ear:12,run:.34,hop:.5,act:.6,daub:.3,seen:1.3,tote:.012,trail:.6,clue:.35,fade:.006,thr:.8,spread:.25,range:9.5,tail:.5,post:.9};
 // Who looked guilty is remembered (b.sus, by bunny) and b.hard says when something was really seen, such as running, jumping or a
 // frame emptied before their eyes. Standing about innocently in front of a Sergeant does not wipe that out; time out of sight does, slowly.
 const suspects=(b,id,by,hard,t)=>{b.sus[id]=(b.sus[id]||0)+by;if(hard)b.hard[id]=t};
@@ -409,11 +473,10 @@ function lookAround(G,p,b){
         if(!was||was.s!=l.state||was.q!==id)b.art[l.id]={s:l.state,t:G.t,t0:G.t,q:id};else was.t=G.t;
         if(q.stT>3&&!b.target&&b.do!='check'&&b.do!='hunt'&&!l.found&&rnd(G)<.12){b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l)}}
       else{const k=G.baskets.findIndex(o=>dist(o,q)<1.4);if(k>=0&&!b.bask[k]&&G.t-b.basketT>12&&rnd(G)<.12)b.bask[k]=1}}
-    else if(q.air>0){if(!b.hop[id]){b.hop[id]=1;suspects(b,id,S.hop*rr(G,.7,1.3),1,G.t)}}
+    else if(q.air>0){if(!(G.t-b.hop[id]<1.7)){b.hop[id]=G.t;suspects(b,id,S.hop*rr(G,.7,1.3),1,G.t)}}
     else if(q.speed>2.75){const l=b.last[id];suspects(b,id,S.run*.2*(l!==undefined&&G.t-(b.saw[l][id]||-9)<8?2:1),1,G.t);b.ran[id]=G.t} // bolting from a piece looks worse still
     else if(q.st&&G.t-b.ran[id]<2.5){b.ran[id]=-9;suspects(b,id,S.act,1,G.t)} // out of breath, and suddenly a statue? Nobody falls for that
     else if(!(G.t-b.hard[id]<30))suspects(b,id,-S.fade);
-    if(!(q.air>0))b.hop[id]=0;
     if(q.tote)suspects(b,id,S.tote*.2);
     for(const c of p.clues){const k=id+c.k+c.t;if(!b.seenClue[k]){b.seenClue[k]=1;suspects(b,id,q[c.k]===c.v?S.clue*rr(G,.4,1.2):-.18)}}
     if(b.trail&&G.t-b.trail.t<14&&!b.trail[id]){const tp=b.trail.l.trail,z=tp[tp.length-1];if(z&&dist(z,q)<2.6){b.trail[id]=1;suspects(b,id,S.trail*rr(G,.4,1.1))}}
@@ -427,8 +490,8 @@ function lookAround(G,p,b){
   if(cam!==null){for(const l of G.loot)if(l.state=='empty'&&!l.found&&b.look[l.id]!==l.at&&camSees(G,cam,l.face)){b.look[l.id]=l.at;dropWork(p);b.do='check';b.id=l.id;b.hurry=true;toArt(G,p,l);return}return}
   // somebody worth watching has shut a stall door behind them
   if(!b.target&&b.do!='knock')G.stalls.forEach((c,i)=>{if(!c.e||dist(c,e)>9||!clearTo(G.W,e,c.out)||b.do=='knock'||b.kn[i]===c.t)return;
-    const who=G.ents.filter(o=>b.at[o.id]&&hidden(o)&&dist(b.at[o.id],c)<1.6&&G.t-b.at[o.id].t<40&&(b.sus[o.id]||0)>thr*.35).length;
-    if(who||rnd(G)<(b.do=='hunt'||b.do=='hunt2'?S.knock*4:G.t-c.t>7?S.knock:0)){b.kn[i]=c.t;b.do='knock';b.id=i;goTo(G,e,c.out.x,c.out.z,!!who)}});
+    const who=G.ents.filter(o=>b.at[o.id]&&hidden(o)&&dist(b.at[o.id],c)<c.d/2+1.1&&G.t-b.at[o.id].t<40&&(b.sus[o.id]||0)>thr*.35).length;
+    if(who||rnd(G)<(b.do=='hunt'||b.do=='hunt2'?S.knock*4:G.t-c.t>S.ear?S.knock:0)){b.kn[i]=c.t;b.do='knock';b.id=i;goTo(G,e,c.out.x,c.out.z,!!who)}});
   for(const l of G.loot){if(l.state=='real'||l.found||b.look[l.id]===l.at||!sees(G,e,l.face,6,1.05)||(l.k=='f'&&(e.x-l.face.x)*l.nx+(e.z-l.face.z)*l.nz<.2))continue;
     const pr=l.state=='empty'?1:Math.pow(1-l.fake.score,1.3)*.8+.02;b.look[l.id]=l.at;
     if(rnd(G)<pr&&b.do!='tail'){b.do='check';b.id=l.id;b.hurry=l.state=='empty';toArt(G,p,l);if(l.state=='empty'&&mate&&!mate.b.target)mate.b.heard={x:l.x+l.nx,z:l.z+l.nz,t:G.t}}}}
@@ -440,6 +503,8 @@ function sergeantBot(G,p,dt){
   const b=p.b,e=p.e;if(!b.sus)Object.assign(b,{sus:{},hard:{},at:{},saw:{},last:{},art:{},done:{},seenClue:{},hop:{},ran:{},calm:{},look:{},bask:{},kn:{},phoneT:G.t+rr(G,5,20),thr:S.thr+rr(G,-S.spread,S.spread),t:rr(G,.5,2),do:'wait',tick:rnd(G)*.2,basketT:0,postT:0,rep:0,lost:0});
   b.t-=dt;b.tick-=dt;b.rep-=dt;
   if(p.hold||p.stun>0)return null;
+  if(e.stall!==null){dropWork(p);openUp(G,e);return null} // taking over from a person
+  if(p.load){const n=near(G,p);if(n){e.nav=null;action(G,p.pid,{type:'act'});b.do='wait';b.t=.5;b.target=null;return null}if(e.st&&e.stT>.5)rest(e);if(!e.nav||b.do!='jail'){b.do='jail';goTo(G,e,G.cup.x,G.cup.z,true)}return follow(G,e,dt,1)}
   if(b.tick<=0){b.tick=.2;lookAround(G,p,b)}
   const ex=G.W.ex,mate=guards(G).find(g=>g!=p);
   if(b.target){const q=G.ents.find(o=>o.id==b.target),here=q&&!hidden(q)&&sees(G,e,q,S.range*SIGHT[G.time],1.5);b.chaseT+=dt;
@@ -485,33 +550,56 @@ function sergeantBot(G,p,dt){
   const l=todo[Math.floor(rnd(G)*Math.min(3,todo.length))][1];b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l);return null}
 function toArt(G,p,l){const c=l.near.slice().sort((a,b)=>dist(a,p.e)-dist(b,p.e)).find(c=>l.k!='f'||dist(c,l.face)<.9)||l.near[0];if(c)goTo(G,p.e,c.x,c.z,!!p.b.hurry)}
 
+function away(G,pid,on){const p=who(G,pid);if(!p||p.left||p.bot)return false;if(p.away===!!on)return true;p.away=!!on;p.w=on?{t:rr(G,.5,2),pace:rr(G,.9,1),after:null}:null;p.inp={mx:0,mz:0,a:p.e.a,sneak:false};p.e.nav=null;
+  if(on&&(p.phone!==null||p.job&&p.job.step!='sketch'))dropWork(p);return true}
+function potter(G,p,dt){ // nobody at the controls: do as the visitors do, steal nothing, whistle at nobody. In a cubicle or the cupboard just wait
+  const b=p.w,e=p.e;if(p.locked||p.load||p.job||p.hold||e.stall!==null)return null;b.t-=dt;
+  if(e.nav){const i=follow(G,e,dt,b.pace);if(e.nav)return i;if(b.after)action(G,p.pid,{type:b.after});b.after=null;b.t=rr(G,4,10);return null}
+  if(b.t<=0){if(e.st)rest(e);mingle(G,p,b)}return null}
+function leave(G,pid){
+  const p=who(G,pid);if(!p||p.left||G.status!='play')return false;const e=p.e,T=p.role=='thief',was=table(G.level>5,G.nS,G.nT);dropWork(p);
+  for(const id of p.bag)putBack(G,p,id);p.bag=[];p.photo=p.sketch=null;const locked=p.locked;if(p.load)wriggle(G,p);if(p.carrier){p.carrier.load=null;p.carrier=null}if(e.held){e.held=0;e.fly=null;e.gone=true}
+  p.e={...e,gone:true,nav:null,stall:null};p.left=p.out=true;p.away=p.locked=false;p.pins=0;
+  if(T){e.pl=null;e.n={do:locked?'away':'walk',t:locked?rr(G,3,9):0,pace:1,pause:0,next:{do:'away',t:rr(G,5,12)}};if(e.stall!==null)openUp(G,e);rest(e);if(!locked)goTo(G,e,G.W.start.x,G.W.start.z,false)} // the bunny walks out by the front door like a visitor
+  else{openUp(G,e);G.ents.splice(G.ents.indexOf(e),1)}
+  tellAll(G,'left',{pid});if(T)G.nT--;else G.nS--;
+  if(!G.nT||!G.nS){finishRound(G,G.nT?'thieves':'sergeants','left');return true}
+  // What is still missing grows or shrinks with the team.
+  const now=table(G.level>5,G.nS,G.nT),need=G.quota-stashed(G);if(need>0)G.quota=stashed(G)+Math.max(1,Math.min(Math.round(need*now[0]/was[0]),G.loot.reduce((n,l)=>n+(l.state=='real'?l.worth:0),0)));
+  G.dry=Math.min(G.dry,now[1]);G.bank=now[2];G.shut=now[3];G.peer=now[4];if(T&&G.nT==1)for(const q of G.players)if(q.role=='thief'&&!q.left)q.pins=Math.max(q.pins,1);
+  if(!T)for(const q of guards(G))q.whistles++;return true}
 function setBot(G,pid,on){const p=who(G,pid);if(!p)return false;p.bot=!!on;p.b=on?{}:null;pocket(p);p.inp={mx:0,mz:0,a:p.e.a,sneak:false};p.e.nav=null;return true}
 
 // ---------- one step ----------
-function input(G,pid,i){const p=who(G,pid);if(!p||!i||typeof i!='object'||p.bot)return false;
+function input(G,pid,i){const p=who(G,pid);if(!p||!i||typeof i!='object'||p.bot||p.left)return false;if(p.away)away(G,pid,false);
   let mx=num(i.mx)?i.mx:0,mz=num(i.mz)?i.mz:0;const m=Math.hypot(mx,mz);if(m>1){mx/=m;mz/=m}
   p.inp={mx,mz,a:num(i.a)?i.a%TAU:p.inp.a,sneak:i.sneak===true};if(num(i.seq)&&i.seq>p.seq)p.seq=Math.floor(i.seq);return true}
-function step(G,dt){dt=num(dt)?clamp(dt,0,.25):0;const n=Math.ceil(dt/.051);for(let k=0;k<n&&G.status=='play';k++)tick(G,dt/n)}
+function step(G,dt){dt=num(dt)?clamp(dt,0,.25):0;const n=Math.ceil(dt/.051);for(let k=0;k<n&&G.status=='play';k++){tick(G,dt/n);rec(G,'step',dt/n)}}
 function tick(G,dt){
   const W=G.W;G.t+=dt;G.n++;G.left=Math.max(0,G.len-G.t);G.rq=3;
   for(const e of G.ents){e.stT+=dt;if(e.food&&e.food<G.t)e.food=0;if(e.face&&e.st)turn(e,Math.atan2(e.face.z-e.z,e.face.x-e.x),dt*7)}
   for(const p of G.players){
-    const e=p.e;p.cool=Math.max(0,p.cool-dt);p.rang=Math.max(0,p.rang-dt);if(p.phone!==null&&G.t-p.lookT>WAIT.look)dropWork(p);if(p.out)continue;
+    const e=p.e;p.cool=Math.max(0,p.cool-dt);p.rang=Math.max(0,p.rang-dt);if(p.phone!==null&&!p.desk&&G.t-p.lookT>WAIT.look)dropWork(p);if(p.out)continue;
     if(p.stun>0){p.stun-=dt;if(p.stun<=0)rest(e);move(W,e,{},dt);continue}
-    if(p.locked)p.lockT+=dt;
-    let i=p.bot?(p.role=='thief'?thiefBot:sergeantBot)(G,p,dt)||{mx:0,mz:0}:p.inp;
+    if(p.locked&&!p.carrier)p.lockT+=dt;
+    let i=p.bot?(p.role=='thief'?thiefBot:sergeantBot)(G,p,dt)||{mx:0,mz:0}:p.away?potter(G,p,dt)||{mx:0,mz:0}:p.inp;if(p.load)i={...i,mx:i.mx*JAIL.slow,mz:i.mz*JAIL.slow};
     if(G.status!='play')return;if(p.out)continue;
     const m=Math.hypot(i.mx,i.mz);
-    if(e.st&&!p.locked){if(m>.3&&e.stT>.35){if(p.job)dropWork(p);else{openUp(G,e);dropWork(p)}}else if(!p.job&&!p.hold&&((e.st==ST.photo&&e.stT>1)||(e.st==ST.eat&&p.bot&&e.stT>16)||(e.st==ST.phone&&p.phone===null)||(e.st==ST.whistle&&e.stT>.8)||(e.st==ST.laugh&&e.stT>2.2)||(e.st==ST.chat&&!p.bot&&(!e.face||dist(e.face,e)>2.6))))rest(e)}
-    if(p.locked){e.vx=e.vz=0;e.speed=0}else move(W,e,e.st?{}:i,dt);if(e.land){e.land=false;thud(G,p)}
-    if(p.job){p.job.t+=dt;if(p.job.t>30)dropWork(p)}
+    if(e.st&&!p.locked){if(m>.3&&e.stT>.35){if(p.job)dropWork(p);else{openUp(G,e);dropWork(p)}}else if(!p.job&&!p.hold&&((e.st==ST.photo&&e.stT>1)||(e.st==ST.eat&&(p.bot||p.away)&&e.stT>16)||(e.st==ST.phone&&p.phone===null)||(e.st==ST.whistle&&e.stT>.8)||(e.st==ST.laugh&&e.stT>2.2)||(e.st==ST.chat&&!p.bot&&(!e.face||dist(e.face,e)>2.6)))){rest(e);if(e.stall!==null)e.st=ST.stall}}
+    // Thieves need a cubicle for the masterpieces: with none left, a guard has to give his up, and wait before taking another.
+    if(p.role=='sergeant'&&e.stall!==null){p.satT=G.t;if(G.stalls.every(c=>c.e)&&(p.sat+=dt)>QUEUE){dropWork(p);openUp(G,e);p.queue=G.t+QUEUE;p.sat=0;tell(G,p,'queue',{})}}
+    if(p.locked||p.desk){e.vx=e.vz=0;e.speed=0}else move(W,e,e.st?{}:i,dt);if(e.land){e.land=false;thud(G,p)}
+    if(p.load){const o=p.load.e;o.x=e.x;o.z=e.z;o.a=e.a;o.speed=0;if((p.loadT+=dt)>JAIL.carry)wriggle(G,p)}
+    if(e.fly){const f=e.fly,k=Math.min(1,e.stT/JAIL.fly);e.x=f[0]+(f[2]-f[0])*k;e.z=f[1]+(f[3]-f[1])*k;if(k==1){e.fly=null;e.st=ST.jailed;e.stT=0}}
+    if(p.locked&&p.lockT>JAIL.rust&&G.jail&&!p.carrier&&p.pins>0&&G.nT==1){p.pins--;letOut(G,p,'rust')}
+    if(p.job){p.job.t+=dt;if(p.job.t>40&&p.job.step=='jail')breakOut(G,p,-1);else if(p.job.t>30&&p.job.step!='sketch'&&p.job.step!='copy')dropWork(p)} // drawing takes as long as it takes
     if(p.hold){p.hold.t+=dt;if(p.hold.t>=holdFor(G,p.hold.type))endHold(G,p);if(G.status!='play')return}
     if(p.role=='thief'){
       if(!p.job)p.wet=Math.max(0,p.wet-dt);
       if(e.st==ST.gaze&&e.face)p.study[e.face.id]=Math.min(4,(p.study[e.face.id]||0)+dt);
       const hot=G.loot.some(l=>l.state!='real'&&G.t-l.at<15&&dist(l.face,e)<3.2),h=e.stall!==null?0:(e.speed>2.75?.6:0)+(p.bag.some(i=>G.loot[i].big)?.3:0)+(hot?.35:0)+(p.job||(p.hold&&p.hold.type!='free')?.45:0)+(G.t-p.hopT<.9?.6:0);
       // What a Sergeant has seen is not forgotten because you strike a pose: it only fades once nobody is looking.
-      if((G.n+p.i)%6==0)p.eyes=!p.locked&&e.stall===null&&guards(G).some(g=>!(g.stun>0)&&(g.phone!==null?G.t-g.phoneT>1&&camSees(G,g.phone,e):sees(G,g.e,e,S.range*SIGHT[G.time],1.05)));
+      if((G.n+p.i)%6==0)p.eyes=!p.locked&&e.stall===null&&guards(G).some(g=>!(g.stun>0)&&(g.phone!==null?G.t-g.phoneT>1&&camSees(G,g.phone,e):g.e.stall===null&&sees(G,g.e,e,S.range*SIGHT[G.time],1.05)));
       if(p.eyes&&h>.5)p.mark=Math.max(p.mark,Math.min(1,h));else p.mark=Math.max(0,p.mark-dt*(!p.eyes?.055:e.st==ST.pose||e.st==ST.sit?.004:.015));
       const to=Math.max(Math.min(1,h),p.mark);p.heat+=(to-p.heat)*Math.min(1,dt*(to>p.heat?3:1.5));
       if(p.bag.length){const l=G.loot[p.bag[p.bag.length-1]],z=l.trail[l.trail.length-1];if(!p.job&&G.t-l.at<TRAIL&&(!z||dist(z,e)>1.1)&&l.trail.length<18)l.trail.push({x:r1(e.x),z:r1(e.z)})}}}
@@ -519,70 +607,83 @@ function tick(G,dt){
   for(const p of G.players)if((G.n+p.i)%10==0)seeArt(G,p);
   if(G.n%10==0){gossip(G);for(const p of G.players){p.box=p.box.filter(m=>G.t-m._<.45);p.trails=p.trails.filter(t=>G.t-t.t<25);p.clues=p.clues.filter(c=>G.t-c.t<90)}}
   for(const b of stores(G)){b.held=b.held.filter(h=>{if(G.t-h.t<G.bank)return true;G.banked=(G.banked||0)+G.loot[h.id].worth;return false})}
-  if(!G.players.some(p=>p.role=='thief'&&(free(p)||p.pins>0)))return finishRound(G,'sergeants','locked');
+  if(G.jail){ // all of them behind bars: one last chance
+    if(G.players.some(p=>p.role=='thief'&&!p.left&&(!inside(p)||p.pins>0&&G.nT==1)))G.last=null;else if(G.last===null){G.last=G.t+JAIL.last;for(const p of G.players)p.next=Math.min(p.next,G.t+1);tellAll(G,'last',{})}else if(G.t>=G.last)return finishRound(G,'sergeants','locked')}
+  else if(!G.players.some(p=>p.role=='thief'&&(free(p)||p.pins>0)))return finishRound(G,'sergeants','locked');
   if(G.left<=0)finishRound(G,'sergeants','time')}
 const over=G=>G.status!='play';
-function results(G){return{winner:G.win||null,why:G.why||null,quota:G.quota,stashed:stashed(G),time:Math.round(G.t),level:G.level,when:G.time,
-  players:G.players.map(p=>({pid:p.pid,name:p.name,role:p.role,bot:p.bot,won:p.role=='thief'?G.win=='thieves':G.win=='sergeants',escaped:p.out,...p.st,art:Math.round(p.st.art*100)/100}))}}
+function results(G){const o=score(G);if(over(G)){if(G.reveal===undefined)G.reveal=rec(G,'finish')||null;if(G.reveal)o.reveal=G.reveal}return o}
+function score(G){return{winner:G.win||null,why:G.why||null,quota:G.quota,stashed:stashed(G),time:Math.round(G.t),level:G.level,when:G.time,
+  players:G.players.map(p=>({pid:p.pid,name:p.name,role:p.role,bot:p.bot,left:p.left,won:p.left?false:p.role=='thief'?G.win=='thieves':G.win=='sergeants',escaped:p.out&&!p.left,...p.st,art:Math.round(p.st.art*100)/100}))}}
 
 // ---------- what each player is told ----------
 // A picture as it hangs: a number is a genuine tilt, 'e' an empty frame, 'f7ccxcc:12' a dummy with neatness .7, picks and tilt.
-// Masterly copies are sent as if they were genuine, so nobody's computer knows more than their eyes. Dummies in safes too.
-const pic=l=>l.state=='real'?l.rest:l.state=='empty'?'e':l.k=='S'||l.fake.score>=.9?(l.k=='f'?clamp(l.fake.tilt,-9,9):l.rest):'f'+Math.round(l.fake.score*10)+l.fake.picks+':'+l.fake.tilt;
-function seeArt(G,p){const e=ear(G,p),cam=p.phone;if(G.van&&!p.locked&&dist(e,G.van)<7&&clearTo(G.W,e,G.van))p.vanN=G.van.n;
+// Masterly copies, with all five colours right, are sent as if they were genuine, so nobody's computer knows more than their eyes. Dummies in safes too.
+// A player's own drawing is always sent as what it is, with its number at the end: 'f7ccxcc:12#345'.
+const daub=l=>'f'+Math.round(l.fake.score*10)+l.fake.picks+':'+l.fake.tilt;
+const pic=l=>l.state=='real'?l.rest:l.state=='empty'?'e':l.fake.n?daub(l)+'#'+l.fake.n:l.fake.score>=.9&&(l.k!='f'||l.fake.picks=='ccccc')||l.k=='S'?(l.k=='f'?clamp(l.fake.tilt,-9,9):l.rest):daub(l);
+function seeArt(G,p){const e=ear(G,p),cam=p.phone;if(G.van&&!p.locked&&p.e.stall===null&&dist(e,G.van)<7&&clearTo(G.W,e,G.van))p.vanN=G.van.n;
   for(const l of G.loot)if(p.look[l.id]===undefined||(cam!==null?camSees(G,cam,l.face):!p.locked&&e.stall===null&&dist(l.face,e)<12&&clearTo(G.W,e,l.face)))p.look[l.id]=p.look[l.id]===undefined?l.rest:pic(l)}
-function secret(G,p){
+// The drawings this player can see now and has not been sent yet. A Sergeant gets one with the first look at it, not a moment before.
+function drawings(G,p,l,have){const o=[],add=(n,s)=>{if(have){if(have.has(n))return;have.add(n)}o.push([n,s])};
+  if(p.sketch&&p.sketch.n)add(p.sketch.n,p.sketch.draw);if(G.hung.size)for(const v of l)if(typeof v=='string'){const i=v.indexOf('#'),n=i<0?0:+v.slice(i+1);if(G.hung.has(n)&&!o.some(q=>q[0]==n))add(n,G.hung.get(n))}
+  return o}
+function secret(G,p,have){
   const e=p.e,h=p.hold,T=p.role=='thief',o={r:p.role,e:e.id,q:p.seq,x:Math.round(e.x*1000)/1000,z:Math.round(e.z*1000)/1000,vx:Math.round(e.vx*100)/100,vz:Math.round(e.vz*100)/100,a:Math.round(e.a*100)/100,
     l:G.loot.map(l=>T?pic(l):p.look[l.id]),ev:p.box.map(({_,...m})=>m)};
-  const n=near(G,p);if(n)o.n=n.id===undefined?[n.type]:[n.type,n.id];if(e.air>0)o.air=[Math.round(e.air*1000),Math.round(e.vy*100)];if(h)o.h=[h.type,Math.round(h.t/holdFor(G,h.type)*100)];if(p.stun>0)o.su=r1(p.stun);if(p.cool>0){o.cd=r1(p.cool);if(p.coolMax!=WAIT.whistle)o.cm=p.coolMax}if(p.rang>0)o.pc=r1(p.rang);if(e.hop>0)o.hp=Math.ceil(e.hop*1000);
-  if(T){o.s=G.loot.map(l=>l.state[0]).join('');o.quota=[stashed(G),G.quota];o.c=p.bag.slice();if(p.photo!==null)o.ph=p.photo;if(p.sketch)o.sk=[p.sketch.id,Math.round(p.sketch.score*100)];if(e.stall!==null)o.sa=e.stall;o.heat=Math.round(p.heat*100);o.pins=p.pins;if(p.wet)o.wet=r1(p.wet);if(p.job)o.j=[p.job.id,p.job.step,Math.round(p.job.ease*100),r1(p.job.t)];if(p.locked)o.lk=r1(p.lockT);if(e.face&&e.st==ST.gaze)o.sd=Math.round((p.study[e.face.id]||0)*25);
-    o.team=G.players.filter(q=>q!=p&&q.role=='thief').map(q=>[q.pid,q.e.id,q.locked?1:q.out?2:0]);if(ropeDown(G))o.rope=1}
+  const dr=drawings(G,p,o.l,have);if(dr.length)o.dr=dr;
+  const n=near(G,p);if(n)o.n=n.id===undefined?[n.type]:[n.type,n.id];if(e.held){o.hd=e.held;if(p.carrier)o.by=p.carrier.e.id;else if(p.next>G.t)o.nx=r1(p.next-G.t);if(e.held>1&&p.pins>0&&G.nT==1)o.ru=Math.max(0,Math.ceil(JAIL.rust-p.lockT))}if(p.load)o.ld=[p.load.e.id,Math.ceil(JAIL.carry-p.loadT)];if(e.air>0)o.air=[Math.round(e.air*1000),Math.round(e.vy*100)];if(h)o.h=[h.type,Math.round(h.t/holdFor(G,h.type)*100)];if(p.stun>0)o.su=r1(p.stun);if(p.cool>0){o.cd=r1(p.cool);if(p.coolMax!=WAIT.whistle)o.cm=p.coolMax}if(p.rang>0)o.pc=r1(p.rang);
+  if(T){o.s=G.loot.map(l=>l.state[0]).join('');o.quota=[stashed(G),G.quota];o.c=p.bag.slice();if(p.photo!==null)o.ph=p.photo;if(p.sketch)o.sk=[p.sketch.id,Math.round(p.sketch.score*100),p.sketch.n,p.sketch.picks,p.sketch.tilt];if(e.stall!==null)o.sa=e.stall;o.heat=Math.round(p.heat*100);o.pins=p.pins;if(p.wet)o.wet=r1(p.wet);if(p.job)o.j=[p.job.id,p.job.step,Math.round(p.job.ease*100),r1(p.job.t),...(p.job.seed?[p.job.seed]:[])];if(p.locked)o.lk=r1(p.lockT);if(e.face&&e.st==ST.gaze)o.sd=Math.round((p.study[e.face.id]||0)*25);
+    o.team=G.players.filter(q=>q!=p&&q.role=='thief'&&!q.left).map(q=>[q.pid,q.e.id,q.locked?1:q.out?2:0]);if(ropeDown(G))o.rope=1}
   if(p.role=='thief'&&G.van)o.vn=G.van.n;
-  if(p.role=='sergeant'){if(p.phone!==null)o.cam=p.phone;if(G.van)o.vn=p.vanN;o.w=p.whistles;o.ck=G.loot.map(l=>{const c=p.checks[l.id];return !c?'-':c.bad?'F':G.t-c.t<60?'k':'-'}).join('');o.cl=p.clues.map(c=>[c.k,c.v]);o.tr=p.trails.slice(-2).map(t=>G.loot[t.id].trail.flatMap(q=>[Math.round(q.x*10),Math.round(q.z*10)]))}
+  if(p.role=='sergeant'){if(e.stall!==null){o.sa=e.stall;if(p.sat>0)o.qu=Math.ceil(QUEUE-p.sat)}if(p.phone!==null)o.cam=p.phone;if(p.desk)o.dk=1;if(G.van)o.vn=p.vanN;o.w=p.whistles;o.ck=G.loot.map(l=>{const c=p.checks[l.id];return !c?'-':c.bad?'F':G.t-c.t<60?'k':'-'}).join('');o.cl=p.clues.map(c=>[c.k,c.v]);o.tr=p.trails.slice(-2).map(t=>G.loot[t.id].trail.flatMap(q=>[Math.round(q.x*10),Math.round(q.z*10)]))}
   return o}
 function tuple(G,e){const p=e.pl===null?null:who(G,e.pl),big=p&&p.bag.some(i=>G.loot[i].big);
   return[e.id,Math.round(e.x*50),Math.round(e.z*50),((Math.round(e.a/TAU*64)%64)+64)%64,e.st,e.who,e.hue,(e.sgt?1:0)|(e.tote||big?2:0)|(e.on?4:0)|(e.food?8:0),Math.round(e.speed*10),...(e.air>0?[Math.max(1,Math.round(e.air*50))]:[])]}
 function common(G){const w=watching(G),o={v:1,n:G.n,lv:G.level,dy:G.time=='day'?1:0,ph:over(G)?1:0,left:r1(G.left),nt:G.nT,
-    e:G.ents.filter(e=>!hidden(e)).map(e=>tuple(G,e)).sort((a,b)=>a[0]-b[0]), // by random id, as the order itself would give a returning thief away
-    r:G.players.map(p=>{const k=p.role=='sergeant'?1:p.locked?2:p.known?3:0;return k==1?[p.pid,p.name,k,p.e.id]:[p.pid,p.name,k]})};
-  if(w.length)o.wt=w;if(G.stalls.length)o.sl=G.stalls.reduce((n,c,i)=>n|(c.e?1<<i:0),0);return o}
+    e:G.ents.filter(e=>!unseen(e)).map(e=>tuple(G,e)).sort((a,b)=>a[0]-b[0]), // by random id, as the order itself would give a returning thief away
+    r:G.players.map(p=>{const k=p.left?4:p.role=='sergeant'?1:p.locked?2:p.known?3:0;return k==1||(k==2&&G.jail)?[p.pid,p.name,k,p.e.id]:[p.pid,p.name,k]})};
+  if(w.length)o.wt=w;const cy=G.players.filter(p=>p.load).map(p=>[p.e.id,p.load.e.id]);if(cy.length)o.cy=cy;const tw=G.players.filter(p=>p.e.fly).map(p=>[p.e.id,Math.round(Math.min(1,p.e.stT/JAIL.fly)*100)]);if(tw.length)o.tw=tw;if(G.jail&&(G.jailT>G.t||G.players.some(p=>p.hold&&(p.hold.type=='throw'||p.hold.type=='free'))))o.jo=1;if(G.last!==null)o.la=Math.max(0,Math.ceil(G.last-G.t));if(G.stalls.length)o.sl=G.stalls.reduce((n,c,i)=>n|(c.e?1<<i:0),0);return o}
 // Behind a shut door only you can still see yourself.
 const withSelf=(G,p,o)=>{if(p.e.stall!==null)o.me.se=tuple(G,p.e);return o};
-function snapshot(G){const s={};G.players.forEach((p,i)=>{s[i]=withSelf(G,p,{me:secret(G,p)}).me});const o=common(G);o.sec=G.players.map((p,i)=>[p.pid,s[i]]);if(over(G))o.res=results(G);return o}
+function snapshot(G){const s={};G.players.forEach((p,i)=>{s[i]=withSelf(G,p,{me:secret(G,p)}).me});const o=common(G);o.sec=G.players.map((p,i)=>[p.pid,s[i]]);if(over(G))o.res=score(G);return o}
 // Built from a list of allowed fields, so anything added to the snapshot later stays private until it is listed here.
-function viewFor(G,pid,c){let s=G;if(G&&G.ents){const p=who(G,pid);if(!p)return null;const o=c?{...c}:common(G);o.me=secret(G,p);if(over(G))o.res=results(G);return withSelf(G,p,o)}
-  const m=s&&s.sec&&s.sec.find(q=>q[0]===pid);if(!m)return null;const o={};for(const k of ['v','n','lv','dy','ph','left','nt','e','r','wt','sl'])if(s[k]!==undefined)o[k]=s[k];o.me=m[1];if(s.ph&&s.res)o.res=s.res;return o}
+function viewFor(G,pid,c,have){let s=G;if(G&&G.ents){const p=who(G,pid);if(!p)return null;const o=c?{...c}:common(G);o.me=secret(G,p,have);if(over(G))o.res=score(G);return withSelf(G,p,o)}
+  const m=s&&s.sec&&s.sec.find(q=>q[0]===pid);if(!m)return null;const o={};for(const k of ['v','n','lv','dy','ph','left','nt','e','r','wt','sl','cy','la','tw','jo'])if(s[k]!==undefined)o[k]=s[k];o.me=m[1];if(s.ph&&s.res)o.res=s.res;return o}
 
 // ---------- on the client ----------
-const LABEL={steal:'Take it',paint:'Hang a copy',stash:'Drop it in the basket',escape:'Climb the rope',free:'Let your friend out',pick:'Pick the lock',search:'Search the basket',photo:'Take a photo',sketch:'Sketch it',cut:'Swap it',stall:'Shut the door',van:'Throw it in',eat:'Buy a snack',knock:'Knock',inspect:'Inspect it',pose:'Pose'};
+const LABEL={throw:'Throw them in',jail:'Break out',desk:'Watch the cameras',steal:'Take it',paint:'Hang a copy',stash:'Drop it in the basket',escape:'Climb the rope',free:'Let your friend out',pick:'Pick the lock',search:'Search the basket',photo:'Take a photo',sketch:'Sketch it',cut:'Swap it',stall:'Shut the door',van:'Throw it in',eat:'Buy a snack',knock:'Knock',inspect:'Inspect it',pose:'Pose'};
 function picks(seed,a){const Q=MH.art&&MH.art.copyShapes?MH.art.copyShapes(seed):null,A=Q&&Q.answers,low=c=>String(c).toLowerCase();
   if(Q)a=(a||[]).map(k=>{if(typeof k!='string')return k;const i=Q.pots.findIndex(c=>low(c)===low(k));return i<0?null:i}); // the games hand over colours
   return(a||[]).slice(0,5).map((k,i)=>typeof k!='number'?'-':A?'cxyz'[(k-A[i]+8)%4]:'c').join('')}
 function unpick(seed,s){const A=MH.art&&MH.art.copyShapes?MH.art.copyShapes(seed).answers:null;return[...s].map((c,i)=>c=='-'?null:((A?A[i]:0)+'cxyz'.indexOf(c))%4)}
 // view = {W (level geometry and loot for MH.world), level, time ('day' or 'night'), left, over, results, thieves,
-//   ents:[{id,x,z,y,a,st (name of the pose),stage,who (id in MH.CAST),hue 0..3,sgt,tote,food (a snack in hand),speed,air (height of a jump, not part of y),name (Sergeants only)}],
-//   roster:[{pid,name,kind:'?'|'sergeant'|'locked'|'thief',eid}], loot:[{id,k,...,look:'real'|'empty'|'fake',fake,tilt}],
-//   baskets, cup, van:{x,z,y,n pieces inside as far as you know}|null, stalls:[{x,z,dx,dz,shut}], cams:[{x,z,a,n,live}], watched:[camera numbers],
-//   me:{bag:[loot ids],photo:loot id|null,sketch:{id,score}|null,stall:number|null,phone:camera|null,cd:{jump,whistle,phone} seconds left, cdMax: the length of each,role,eid,x,z,vx,vz,a,near:{type,id,label,x,z}|null,hold:{type,k 0..1}|null,job:{id,step,seed,k,ease,t}|null,...},
+//   ents:[{id,x,z,y,a,st (name of the pose),stage,who (id in MH.CAST),hue 0..3,sgt,tote,food (a snack in hand),speed,air (height of a jump, not part of y),name (Sergeants, and thieves over a shoulder or behind bars), carry: id of the thief over this Sergeant's shoulder|null}],
+//   roster:[{pid,name,kind:'?'|'sergeant'|'locked'|'thief'|'left',eid (0 unless a Sergeant or locked)}], loot:[{id,k,...,look:'real'|'empty'|'fake',fake:{score,picks,tilt,draw (only a player's own drawing)}|null,tilt}],
+//   baskets, cup (on the main maps the spot outside the cell door), jail:{x,z,y,w,d,dx,dz}|null, last: seconds of the last chance when all thieves are inside|null, van:{x,z,y,n pieces inside as far as you know}|null, stalls:[{x,z,dx,dz,w,d,shut}], cams:[{x,z,a,n,live}], watched:[camera numbers],
+//   me:{bag:[loot ids],photo:loot id|null,sketch:{id,score,picks,tilt,draw}|null,stall:number|null,queue:seconds a Sergeant may still keep the last free cubicle|null,phone:camera|null,held:'carried'|'jailed'|null,by: id of the guard who carries you|null,next: seconds until you may try to break out again,
+//   rust: seconds until a lone thief's rusty door gives way|null,load: id of the thief on your shoulder|null,loadLeft: seconds until that one wriggles free,desk:true when sitting in the security room (phone holds the camera there too),cd:{jump,whistle,phone} seconds left, cdMax: the length of each,role,eid,x,z,vx,vz,a,near:{type,id,label,x,z}|null,hold:{type,k 0..1}|null,job:{id,step,seed,k,ease,t}|null,...},
 //   events:[{t,...}] new since the last apply}
+function sketchOf(view,k){const o={id:k[0],score:k[1]/100,picks:unpick(view.loot[k[0]].seed,k[3]||''),tilt:(k[4]||0)/100};if(view.draws.has(k[2]))o.draw=view.draws.get(k[2]);return o}
 function apply(view,s){
   view=view||{};if(!s||s.v!==1)return view;
-  const time=s.dy?'day':'night';if(view.level!==s.lv||view.time!==time||!view.W){view.level=s.lv;view.time=time;view.W=hall(s.lv,time);const p=places(s.lv);view.baskets=p.baskets.map(b=>({...b,y:C.floorY(view.W,b.x,b.z)}));view.cup={...p.cup,y:C.floorY(view.W,p.cup.x,p.cup.z)};view.map=new Map();view.en=0;view.loot=view.W.loot;
-    const L=view.W.L;view.stalls=view.W.stalls;view.van=L.van?{x:view.W.ex.x,z:view.W.ex.z,y:C.floorY(view.W,view.W.ex.x,view.W.ex.z),n:0}:null;view.eat=(L.eat||[]).map(([x,z])=>({x:x+.5,z:z+.5}));view.cams=view.W.cctv}
-  const W=view.W,M=view.map,keep=new Set();if(s.n<view.n)view.en=0;view.n=s.n;view.left=s.left;view.over=!!s.ph;view.results=s.res||null;view.thieves=s.nt;W.t=roundOf(s.lv)-s.left;
-  view.roster=s.r.map(q=>({pid:q[0],name:q[1],kind:['?','sergeant','locked','thief'][q[2]],eid:q[3]||0}));
-  view.watched=s.wt||[];view.cams.forEach((c,i)=>{c.live=view.watched.includes(i)});view.stalls.forEach((c,i)=>{c.shut=!!((s.sl||0)>>i&1)});
-  for(const q of s.me&&s.me.se?[...s.e,s.me.se]:s.e){let e=M.get(q[0]);if(!e)M.set(q[0],e={id:q[0]});keep.add(q[0]);e.x=q[1]/50;e.z=q[2]/50;e.a=q[3]/64*TAU;e.st=STN[q[4]];e.stage=q[4];e.who=WHO[q[5]];e.hue=q[6];e.sgt=!!(q[7]&1);e.tote=!!(q[7]&2);e.up=!!(q[7]&4);e.food=!!(q[7]&8);e.y=C.floorY(W,e.x,e.z)+(e.up?MH.PLINTH:0);e.speed=q[8]/10;e.air=(q[9]||0)/50;const n=e.sgt&&view.roster.find(r=>r.eid==e.id);e.name=n?n.name:''}
+  const time=s.dy?'day':'night';if(view.level!==s.lv||view.time!==time||!view.W){view.level=s.lv;view.time=time;view.W=hall(s.lv,time);const p=places(s.lv,view.W);view.baskets=p.baskets.map(b=>({...b,y:C.floorY(view.W,b.x,b.z)}));view.cup={...p.cup,y:C.floorY(view.W,p.cup.x,p.cup.z)};view.map=new Map();view.en=0;view.loot=view.W.loot;
+    const L=view.W.L;view.stalls=view.W.stalls;view.jail=view.W.jail;view.van=L.van?{x:view.W.ex.x,z:view.W.ex.z,y:C.floorY(view.W,view.W.ex.x,view.W.ex.z),n:0}:null;view.eat=(L.eat||[]).map(([x,z])=>({x:x+.5,z:z+.5}));view.cams=view.W.cctv}
+  const W=view.W,M=view.map,keep=new Set();if(s.n<view.n||!view.draws){view.en=0;view.draws=new Map()}view.n=s.n;view.left=s.left;view.over=!!s.ph;view.results=s.res||null;view.thieves=s.nt;W.t=roundOf(s.lv)-s.left;
+  view.roster=s.r.map(q=>({pid:q[0],name:q[1],kind:['?','sergeant','locked','thief','left'][q[2]],eid:q[3]||0}));
+  if(W.jail)W.jail.open=!!s.jo;view.last=s.la===undefined?null:s.la;view.watched=s.wt||[];view.cams.forEach((c,i)=>{c.live=view.watched.includes(i)});view.stalls.forEach((c,i)=>{c.shut=!!((s.sl||0)>>i&1)});
+  for(const q of s.me&&s.me.se?[...s.e,s.me.se]:s.e){let e=M.get(q[0]);if(!e)M.set(q[0],e={id:q[0]});keep.add(q[0]);e.x=q[1]/50;e.z=q[2]/50;e.a=q[3]/64*TAU;e.st=STN[q[4]];e.stage=q[4];e.who=WHO[q[5]];e.hue=q[6];e.sgt=!!(q[7]&1);e.tote=!!(q[7]&2);e.up=!!(q[7]&4);e.food=!!(q[7]&8);e.y=C.floorY(W,e.x,e.z)+(e.up?MH.PLINTH:0);e.speed=q[8]/10;e.air=(q[9]||0)/50;const n=(e.sgt||e.st=='carried'||e.st=='thrown'||e.st=='jailed')&&view.roster.find(r=>r.eid==e.id),c=(s.cy||[]).find(c=>c[0]==e.id);e.carry=c?c[1]:null;const w=(s.tw||[]).find(c=>c[0]==e.id);e.k=w?w[1]/100:0;e.name=n?n.name:''}
   for(const k of M.keys())if(!keep.has(k))M.delete(k);view.ents=[...M.values()];
-  const m=s.me;if(!m)return view;
+  const m=s.me;if(!m)return view;for(const [n,d] of m.dr||[])view.draws.set(n,d);
   view.loot.forEach((l,i)=>{const v=m.l[i];if(l.raw===v)return;l.raw=v;l.got=v==='e';if(typeof v=='number'){l.look=l.state='real';l.fake=null;l.tilt=v/100}else if(v=='e'){l.look=l.state='empty';l.fake=null;l.tilt=0}
-    else{const q=/^f(\d+?)([cxyz-]*):(-?\d+)$/.exec(v);l.look=l.state='fake';l.tilt=q?+q[3]/100:0;l.fake={score:q?+q[1]/10:.5,picks:q&&q[2]?unpick(l.seed,q[2]):[],tilt:l.tilt}}});
-  const at=n=>{if(!n)return null;const [type,id]=n,o=type=='search'||type=='stash'?view.baskets[id]||view.baskets.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='free'||type=='pick'?view.cup:type=='escape'?W.ex:type=='van'?view.van:type=='stall'||type=='knock'?view.stalls[id]:type=='sketch'?m:type=='eat'?view.eat.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='pose'?W.plinths.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:view.loot[id];return{type,id,label:type=='van'&&id==1?'Drive off':type=='stall'&&m.sa!==undefined?'Open the door':LABEL[type],x:o.x,z:o.z,y:o.y}};
+    else{const q=/^f(\d+?)([cxyz-]*):(-?\d+)(?:#(\d+))?$/.exec(v);l.look=l.state='fake';l.tilt=q?+q[3]/100:0;l.fake={score:q?+q[1]/10:.5,picks:q&&q[2]?unpick(l.seed,q[2]):[],tilt:l.tilt};if(q&&q[4]&&view.draws.has(+q[4]))l.fake.draw=view.draws.get(+q[4])}});
+  const at=n=>{if(!n)return null;const [type,id]=n,o=type=='search'||type=='stash'?view.baskets[id]||view.baskets.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='free'||type=='pick'?view.cup:type=='escape'?W.ex:type=='van'?view.van:type=='stall'||type=='knock'?view.stalls[id]:type=='sketch'?m:type=='throw'||type=='jail'?view.cup:type=='desk'?W.desk:type=='eat'?view.eat.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='pose'?W.plinths.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:view.loot[id];return{type,id,label:type=='van'&&id==1?'Drive off':type=='stall'&&m.sa!==undefined?'Open the door':type=='desk'&&m.dk?'Get up':LABEL[type],x:o.x,z:o.z,y:o.y}};
   if(view.van&&m.vn!==undefined)view.van.n=W.vanN=m.vn;
-  const j=m.j;view.me={role:m.r,eid:m.e,seq:m.q,x:m.x,z:m.z,y:C.floorY(W,m.x,m.z),vx:m.vx,vz:m.vz,a:m.a,air:m.air?m.air[0]/1000:0,vy:m.air?m.air[1]/100:0,near:at(m.n),hold:m.h?{type:m.h[0],k:m.h[1]/100}:null,stun:m.su||0,cool:m.cd||0,cd:{jump:(m.hp||0)/1000,whistle:m.r=='sergeant'&&m.cd||0,phone:m.pc||0},cdMax:{jump:WAIT.jump,whistle:m.cm||WAIT.whistle,phone:WAIT.phone},
-    job:j?{id:j[0],step:j[1],seed:view.loot[j[0]].seed,k:view.loot[j[0]].k,ease:j[2]/100,t:j[3]}:null,locked:m.lk||0,isLocked:m.lk!==undefined,
-    stashed:m.quota?m.quota[0]:0,quota:m.quota?m.quota[1]:0,carry:m.c&&m.c.length?m.c[0]:null,bag:m.c||[],photo:m.ph===undefined?null:m.ph,sketch:m.sk?{id:m.sk[0],score:m.sk[1]/100}:null,stall:m.sa===undefined?null:m.sa,phone:m.cam===undefined?null:m.cam,heat:(m.heat||0)/100,pins:m.pins||0,wet:m.wet||0,study:(m.sd||0)/100,rope:!!m.rope,states:m.s||'',team:(m.team||[]).map(q=>({pid:q[0],eid:q[1],state:['free','locked','out'][q[2]]})),
+  const j=m.j;view.me={role:m.r,eid:m.e,seq:m.q,x:m.x,z:m.z,y:C.floorY(W,m.x,m.z),vx:m.vx,vz:m.vz,a:m.a,air:m.air?m.air[0]/1000:0,vy:m.air?m.air[1]/100:0,near:at(m.n),hold:m.h?{type:m.h[0],k:m.h[1]/100}:null,stun:m.su||0,cool:m.cd||0,cd:{jump:0,whistle:m.r=='sergeant'&&m.cd||0,phone:m.pc||0},cdMax:{jump:WAIT.jump,whistle:m.cm||WAIT.whistle,phone:WAIT.phone},
+    held:[null,'carried','jailed'][m.hd||0],by:m.by===undefined?null:m.by,next:m.nx||0,rust:m.ru===undefined?null:m.ru,load:m.ld?m.ld[0]:null,loadLeft:m.ld?m.ld[1]:0,
+    job:j&&j[1]=='jail'?{id:null,step:'jail',seed:j[4],k:'jail',ease:0,t:j[3]}:j?{id:j[0],step:j[1],seed:view.loot[j[0]].seed,k:view.loot[j[0]].k,ease:j[2]/100,t:j[3]}:null,locked:m.lk||0,isLocked:m.lk!==undefined,
+    stashed:m.quota?m.quota[0]:0,quota:m.quota?m.quota[1]:0,carry:m.c&&m.c.length?m.c[0]:null,bag:m.c||[],photo:m.ph===undefined?null:m.ph,sketch:m.sk?sketchOf(view,m.sk):null,stall:m.sa===undefined?null:m.sa,desk:!!m.dk,queue:m.qu===undefined?null:m.qu,phone:m.cam===undefined?null:m.cam,heat:(m.heat||0)/100,pins:m.pins||0,wet:m.wet||0,study:(m.sd||0)/100,rope:!!m.rope,states:m.s||'',team:(m.team||[]).map(q=>({pid:q[0],eid:q[1],state:['free','locked','out'][q[2]]})),
     whistles:m.w||0,checks:m.ck||'',clues:(m.cl||[]).map(c=>({kind:c[0],value:c[0]=='who'?WHO[c[1]]:c[1]})),trails:(m.tr||[]).map(t=>{const o=[];for(let i=0;i<t.length;i+=2)o.push({x:t[i]/10,z:t[i+1]/10});return o})};
   view.events=m.ev.filter(q=>q.n>view.en);if(view.events.length)view.en=view.events[view.events.length-1].n;return view}
-MH.party={create,step,over,results,setBot,input,action,near,hall,camSees,viewFor,common,snapshot,apply,move,leap,fall,picks,places,roundOf,MAPS,STROLL,ROUND,WHO,HUES,BAL,BIG,TWEAK,CROWD,CROWDS,STATES:STN,TUNE:S};
+MH.party={create,step,over,results,JAIL,setBot,away,leave,LEN,input,action,near,hall,camSees,viewFor,common,snapshot,apply,move,leap,fall,picks,places,roundOf,inStall,SOLO,MAPS,STROLL,ROUND,WHO,HUES,BAL,BIG,TWEAK,CROWD,CROWDS,STATES:STN,TUNE:S};
 })();

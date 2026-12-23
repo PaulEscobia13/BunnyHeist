@@ -34,8 +34,7 @@ function steps(W,f,o){ // steps to where you stand to use o, or Infinity
   return b}
 const front=l=>l.k=='f'?{x:l.x+(l.nx||0)*.55,z:l.z+(l.nz||0)*.55,y:l.y}:{x:l.x,z:l.z,y:l.y};
 const spot=o=>o?{x:o.x,z:o.z,y:o.y}:null;
-// Stalls and the like may come as tile numbers or as tile centres.
-const centre=o=>Number.isInteger(o.x)&&Number.isInteger(o.z)?{x:o.x+.5,z:o.z+.5,y:o.y,o}:{x:o.x,z:o.z,y:o.y,o};
+const centre=o=>({x:o.x,z:o.z,y:o.y,o}); // W.stalls already hold the middle of each cubicle, which may lie on a line between tiles
 
 // ---------- reading W ----------
 const loot=W=>arr(W.loot),prizeOf=W=>loot(W).find(l=>l.prize);
@@ -98,7 +97,7 @@ const DARES=[
    if(p.speed>.2&&owls(W).some(o=>o.st!='chase'&&o.speed>.2&&dist(o,p)<3.2&&Math.abs(adiff(o.a,Math.atan2(p.z-o.z,p.x-o.x)))>1.3&&level(W,o,p)&&C().clear(W,o,p)))d.v+=dt}},
  {id:'nod',lv:3,fam:['draw'],of:1,t:'Make a fake so good that a warden nods at it',can:(W,I)=>!!MH.games&&loot(W).some(l=>!l.got&&!l.prize&&I.ok(l)&&I.spots(l)),step(W,d){if(owls(W).some(o=>o.react&&o.react.kind=='nod'))d.v=1},event(W,d,e){if(e.type=='react'&&e.kind=='nod')d.v=1}},
  {id:'ghost',lv:3,fam:['end'],vs:['loud'],of:1,t:'Finish the job and never be spotted',can:W=>!W.seen,step(W,d,S){if(W.seen>0)d.fail=1;else if(S.won)d.v=1}},
- {id:'fast',lv:3,fam:['end'],vs:['slow'],of:1,t:W=>`Finish the job before ${clock(limit(W))}. Zoom`,can:W=>W.t<5,step(W,d,S){if(W.t>limit(W))d.fail=1;else if(S.won)d.v=1}},
+ {id:'fast',lv:3,fam:['end'],vs:['slow'],of:1,t:W=>`Finish the job before ${clock(limit(W))}. Zoom`,can:W=>W.t<5,step(W,d,S){if(W.t-(W.drawT||0)>limit(W))d.fail=1; /* drawing takes no time */else if(S.won)d.v=1}},
  {id:'smoke',lv:3,fam:['end'],of:1,t:W=>W.van?'Drive off from inside your own smoke. So cool':'Climb out from inside your own smoke. So cool',can:W=>W.smokeN>0,step(W,d,S){const c=arr(W.clouds);if(S.won&&c.some(q=>dist(q,W.p)<2.2))d.v=1;else if(!W.smokeN&&!c.length)d.fail=1}},
  {id:'ugly',lv:3,fam:['end','draw'],of:2,t:'Leave a terrible copy, then get away with it',can:(W,I)=>!!MH.games&&left(W,I,l=>l.k=='f'&&!needsPhoto(W,l))>1,step(W,d,S){
    d.v=loot(W).some(l=>l.k=='f'&&l.got&&l.fake&&l.fake.score<.4)?1:0;if(d.v&&S.won)d.v=2}},
@@ -154,8 +153,8 @@ function nearest(W,p,list,slot){ // the nearest by foot; it only changes its min
   const f=fieldNow(W,p),m=mem(W);let b=null,bd=Infinity,o=null,od=Infinity;for(const q of list){const d=steps(W,f,q);if(d<bd){bd=d;b=q}if(q===m[slot]){o=q;od=d}}
   if(o&&od<=bd+3){b=o;bd=od}m[slot]=b;return b?{o:b,d:bd}:null}
 const short=n=>{n=String(n||'it');return n.length>30?'the big one':n};
-const JOB={photo:['Hold still. Take the photo','Say cheese, painting','camera'],sketch:['Draw it from your photo','Nobody is judging. Much','pencil'],cut:['Cut it out, then hang your sketch','Slow and steady','swap'],
-  grab:['Take it off the wall','Gently, gently','art'],copy:['Paint a quick copy','Close enough is good enough','pencil'],take:['Take it quietly','Shhh','art']};
+const JOB={photo:['Hold still. Take the photo','Say cheese, painting','camera'],sketch:['Draw it from your photo','No hurry. Press Done when you like it','pencil'],cut:['Cut it out, then hang your sketch','Slow and steady','swap'],
+  grab:['Take it off the wall','Gently, gently','art'],copy:['Paint a quick copy','Close enough is good enough','pencil'],take:['Take it quietly','Shhh','art'],jail:['Break out of jail','Really hard. Stay calm','key']};
 const jobGoal=(j,o)=>{const q=JOB[j.step]||JOB.take;return G(q[0],q[1],o,q[2])};
 
 function goal(W){
@@ -170,6 +169,8 @@ function goal(W){
     if(done&&!(van&&bag.length&&dist(p,out)>8)){leave.sub='Run! He is right behind you';return leave}
     return G('Run! Get out of sight',W.smokeN?'Smoke helps a lot':'Turn corners. Do not stop',null,'run')}
   if(p.stall&&p.cover!==false&&arr(W.gs).some(o=>o.knock>0&&o.st=='look'&&dist(o,p)<2.5))return G(W.job?'Stop drawing! Sit still':'Sit very still','Somebody is knocking',null,'door');
+  if(p.held&&p.held!='cell')return G('Caught!','Off to jail you go',null,'eye1');
+  if(p.held&&!W.job)return G('Break out of jail',W.arrest&&W.arrest.tries?W.arrest.tries==1?'Your last try':`${W.arrest.tries} tries left`:'',null,'key');
   if(W.job){const l=find(W.job.id);return jobGoal(W.job,l&&W.job.step!='sketch'?front(l):spot(p))}
   if(W.crack)return G('Crack the safe','Press when the needle hits the mark',spot(find(W.crack.id)),'safe');
   if(p.pose){if(p.cover===false&&arr(W.gs).some(o=>o.st!='patrol'))return G('Jump down and go!','They saw you climb up',null,'run');
@@ -204,9 +205,10 @@ function teamGoal(view){
   if(m.stun>0)return G('Oops. Wrong bunny','Everybody is laughing. Wait a moment',null,'clock');
   if(m.role=='sergeant'){
     if(m.hold)return m.hold.type=='knock'?G('Knock knock','Who is in there?',null,'door'):G('Hold still and look','Is it real?',null,'eye1');
-    if(m.phone!==null&&m.phone!==undefined)return G('Watch the rooms','Look for a bunny who runs or jumps',null,'camera');
+    if(m.phone!==null&&m.phone!==undefined)return G(m.desk?'Watch the big screens':'Watch the rooms','Look for a bunny who runs or jumps',null,'camera');
+    if(num(m.load))return G('Throw them in jail',m.loadLeft<15?`Quick! Free again in ${Math.ceil(m.loadLeft)} s`:'Before they wriggle free',spot(c),'key');
     const ck=String(m.checks||''),caught=arr(view.roster).filter(r=>r.kind=='locked').length;
-    if(view.thieves&&caught>=view.thieves)return G('Guard the broom cupboard','All thieves are inside. Keep it that way',spot(c),'eye1');
+    if(view.thieves&&caught>=view.thieves)return G(view.jail?'Guard the jail':'Guard the broom cupboard',num(view.last)?`Only ${Math.ceil(view.last)} seconds more`:'All thieves are inside. Keep it that way',spot(c),'eye1');
     const gap=nearest(W,p,L.filter((l,i)=>l.look=='empty'&&ck[i]!='F'),'gap');if(gap)return G('Check the empty frame','Somebody was here',front(gap.o),'art');
     if(!m.whistles)return find('Find a fake','It gives you one whistle back');
     const tr=arr(m.trails).filter(t=>t.length).pop();if(tr){const e=tr[tr.length-1];return G('Follow the paint prints','They are still wet',{x:e.x,z:e.z},'run')}
@@ -216,6 +218,8 @@ function teamGoal(view){
     function find(t,sub,ic){const n=nearest(W,p,L.filter((l,i)=>ck[i]!='F'&&ck[i]!='k'),'look');return G(t,sub,ic?null:n&&front(n.o),ic||'eye1')}}
   // thieves
   const eats=m.stall!==null&&m.stall!==undefined&&m.stall!==false,mates=arr(m.team);
+  if(m.held=='carried')return G('Caught!','Shout! Maybe it helps',null,'eye1');
+  if(m.held)return G('Break out of jail',num(view.last)?'This is the last chance!':num(m.rust)?`Or wait. The rusty door opens in ${Math.ceil(m.rust)} s`:mates.some(t=>t.state!='locked')?'Or wait for a friend':'Really hard. Stay calm',null,'key');
   if(m.isLocked)return m.hold?G('Pick the lock','Nearly there',null,'key'):m.pins>0?m.locked>12?G('Pick the lock','You have a hairpin',spot(c),'key'):G('Wait for a quiet moment','You have a hairpin',null,'clock'):G('Wait for a friend','Count the brooms',null,'friend');
   if(m.out||(!eats&&arr(view.ents).length&&!view.ents.some(e=>e.id==m.eid)))return G('You got away!','Cheer for your friends',null,'star');
   const hot=m.heat>.6,q=`Loot: ${m.stashed||0} of ${m.quota||0}`,sub=hot?'Careful, act normal':hurry?`Hurry! ${q}`:q;
@@ -229,7 +233,7 @@ function teamGoal(view){
   if(m.rope){if(!van)return G('Climb the rope','That is enough loot. Go!',spot(W.ex),'rope');return bag.length?G('Throw it in the van','Then drive off',spot(drop),'van'):G('Get in and drive off','That is enough loot. Go!',spot(drop),'van')}
   const enough=bag.reduce((n,id)=>{const l=L[id];return n+(l?l.master||l.k=='S'?3:l.k=='f'?2:1:0)},0)+(m.stashed||0)>=(m.quota||1e9);
   if(bag.length&&(enough||bag.length>=cap))return store();
-  if(mates.some(t=>t.state=='locked')&&c){const n=nearest(W,p,[c],'cup');if(n&&(n.d<14||mates.every(t=>t.state!='free')))return G('Let your friend out','The broom cupboard is boring',spot(c),'friend')}
+  if(mates.some(t=>t.state=='locked')&&c){const n=nearest(W,p,[c],'cup');if(n&&(n.d<14||mates.every(t=>t.state!='free')))return G('Let your friend out',view.jail?'Jail food is terrible':'The broom cupboard is boring',spot(c),'friend')}
   if(sk&&real(sk))return G('Swap it for your sketch',sub,front(sk),'swap');
   if(ph&&real(ph)&&arr(view.stalls||W.stalls).length){const all=arr(view.stalls||W.stalls),n=nearest(W,p,all.filter(q=>!q.shut).map(q=>stallAt(W,q)),'stall');return n?G('Find a toilet cubicle',hot?sub:'Shut the door and sketch your photo',spot(n.o),'door'):G('Wait for a free cubicle','Cross your legs. Act normal',null,'clock')}
   if(m.wet>0&&bag.length)return store();
@@ -259,6 +263,12 @@ const LINES={
   'Hang it fast and walk away.','Modern art! Nobody can say it is wrong.','It is a potato. A sad potato.','From very far away it is okay.','I drew it with love. And my foot.','Oh no. It is looking at me.'],
  stall:['Do not mind me. Just drawing.','Occupied! Very occupied!','My office. Please knock.','No paper. Only art paper.','Smells like creativity in here.','Every artist needs a quiet place.','Please hum a song. For privacy.',
   'I have been here for one hour. It is fine.','This seat is cold.','Who wrote carrot on the wall?','Door shut. Pencil out. Pants on.','Do not flush the painting!','The best ideas happen here.'],
+ shout:['Help! I am too cute for this!','Put me down! I can walk!','My lawyer is a carrot!','Not the ears! Not the ears!','I was only looking!','This is a big mistake!','Oof. Your shoulder is bony.','Tell mum I love her!','I will be good! Maybe!','Heeelp! Bunny theft!','Wrong bunny! Right bunny is over there!','I want a snack and a phone call!'],
+ jailout:['Bye bye, bucket!','Told you. Slippery.','Nobody move. Only me.','That spoon was worth it.','Fresh air! Well, museum air.','Act normal. You were never here.'],
+ jailed:['Home sweet home. For now.','One bucket. No towels.','The bench is hard. So is life.','Who drew all those lines on the wall?','Five stars. Would not stay again.'],
+ jailfail:['The spoon slipped. Again.','He opened one eye. Shhh.','So close. Not really.','Sneaky is harder than it looks.'],
+ occupied:['Occupied! Try the bush outside.','Somebody is in there. Humming.','Shut. And it smells like carrots.','Knock knock? No. Wait your turn.'],
+ colleague:['Oops. That is a colleague. Say nothing.','Your boss? No, just a Sergeant with a comic book.','Occupied by the law. How embarrassing.'],
  knock:['Knock knock. Who is there? Not a thief!','Occupied! Come back tomorrow!','One minute! Or ten!','There is nobody in here!','I ate a bad burrito, sir!','Use the other one, please!','Do not open! I am shy!','It is not what it sounds like!',
   'Sorry, wrong door. Your door. Any door.','Just washing my ears!','I am doing my best in here!','Go away, I am a mop!','Who knocks on a toilet? Rude!'],
  van:['Fly, little painting, fly!','Straight into the van. What an arm!','Just a normal van. Nothing to see.','Please do not break. Please do not break.','Careful! That is older than grandma!','In you go. Mind your head.','The van is hungry today.',
@@ -303,15 +313,16 @@ const AWARDS={
  thief:[
   ['Getaway Bunny',p=>p.escaped?95:0,()=>'Made the big escape'],
   ['Sticky Paws',(p,A)=>N(p.stole)>=2&&N(p.stole)==A.stole?90:0,p=>`Took ${s(p.stole,'piece')}. Nobody took more`],
-  ['Broom Cupboard Regular',p=>N(p.caught)>=2?88:0,p=>`Caught ${p.caught} times. The brooms say hello`],
-  ['Hero of the Cupboard',p=>N(p.freed)>0?86:0,p=>`Let ${s(p.freed,'friend')} out`],
+  ['Jail Regular',p=>N(p.caught)>=2?88:0,p=>`Caught ${p.caught} times. The bench knows you`],
+  ['Slippery Bunny',p=>N(p.broke)>0?93:0,p=>`Broke out of jail${p.broke>1?` ${p.broke} times`:''}`],
+  ['Hero of the Jail',p=>N(p.freed)>0?86:0,p=>`Let ${s(p.freed,'friend')} out`],
   ['Almost a Real Artist',(p,A)=>N(p.art)>=.8&&N(p.art)==A.art?84:0,p=>`Made a ${pct(p.art)} copy`],
   ['Modern Art, Probably',p=>N(p.stole)>0&&N(p.art)>0&&p.art<.5?82:0,p=>`Best copy: ${pct(p.art)}. Brave`],
   ['Lost and Found',p=>N(p.lost)>0?74:0,p=>`${s(p.lost,'piece')} went back to the museum`],
   ['Delivery Bunny',(p,A)=>N(p.stashed)>=3&&N(p.stashed)==A.stashed?72:0,p=>`Hid ${s(p.stashed,'point')} of loot`],
   ['Forgot the Last Step',p=>N(p.stole)>0&&!(p.stashed>0)?70:0,p=>`Took ${s(p.stole,'piece')}, kept none`],
   ['Invisible Bunny',p=>N(p.stole)>0&&!p.caught?60:0,()=>'Stole art and was never caught'],
-  ['Friend of the Brooms',p=>N(p.caught)==1?55:0,()=>'Caught one time. It was cosy in there'],
+  ['One Night Only',p=>N(p.caught)==1?55:0,()=>'Caught one time. The bucket was cosy'],
   ['One Is Enough',p=>N(p.stole)==1?50:0,()=>'Took one piece. Very polite']],
  sergeant:[
   ['Big Ears of the Law',(p,A)=>N(p.right)>=2&&N(p.right)==A.right?95:0,p=>`Caught ${s(p.right,'thief').replace('thiefs','thieves')}`],
@@ -319,6 +330,7 @@ const AWARDS={
   ['Fake Detector',(p,A)=>N(p.found)>=3&&N(p.found)==A.found?90:0,p=>`Found ${p.found} fakes`],
   ['Perfect Whistle',p=>N(p.right)>0&&!p.wrong?85:0,()=>'Never whistled at the wrong bunny'],
   ['Sorry, Wrong Bunny',p=>N(p.wrong)==1?75:0,()=>'Whistled at one innocent bunny'],
+  ['Bunny Taxi',(p,A)=>N(p.threw)>=2?72:0,p=>`Carried ${p.threw} bunnies to jail. No tips`],
   ['Got You',p=>N(p.right)>0?70:0,p=>`Caught ${s(p.right,'thief').replace('thiefs','thieves')}`],
   ['Sharp Eyes, Soft Paws',p=>N(p.found)>0?65:0,p=>`Found ${s(p.found,'fake')}`],
   ['Sleepy Sergeant',p=>!p.right&&!p.found?30:0,()=>'Found nothing, but the hat looked great'],

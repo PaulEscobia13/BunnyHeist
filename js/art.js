@@ -452,10 +452,85 @@ function copyShapes(seed) {
   return { shapes: s.map(q => q[0].map(([x, y]) => [+Math.max(0, Math.min(1, x * flip / 100 + .5)).toFixed(4), +Math.max(0, Math.min(1, y / 100 + .5)).toFixed(4)])), colors, pots, answers: colors.map(c => pots.indexOf(c)), bg, title: R.work[0] };
 }
 
-/* The forgery. q is neatness 0..1. picks: five pot numbers (or colours); null = never painted; no picks at all = a bot, invented from the score. */
-const fakes = new Map();
-function fake(seed, score, picks, w, h) {
-  seed = norm(seed); const q = Math.round(Math.max(0, Math.min(1, +score || 0)) * 20) / 20, C = copyShapes(seed); w = Math.max(8, Math.round(w || 320)); h = Math.max(8, Math.round(h || w));
+/* ---------- the player's own drawing ----------
+   One string, A-Z a-z 0-9 _ - only. Each stroke: colour + 8 * brush (one letter), the number of points (two letters), the first point (three), then a step
+   for each further point: two letters (-31 to 31 each), or A and a whole point (three) for a longer way. Points lie on a grid of 512 by 512 over the paper.
+   The paper has the shape of the painting on the wall; brushes are measured against its short side (100). The mini-game and the wall both draw with strokes(). */
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', FULL = 3000, PAPER = '#fbf4e6', BRUSH = [2.2, 6.5, 15];
+const SHAPE = [.678, 1.768, 1.493, 1.612, 1.539, .697]; // inside the frames of the masters, as they hang (PIC in world.js; the second has a wall of three metres only)
+const aspect = seed => { seed = norm(seed); return seed > 99 ? SHAPE[(seed - 100) % MASTERS.length] || 1.5 : 1.7065; };
+const okDraw = t => typeof t === 'string' && t.length > 0 && t.length <= FULL && /^[A-Za-z0-9_-]+$/.test(t);
+const pair = v => ABC[v >> 6 & 63] + ABC[v & 63], spot = p => { const v = p[0] * 512 + p[1]; return ABC[v >> 12 & 63] + pair(v & 4095); };
+function encode(list) { // list: [{ c: 0..3 pots or 4 ink, b: brush, pts: [[x, y] whole numbers 0..511] }]
+  return list.map(({ c, b, pts }) => { let o = ABC[c + b * 8] + pair(pts.length) + spot(pts[0]); for (let i = 1; i < pts.length; i++) { const x = pts[i][0] - pts[i - 1][0], y = pts[i][1] - pts[i - 1][1]; o += Math.abs(x) < 32 && Math.abs(y) < 32 ? ABC[x + 32] + ABC[y + 32] : 'A' + spot(pts[i]); } return o; }).join('');
+}
+function decode(t) { // never throws: whatever makes no sense is left out
+  const out = []; if (!okDraw(t)) return out; let i = 0; const next = () => i < t.length ? ABC.indexOf(t[i++]) : (i++, 0), whole = () => { const v = next() * 4096 + next() * 64 + next(); return [v >> 9 & 511, v & 511]; }, lim = v => Math.max(0, Math.min(511, v));
+  while (i + 6 <= t.length) {
+    const k = next(), n = next() * 64 + next(), pts = [whole()];
+    while (pts.length < n && i + 2 <= t.length) { const a = next(); if (!a) { if (i + 3 > t.length) { i = t.length; break; } pts.push(whole()); } else { const p = pts[pts.length - 1]; pts.push([lim(p[0] + a - 32), lim(p[1] + (next() || 1) - 32)]); } }
+    if ((k & 7) < 5 && k >> 3 < BRUSH.length) out.push({ c: k & 7, b: k >> 3, pts });
+  }
+  return out;
+}
+// strokes on a paper X by Y units around no centre: a soft curve through every point, but a real corner stays a corner
+function strokes(c, list, cols, X, Y) {
+  c.lineCap = c.lineJoin = 'round';
+  for (const { c: k, b, pts } of list) {
+    const P = pts.map(p => [p[0] / 511 * X, p[1] / 511 * Y]), n = P.length; c.strokeStyle = c.fillStyle = cols[k]; c.beginPath();
+    if (n < 2) { c.arc(P[0][0], P[0][1], BRUSH[b] / 2, 0, TAU); c.fill(); continue; }
+    const T = P.map((p, i) => { if (!i || i === n - 1) return [0, 0]; const a = P[i - 1], d = P[i + 1], x1 = p[0] - a[0], y1 = p[1] - a[1], x2 = d[0] - p[0], y2 = d[1] - p[1], l1 = Math.hypot(x1, y1) || 1, l2 = Math.hypot(x2, y2) || 1, x = x1 / l1 + x2 / l2, y = y1 / l1 + y2 / l2, l = Math.hypot(x, y) || 1, s = Math.max(0, Math.min(1, ((x1 * x2 + y1 * y2) / l1 / l2 + .1) / .6)) * .36; return [x / l * s, y / l * s]; });
+    c.lineWidth = BRUSH[b]; c.moveTo(P[0][0], P[0][1]);
+    for (let i = 1; i < n; i++) { const a = P[i - 1], d = P[i], l = Math.hypot(d[0] - a[0], d[1] - a[1]); c.bezierCurveTo(a[0] + T[i - 1][0] * l, a[1] + T[i - 1][1] * l, d[0] - T[i][0] * l, d[1] - T[i][1] * l, d[0], d[1]); }
+    c.stroke();
+  }
+}
+const paper = seed => { const a = aspect(seed); return a > 1 ? [100 * a, 100] : [100, 100 / a]; }, inks = seed => copyShapes(seed).pots.concat(INK);
+function paintDrawing(c, t, seed, x, y, w, h) {
+  const [X, Y] = paper(seed); c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = PAPER; c.fillRect(x, y, w, h);
+  c.translate(x, y); c.scale(w / X, h / Y); strokes(c, decode(t), inks(seed), X, Y); c.restore();
+}
+// the five shapes as they lie on that paper, 0..1 each way
+function onPaper(seed) { const [X, Y] = paper(seed); return copyShapes(seed).shapes.map(s => s.map(([x, y]) => [x <= 0 ? 0 : x >= 1 ? 1 : ((x - .5) * 100 + X / 2) / X, y <= 0 ? 0 : y >= 1 ? 1 : ((y - .5) * 100 + Y / 2) / Y])); }
+const plans = new Map();
+function plan(seed) { // which shape lies on top where, on a coarse grid
+  if (plans.has(seed)) return plans.get(seed); const [X, Y] = paper(seed), N = Math.round(X * .36), M = Math.round(Y * .36), S = onPaper(seed), at = new Int8Array(N * M).fill(-1);
+  const inside = (s, x, y) => { let o = false; for (let i = 0, j = s.length - 1; i < s.length; j = i++) { const [a, b] = s[i], [p, q] = s[j]; if (b > y !== q > y && x < (p - a) * (y - b) / (q - b) + a) o = !o; } return o; };
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) S.forEach((s, k) => { if (inside(s, (i + .5) / N, (j + .5) / M)) at[j * N + i] = k; });
+  const o = { X, Y, N, M, at, C: copyShapes(seed) }; if (plans.size > 40) plans.clear(); plans.set(seed, o); return o;
+}
+function judge(seed, t) { // { score, picks: the colour that rules each shape, or null }
+  seed = norm(seed); const { X, Y, N, M, at, C } = plan(seed), got = new Int8Array(N * M).fill(-1), list = decode(t), want = C.colors.map(c => C.pots.indexOf(c));
+  for (const { c, b, pts } of list) { const R = BRUSH[b] / 2 + .4; pts.forEach((p, n) => { // like the real brush, only coarser
+    const q = pts[n ? n - 1 : 0], ax = q[0] / 511 * X, ay = q[1] / 511 * Y, dx = p[0] / 511 * X - ax, dy = p[1] / 511 * Y - ay, L = dx * dx + dy * dy || 1, u = X / N, v = Y / M;
+    for (let j = Math.max(0, Math.floor((Math.min(ay, ay + dy) - R) / v)); j <= Math.min(M - 1, (Math.max(ay, ay + dy) + R) / v); j++) for (let i = Math.max(0, Math.floor((Math.min(ax, ax + dx) - R) / u)); i <= Math.min(N - 1, (Math.max(ax, ax + dx) + R) / u); i++) {
+      const x = (i + .5) * u - ax, y = (j + .5) * v - ay, k = Math.max(0, Math.min(1, (x * dx + y * dy) / L)); if (Math.hypot(x - k * dx, y - k * dy) <= R) got[j * N + i] = c; } }); }
+  let used = 0, ink = 0, rim = 0, traced = 0; for (const c of got) { if (c >= 0) used++; if (c === 4) ink++; }
+  const all = [0, 0, 0, 0, 0, 0], hit = [0, 0, 0, 0, 0, 0], tally = C.colors.map(() => [0, 0, 0, 0, 0]), bg = C.pots.reduce((a, c, i) => gap(c, C.bg) < gap(C.pots[a], C.bg) ? i : a, 0), few = ink < N * M * .15;
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+    const n = j * N + i, k = at[n], c = got[n]; let edge = false, near = false; // on the border between two shapes either colour is fine
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const x = i + b, y = j + a; if (x < 0 || y < 0 || x >= N || y >= M) continue; const m = at[y * N + x]; if (m !== k) { edge = true; if (c === (m < 0 ? -1 : want[m])) near = true; } }
+    if (edge) { rim++; if (c === 4) traced++; }
+    if (k >= 0 && c >= 0) tally[k][c]++;
+    const good = k < 0 ? c < 0 || c === bg : c === want[k]; if (!good && (near && c >= 0 || c === 4 && (edge || few))) continue; // ink lines and eyes are welcome
+    const z = k < 0 ? 5 : k; all[z]++; if (good) hit[z]++;
+  }
+  let sum = 0, of = 0; for (let k = 0; k < 5; k++) if (all[k] > 3) { const w = Math.sqrt(all[k]); of += w; sum += w * hit[k] / all[k]; }
+  let v = of ? sum / of : 0; if (all[5] > 3) { const w = Math.sqrt(all[5]) * .5; v = (sum + w * hit[5] / all[5] * Math.min(1, v * 1.5)) / (of + w); }
+  v = Math.min(1, v / .86); if (ink) v = Math.max(v, .55 * Math.min(1, traced / (rim * .5 || 1)) * traced / ink); // outlines alone are half the job
+  const picks = tally.map(a => { const m = Math.max(...a.slice(0, 4)); return m > 0 && m >= a[4] ? C.pots[a.indexOf(m)] : a[4] ? C.pots[(want[0] + 1) % 4] : null; });
+  return { score: !used ? 0 : Math.max(used > N * M * .012 ? .15 : .05, v), picks };
+}
+const drawing = { MAX: FULL, PAPER, BRUSH, ok: okDraw, paint: paintDrawing, score: (seed, t) => judge(seed, t).score, judge, encode, decode, strokes, paper, inks, shapes: onPaper };
+
+/* The forgery. draw: the player's own drawing, hung exactly as it is. Without it q is neatness 0..1 and picks are five pot numbers (or colours), null = never painted.
+   With picks the shapes stay clean and only the colours tell, so that copycat's card and the wall show one and the same picture. No picks at all = a bot, invented from the score. */
+const fakes = new Map(), keepFake = (key, cv) => { if (fakes.size > 60) fakes.delete(fakes.keys().next().value); fakes.set(key, cv); return cv; };
+function fake(seed, score, picks, w, h, draw) {
+  seed = norm(seed); w = Math.max(8, Math.round(w || 320)); h = Math.max(8, Math.round(h || w));
+  if (okDraw(draw)) { const key = [seed, draw, w, h].join('|'); if (fakes.has(key)) return fakes.get(key); const cv = canvas(w, h); paintDrawing(cv.getContext('2d'), draw, seed, 0, 0, w, h); return keepFake(key, cv); }
+  const mine = Array.isArray(picks) && picks.length > 0; if (!mine) picks = null;
+  const q = mine ? 1 : Math.round(Math.max(0, Math.min(1, +score || 0)) * 20) / 20, C = copyShapes(seed);
   const r = rng(seed * 31 + Math.round(q * 20) * 7 + 3);
   const cols = C.colors.map((c, i) => { let k = Array.isArray(picks) ? picks[i] : (r() < .3 + q * .75 ? c : C.pots[Math.floor(r() * 4)]); if (typeof k === 'number') k = C.pots[k]; return /^#[0-9a-f]{6}$/i.test(k) ? k : null; });
   const key = [seed, q, cols.join(), w, h].join('|'); if (fakes.has(key)) return fakes.get(key);
@@ -498,13 +573,13 @@ function fake(seed, score, picks, w, h) {
   const D = copy().d, S = copy().s(p, v); D(K, p, -1, v);
   S.forEach(([pts], i) => {
     const col = cols[i], a = pts.map(ext);
-    if (col) { const o = lay(a, col, 4, true), wrong = col !== C.colors[i], m = wrong ? 3 : q < .3 ? 2 : q < .55 ? 1 : 0, low = o.filter(t => Math.abs(t[0]) < X - 3 && t[1] < Y - 8), b = box(o); const ed = low.filter(t => t[1] > (b[1] + b[3]) / 2); for (let k = 0; k < m && low.length; k++) { const t = (ed.length ? ed : low)[Math.floor(r() * (ed.length || low.length))]; drips.push([t[0], t[1] - 1, (wrong ? 11 : 6) + r() * (6 + j * 16), 1.1 + r() * 1.1 + j * .6, col]); } }
+    if (col) { const o = lay(a, col, 4, true), wrong = col !== C.colors[i], m = mine ? 0 : wrong ? 3 : q < .3 ? 2 : q < .55 ? 1 : 0, low = o.filter(t => Math.abs(t[0]) < X - 3 && t[1] < Y - 8), b = box(o); const ed = low.filter(t => t[1] > (b[1] + b[3]) / 2); for (let k = 0; k < m && low.length; k++) { const t = (ed.length ? ed : low)[Math.floor(r() * (ed.length || low.length))]; drips.push([t[0], t[1] - 1, (wrong ? 11 : 6) + r() * (6 + j * 16), 1.1 + r() * 1.1 + j * .6, col]); } }
     else { c.setLineDash([2.5, 3]); c.strokeStyle = INK; c.lineWidth = 1; c.stroke(path(wob(a, 3, true))); c.setLineDash([]); }
     D(K, p, i, v);
   });
   for (const [x, y, l, wd, col] of drips) { c.strokeStyle = c.fillStyle = col; c.lineWidth = wd; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - .5), y + l); c.stroke(); c.beginPath(); c.ellipse(x, y + l, wd * .95, wd * 1.35, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,250,235,.55)'; c.beginPath(); c.arc(x - wd * .3, y + l - .3, wd * .28, 0, TAU); c.fill(); }
   if (q < .5) { const paw = (x, y, s, a, col) => P.at(x, y, s, a, () => { c.globalAlpha = .82; c.fillStyle = col; c.beginPath(); c.ellipse(0, 2, 5, 4, 0, 0, TAU); c.fill(); for (let i = -1; i <= 1; i++) { c.beginPath(); c.ellipse(i * 4.3, -4 + Math.abs(i) * 1.4, 1.8, 2.5, i * .4, 0, TAU); c.fill(); } c.globalAlpha = 1; }); const col = () => cols[Math.floor(r() * 5)] || C.pots[0]; const e = r() < .5 ? -1 : 1; paw(e * (X - 12), Y - 13, 1, e * .4, col()); if (q < .25) { paw(e * (X - 27), Y - 9, .85, e * -.2, col()); for (let i = 0; i < 16; i++) { c.fillStyle = col(); const a = r() * TAU, d = 4 + r() * 13; c.beginPath(); c.arc(-e * (X - 20) + Math.cos(a) * d, -Y + 20 + Math.sin(a) * d, .5 + r() * 1.6, 0, TAU); c.fill(); } } }
-  finish(P, w, h); if (fakes.size > 60) fakes.delete(fakes.keys().next().value); fakes.set(key, P.cv); return P.cv;
+  finish(P, w, h); return keepFake(key, P.cv);
 }
 
 /* ---------- materials ---------- */
@@ -800,7 +875,7 @@ const tilesC = () => { const S = 128, c = canvas(S, S), g = c.getContext('2d'), 
 const SURF = { stone: ashlarC, slab: slabC, herring: herringC, check: checkC, damask: damaskC, glyph: glyphC, tiles: tilesC }, surfT = {};
 
 MH.art = {
-  paint, copyShapes, fake, dummy, title: s => ref(Math.abs(Math.floor(s || 0))).work[0], works: WORKS.length,
+  paint, copyShapes, fake, drawing, aspect, dummy, title: s => ref(Math.abs(Math.floor(s || 0))).work[0], works: WORKS.length,
   sculpture: k => make(SCULPT, 'sculpture', k), trinket: s => make(TRINK, 'trinket', s), vase, mats: M, env,
   wallTex: once(() => tex(wallC(), true)), floorTex: once(() => tex(floorC(), true)), rugTex: once(() => tex(rugC(), true)),
   statue, regent, surface: k => surfT[k] || (surfT[k] = tex(SURF[k](), true)), masters: MASTERS.length

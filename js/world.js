@@ -128,6 +128,8 @@ window.MH = window.MH || {};
     caryatid: sty(['#ddd0b8', '#cbbc9f', '#e8ddc6', '#8d7f69'], { w: 'stone', f: 'check', plain: 1, d: 'win' }),
     moat: sty(['#a08f74', '#8a7a62', '#a3957e', '#5f5344'], { w: 'stone', f: 'slab', t: '#a39782', plain: 1, d: 'torch' }),
     crypt: sty(['#dcb878', '#c99f60', '#e4c48a', '#8a6a3c'], { w: 'glyph', f: 'slab', t: '#d9bd8c', plain: 1, d: 'torch' }),
+    security: sty(['#5d7391', '#46587a', '#7d93b0', '#2b3650'], { w: 'paint', f: 'slab', t: '#9aa3b8', plain: 1, d: 'board' }),
+    jail: sty(['#8f98a3', '#747d8b', '#a5adb6', '#4d5564'], { w: 'stone', f: 'slab', t: '#a4a7ac', plain: 1, d: 'none' }),
     street: sty(['#f0b7a0', '#e2705c', '#ee8873', '#8e3446'], { w: 'stone', f: 'slab', t: '#b9a9a4', plain: 1, d: 'window' })
   };
   const PIC = [[.92, 1.2], [2.95, 1.75], [2.6, 1.85], [2.7, 1.8], [1.9, 1.35], [1.02, 1.32]]; // width and height of the bunny old masters
@@ -306,6 +308,9 @@ window.MH = window.MH || {};
         quad('paint', [ex - dz * .5, -.6, ez - dx * .5], [ex + dz * .5, -.6, ez + dx * .5], [ex + dz * .5, H, ez + dx * .5], [ex - dz * .5, H, ez - dx * .5], C('#8f4152'), null, [dx, 0, dz]);
       }
     }
+    // the wall behind a cubicle has an alcove for the toilet, so it is built by cubicle() and left out of the runs
+    const WC = (M && M.wc || []).map((s, i) => ({ i, x: s.x + .5, z: s.z + .5, dx: s.dx, dz: s.dz, w: s.w || 1, d: s.d || 1 })), alcove = new Set();
+    for (const s of WC) for (let k = .5; k < s.w; k++) alcove.add([Math.floor(s.x - s.dx * (s.d / 2 + .5) - s.dz * (k - s.w / 2)), Math.floor(s.z - s.dz * (s.d / 2 + .5) + s.dx * (k - s.w / 2)), s.dx, s.dz].join());
     // straight runs of wall seen from one side at one floor height
     function allRuns() {
     for (const [dx, dz] of DIRS) {
@@ -316,6 +321,7 @@ window.MH = window.MH || {};
         for (let b = 0; b <= along; b++) {
           const x = dx ? a : b, z = dx ? b : a, fx = x + dx, fz = z + dz;
           if (b === along || !isWall(at(W, x, z)) || fx < 0 || fz < 0 || fx >= W.w || fz >= W.h || isWall(at(W, fx, fz))) { end(); continue; }
+          if (alcove.has([x, z, dx, dz].join())) { end(); continue; }
           const st = stairOf(fx, fz), y = floorOf(fx, fz), look = lookOf(fx, fz);
           const ex = x + .5 + dx * .5, ez = z + .5 + dz * .5;
           const s = dx ? { ax: ex, az: z, bx: ex, bz: z + 1 } : { ax: x, az: ez, bx: x + 1, bz: ez };
@@ -398,6 +404,10 @@ window.MH = window.MH || {};
       niche(seg, pt, a, b, y, r) { // white court: shallow arches with a pot in each
         const n = Math.max(1, Math.round((b - a) / 2.6)), w = (b - a) / n, cr = C(r.look[2]); for (let i = 0; i < n; i++) { const m = a + (i + .5) * w, [px, pz] = pt(m, 0), hw = Math.min(.7, w * .34); if (i % 2) lamp(px, y, pz, r); for (const o of [-hw, hw]) mould('paint', seg(m + o - .07, m + o + .07), 0, .1, .3, 2.7, cr); for (let k = 0; k < 7; k++) { const t = (k + .5) / 7 * PI, q = pt(m - Math.cos(t) * hw, .05); geo('paint', b1(), cr, q[0], y + 2.7 + Math.sin(t) * hw, q[1], r.nx ? .1 : .34, .13, r.nx ? .34 : .1, r.nx ? -(PI / 2 - t) * (1) : 0, 0, r.nx ? 0 : (PI / 2 - t)); } } },
       torch(seg, pt, a, b, y, r) { const n = Math.max(1, Math.round((b - a) / 3.4)), w = (b - a) / n; for (let i = 0; i < n; i++) { const [px, pz] = pt(a + (i + .5) * w, .16), h = y + 1.75; geo('brass', cyl(10), white, px, h - .15, pz, .04, .4, .04); geo('brass', cone(), white, px, h + .08, pz, .12, .12, .12); geo('lamp', ball(), C('#ffcf7a'), px, h + .24, pz, .08, .15, .08); const [qx, qz] = pt(a + (i + .5) * w, .03); glowCard(qx, h + .3, qz, r.nx, r.nz, 2.6, 2.6, shadeOf('#ff9a45', .7)); light(px + r.nx * .7, pz + r.nz * .7, 4.6, '#ff9d4a', 1.25); } },
+      none() { },
+      board(seg, pt, a, b, y, r) { // security room: a pinboard with notes, photos and a carrot chart
+        const [px, pz] = pt((a + b) / 2, .5); if (b - a < 2 || (M.desk && (px - M.desk.x - .5) * Math.cos(M.desk.a) + (pz - M.desk.z - .5) * Math.sin(M.desk.a) > .5)) return; const m = (a + b) / 2, w = .82; mould('paint', seg(m - w - .06, m + w + .06), 0, .05, 1.0, 2.0, C('#8a5a34')); mould('paint', seg(m - w, m + w), .05, .06, 1.06, 1.94, C('#d3a56a'));
+        [[-.6, 1.62, .3, .22, '#fff6dc'], [-.2, 1.66, .24, .3, '#f7c6c0'], [.2, 1.58, .3, .2, '#fff6dc'], [.6, 1.66, .26, .3, '#bfe3df'], [-.55, 1.26, .24, .28, '#ffe28a'], [-.12, 1.24, .34, .22, '#ffffff'], [.36, 1.24, .22, .26, '#ffe28a'], [.64, 1.22, .18, .2, '#fff6dc']].forEach(([o, h, sw, sh, c], i) => { mould('paint', seg(m + o - sw / 2, m + o + sw / 2), .06, .066, h - sh / 2, h + sh / 2, C(c)); mould('paint', seg(m + o - .015, m + o + .015), .066, .085, h + sh / 2 - .05, h + sh / 2 - .02, C(i % 2 ? '#d8352f' : '#2f6fb0')); mould('paint', seg(m + o - sw * .3, m + o + sw * .3), .066, .068, h - .03, h - .005, C(i % 3 ? '#8d8a94' : '#ff9a3c')); }); },
       sink(seg, pt, a, b, y, r) { const n = Math.floor((b - a) / 1.25); if (n < 2 || (r.nz > 0 && LV && r.az < 34) && 0) return; const w = (b - a) / n; for (let i = 0; i < n; i++) { const [px, pz] = pt(a + (i + .5) * w, .2), S = (sx, sz) => r.nx ? [sz, sx] : [sx, sz]; let q = S(.62, .4); cbox('paint', px, y + .62, pz, q[0], .16, q[1], C('#fbfaf5')); q = S(.44, .24); cbox('paint', px, y + .765, pz, q[0], .02, q[1], C('#a9c6cc')); q = S(.05, .05); const [tx, tz] = pt(a + (i + .5) * w, .07); cbox('brass', tx, y + .78, tz, q[0], .2, q[1], white); cbox('paint', px - r.nx * .1, y, pz - r.nz * .1, .14, .62, .14, C('#e9eeea')); const A = pt(a + (i + .5) * w - .3, .03), B = pt(a + (i + .5) * w + .3, .03), c0 = C(day ? '#cfe2e6' : '#7f97a8'), c1 = C(day ? '#eef6f6' : '#aebfca'); quad('lamp', [A[0], y + 1.1, A[1]], [B[0], y + 1.1, B[1]], [B[0], y + 1.85, B[1]], [A[0], y + 1.85, A[1]], [c0, c0, c1, c1], null, [r.nx, 0, r.nz]); } const m = pt((a + b) / 2, .1), L2 = Math.min(1.6, b - a - .3); cbox('lamp', m[0], y + 2.15, m[1], r.nx ? .06 : L2, .08, r.nx ? L2 : .06, C('#fff6e2')); light(pt((a + b) / 2, 1)[0], pt((a + b) / 2, 1)[1], 5.5, '#ffeccb', 1); }
     };
     for (const k in STYLES) STYLES[k].deco = DECO[STYLES[k].d];
@@ -435,6 +445,98 @@ window.MH = window.MH || {};
           if (even || H - y < 3) lamp(px, y, pz, r); else if (h < .72 && s1 - s0 > 1.05) banner(px, y, pz, r, Math.floor(h * 97) % 4); else plaque(px, y, pz, r, h);
         }
       }
+    }
+
+    // ---------- cubicles: everything that does not move. The toilet stands in an alcove in the back wall, so the whole floor stays free ----------
+    const DOOR = { lo: .2, hi: 1.76, rail: 1.98 };
+    function cubicle(s) {
+      const y = floorOf(Math.floor(s.x), Math.floor(s.z)), hw = s.w / 2, back = [s.x - s.dx * s.d / 2, s.z - s.dz * s.d / 2], L = lookOf(Math.floor(s.x), Math.floor(s.z)), T = G.ceil[Math.floor(s.z) * W.w + Math.floor(s.x)];
+      const K = kit(back[0], y, back[1], Math.atan2(s.dz, s.dx)), out = [s.dx, 0, s.dz], aw = Math.min(.56, hw - .1), ah = 1.6, ad = .58, trim = C('#fbf7ee'), shell = C('#fffdf6'), hue = LV ? ['#2f8f8a', '#e2a53f', '#d9695a'][s.i % 3] : ['#e2705c', '#2fa7a0', '#e2a53f'][s.i % 3];
+      const V = (a, h, b) => { const [X, Z] = K.P(a, b); return [X, y + h, Z]; }, q = (k, a, b, c, d, col, n) => { const [X, Z] = K.P(n[0], n[2]); quad(k, V(...a), V(...b), V(...c), V(...d), col, null, [X - back[0], n[1], Z - back[1]]); };
+      const seg = (a, b) => { const A = K.P(0, a), B = K.P(0, b); return { ax: A[0], az: A[1], bx: B[0], bz: B[1], nx: s.dx, nz: s.dz, ya: y, yb: y }; };
+      // the wall left, right and above
+      bareFace({ ...seg(-hw, -aw) }, L, true); bareFace({ ...seg(aw, hw) }, L, true);
+      const up = C(L[0]), dk = shadeOf(L[0], .8), at0 = up.clone().lerp(dk, (ah - 1.2) / (T - y - 1.2)), c2 = C(L[2]), top = { ...seg(-aw, aw), ya: T, yb: T };
+      q(L.w || 'paint', [0, ah, -aw], [0, ah, aw], [0, T - y, aw], [0, T - y, -aw], [at0, at0, dk, dk], [1, 0, 0]); mould('paint', top, 0, .1, -.34, -.18, c2); mould('paint', top, 0, .22, -.18, 0, c2);
+      // the alcove: coloured tiles, a step of light along the top, a pale frame
+      const a0 = shadeOf(hue, .62), a1 = shadeOf(hue, .95), tl = L.w || 'paint';
+      q(tl, [-ad, 0, -aw], [-ad, 0, aw], [-ad, ah, aw], [-ad, ah, -aw], [a0, a0, a1, a1], [1, 0, 0]);
+      for (const e of [-1, 1]) q(tl, [-ad, 0, e * aw], [0, 0, e * aw], [0, ah, e * aw], [-ad, ah, e * aw], [a0, a0, a1, a1], [0, 0, -e]);
+      q('paint', [-ad, ah, -aw], [0, ah, -aw], [0, ah, aw], [-ad, ah, aw], trim, [0, -1, 0]); q(L.f || 'floor', [-ad, 0, -aw], [0, 0, -aw], [0, 0, aw], [-ad, 0, aw], shadeOf('#ffffff', .8), [0, 1, 0]);
+      for (const e of [-1, 1]) K.b('paint', .07, ah + .09, .09, trim, .025, (ah + .09) / 2, e * (aw + .035)); K.b('paint', .1, .1, aw * 2 + .3, trim, .04, ah + .05, 0);
+      K.b('lamp', .1, .035, aw * 2 - .16, C('#fff1cf'), -.12, ah - .02, 0); { const [X, Z] = K.P(-ad + .015, 0); glowCard(X, y + 1.3, Z, s.dx, s.dz, aw * 2.1, 1.2, shadeOf('#ffd99a', day ? .22 : .5)); }
+      // the toilet: a round bowl, a seat, and a lid with ears
+      const X = Math.abs(s.dx) > .5, c = K.P(-.29, 0), oval = (r, rz) => X ? [r, rz] : [rz, r];
+      { const [a, b] = oval(.6, .5); blob(...[c[0], y, c[1]], a, b); }
+      K.g('paint', cyl(18), shell, -.33, .1, 0, .12, .2, .1); K.g('paint', ball(), shell, -.3, .235, 0, .245, .14, .185); K.g('paint', cyl(26), shell, -.3, .315, 0, .26, .05, .2); K.g('paint', cyl(26), C('#7fc4d8'), -.27, .342, 0, .155, .008, .115);
+      K.b('paint', .1, .16, .34, shell, -.52, .3, 0); K.g('paint', cyl(26), C(hue).clone().lerp(white, .35), -.505, .56, 0, .22, .035, .19, PI / 2 + .1); for (const e of [-1, 1]) { K.g('paint', ball(), C(hue).clone().lerp(white, .35), -.53, .85, e * .085, .022, .13, .045); K.g('paint', ball(), C('#f7b6b0'), -.512, .845, e * .085, .012, .09, .025); }
+      K.g('brass', cyl(18), white, -ad + .015, 1.2, 0, .075, .03, .075, PI / 2); K.g('paint', cyl(18), trim, -ad + .032, 1.2, 0, .04, .02, .04, PI / 2);
+      K.wheel(-.13, .78, -aw + .1, .075, .13, trim); K.wheel(-.13, .78, -aw + .1, .02, .2, C('#c9a24a')); K.b('paint', .006, .17, .12, trim, -.056, .7, -aw + .1);
+      K.wheel(-.4, .17, aw - .12, .065, .13, trim); K.wheel(-.28, .17, aw - .12, .065, .13, trim); K.wheel(-.34, .285, aw - .12, .065, .13, trim); K.b('paint', .3, .1, .17, C(hue), -.34, .05, aw - .12);
+      // a round mat, posts, a rail across the front and a lamp over the alcove
+      if (s.d > 1.5) { const m = K.P(s.d / 2, 0); geo('paint', cyl(36), C(hue).clone().lerp(white, .2), m[0], y + .008, m[1], .62, .016, .62); geo('paint', cyl(36), trim, m[0], y + .012, m[1], .48, .016, .48); }
+      const fr = C(LV ? '#efe3c6' : '#fbeee3'); for (const e of [-1, 1]) K.b('paint', .1, DOOR.rail, .07, fr, s.d, DOOR.rail / 2, e * (hw - .035)); K.b('paint', .1, .07, s.w, fr, s.d, DOOR.rail, 0); K.b('brass', .12, .02, s.w, white, s.d, DOOR.rail + .045, 0);
+      for (const e of [-.3, .3]) K.b('brass', .03, .1, .03, white, s.d, DOOR.rail + .09, e * Math.min(1, s.w * .6));
+      K.g('brass', cyl(18), white, .05, ah + .42, 0, .07, .06, .07, PI / 2); K.b('brass', .16, .03, .03, white, .1, ah + .42, 0); K.g('lamp', ball(), C('#ffeab8'), .2, ah + .42, 0, .1, .1, .1); { const [gx, gz] = K.P(.02, 0); glowCard(gx, y + ah + .42, gz, s.dx, s.dz, 1.6, 1.4, shadeOf('#ffcf8a', .55 * GK)); }
+      const l = K.P(.55, 0); light(l[0], l[1], 3.4, '#ffe2b0', day ? 1.5 : 1.15);
+    }
+
+    // ---------- the security room: a console under a wall of screens, a swivel chair, half a donut and a plant that has seen it all ----------
+    const SEAT = .22, SCREENS = []; // SCREENS: middle, width and height of every picture on the wall, beside the console
+    function security() {
+      const D = M.desk, y = floorOf(D.x, D.z), cx = D.x + .5, cz = D.z + .5, K = kit(cx, y, cz, D.a), dk = C('#2b3246'), md = C('#46506c'), pale = C('#d9dfe8'), wd = C(LV ? '#a9794a' : '#c08450'), [x0, z0, x1, z1] = D.room, CH = .1, G2 = (X, Z) => at(W, X, Z);
+      K.b('paint', .8, .06, 2.92, wd, .86, .57, 0); K.b('brass', .02, .03, 2.92, white, .455, .57, 0); for (const e of [-1, 1]) { K.b('paint', .56, .54, .5, md, .95, .27, e * 1.2); for (const h of [.16, .4]) { K.b('paint', .02, .18, .4, pale, .665, h, e * 1.2); K.b('brass', .03, .03, .12, white, .65, h + .03, e * 1.2); } }
+      K.b('paint', .3, .54, 1.9, dk, 1.34, .27, 0); K.b('paint', .1, 1.72, 2.9, dk, 1.45, 1.5, 0); K.b('paint', .2, .06, 2.94, md, 1.41, 2.36, 0);
+      for (const [z, h, w, ht] of [[0, 1.34, 1.14, .84], [0, 2.03, .56, .4], [-1.0, 1.0, .56, .4], [-1.0, 1.5, .56, .4], [-1.0, 2.0, .56, .4], [1.0, 1.0, .56, .4], [1.0, 1.5, .56, .4], [1.0, 2.0, .56, .4]]) { K.b('paint', .06, ht + .08, w + .08, md, 1.385, h, z); SCREENS.push([z, h, w, ht]); }
+      const [gx, gz] = K.P(1.3, 0); glowCard(gx, y + 1.5, gz, -Math.cos(D.a), -Math.sin(D.a), 3.6, 2.8, shadeOf('#58b8d8', day ? .16 : .34)); { const [a, b] = K.P(.35, 0); floorCard('glow', a, y + .02, b, 2.6, 2.6, shadeOf('#58b8d8', day ? .1 : .24)); }
+      { const [a, b] = K.P(.45, 0), [c, d] = K.P(-1, 0); light(a, b, 3, '#7fd0ec', day ? 1.5 : 1.2); light(c, d, 3.2, '#ffcf96', day ? 1.5 : .8); }
+      // on the desk: keys, a lever, a red button nobody may press, a mug, the donut and the plant
+      K.b('paint', .16, .025, .5, pale, .78, .61, 0); K.b('paint', .11, .012, .44, md, .78, .628, 0); K.b('paint', .16, .05, .16, dk, .82, .62, .5); K.g('paint', cyl(18), C('#e8362f'), .82, .655, .5, .05, .04, .05); K.b('paint', .12, .04, .12, dk, .82, .62, -.42); K.b('brass', .02, .14, .02, white, .8, .69, -.42, .3); K.g('paint', ball(), C('#e8362f'), .78, .77, -.42, .028);
+      K.g('paint', cyl(20), C('#f7efe0'), .86, .665, .78, .055, .12, .055); K.g('paint', cyl(20), C('#5a3222'), .86, .727, .78, .044, .004, .044); K.b('paint', .02, .07, .05, C('#f7efe0'), .86, .665, .85);
+      const bite = G3('donut', () => new THREE.TorusGeometry(1, .5, 7, 14, PI * 1.45)); K.g('paint', cyl(24), C('#ffffff'), .84, .607, -.76, .15, .014, .15); { const [a, b] = K.P(.84, -.76); geo('paint', bite, C('#d99a55'), a, y + .645, b, .068, .068, .06, PI / 2); geo('paint', bite, C('#ff9fbd'), a, y + .66, b, .069, .069, .05, PI / 2); for (let i = 0; i < 6; i++) { const t = .35 + i * .72; geo('paint', b1(), C(['#fff3b0', '#8fe6d8', '#ffffff'][i % 3]), a + Math.cos(t) * .068, y + .688, b + Math.sin(t) * .068, .022, .008, .008, 0, t * 2, 0); } }
+      { const g = C('#6f9a55'), g2 = C('#5d8648'), P = (h, r, rt) => K.g('paint', cyl(18), C('#e2705c'), .98, h, -1.16, r, rt, r); P(.67, .085, .14); P(.735, .1, .035); K.b('paint', .02, .2, .02, g2, .98, .82, -1.16, .2); for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 + .3, [px, pz] = K.P(.98 + Math.cos(a) * .1, -1.16 + Math.sin(a) * .1); geo('paint', ball(), i % 2 ? g : g2, px, y + .86 - (i % 2) * .05, pz, .1, .018, .045, 0, -(a + D.a), -.75); } for (const e of [-1, 1]) K.b('paint', .012, .008, .03, dk, .893, .69, -1.16 + e * .033); K.b('paint', .012, .008, .02, dk, .895, .655, -1.16); }
+      // the chair: turned to the screens, its seat SEAT high
+      { const [a, b] = K.P(CH, 0); blob(a, y, b, .95); } for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; K.b('paint', .26, .03, .045, dk, CH + Math.cos(a) * .13, .05, Math.sin(a) * .13, 0, -a); K.g('paint', ball(), dk, CH + Math.cos(a) * .26, .03, Math.sin(a) * .26, .032); }
+      K.g('brass', cyl(12), white, CH, .1, 0, .03, .12, .03); K.g('paint', cyl(26), C('#b8453f'), CH, SEAT - .04, 0, .29, .08, .29); K.b('paint', .04, .3, .07, dk, -.28, .28, 0, .1); K.b('paint', .07, .4, .46, C('#b8453f'), -.33, .6, 0, .1); K.b('paint', .075, .32, .36, C('#d9695a'), -.322, .6, 0, .1); for (const e of [-1, 1]) K.g('paint', ball(), C('#b8453f'), -.355, .84, e * .13, .045, .15, .06);
+      // a window in the wall: thieves can see from outside whether the chair is taken
+      for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if ((x < x0 || x > x1 || z < z0 || z > z1) && G2(x, z) === 'G') {
+        const X = isWall(G2(x, z - 1)) && isWall(G2(x, z + 1)), wx = x + .5, wz = z + .5, B = (k, t, y0, y1, w, c) => cbox(k, wx, y + y0, wz, X ? t : w, y1 - y0, X ? w : t, c); B('paint', .99, 0, .78, 1, C('#46587a')); B('paint', 1.06, .78, .86, 1, C('#f3e6cf')); B('paint', .99, 2.3, 2.72, 1, C('#5d7391')); B('brass', .06, .86, .9, 1, white); B('brass', .06, 2.26, 2.3, 1, white);
+        const p = X ? [[wx, z], [wx, z + 1]] : [[x, wz], [x + 1, wz]]; quad('glass', [p[0][0], y + .88, p[0][1]], [p[1][0], y + .88, p[1][1]], [p[1][0], y + 2.3, p[1][1]], [p[0][0], y + 2.3, p[0][1]], C('#a9e6ee'), [0, 0, 1, 0, 1, 1, 0, 1]);
+      }
+      return { K, y, doors: (() => { const o = []; for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) if ((x < x0 || x > x1) !== (z < z0 || z > z1) && !isWall(G2(x, z)) && G2(x, z) !== 'G') o.push([x + .5, z + .5, x < x0 || x > x1]); return o; })() };
+    }
+
+    // ---------- the jail: bars right across the front, a bench, a bucket, somebody's sums on the wall and a very small sky. The cell door is in dressing() ----------
+    const BARS = { u: 1.12, top: 2.42 }; // where the bars stand, seen from the middle towards the door, and how high they are
+    function jail() {
+      const J = M.jail, y = floorOf(J.x, J.z), cx = J.x + .5, cz = J.z + .5, a = Math.atan2(J.dz, J.dx), K = kit(cx, y, cz, a), hw = J.w / 2, bk = -J.d / 2, fr = J.d / 2, T = J.room && G.ceil[J.room[1] * W.w + J.room[0]], ir = C('#3d4560'), dk = C('#2b3246'), wd = C('#8a6242'), wd2 = C('#a27650'), pale = C('#dfe3e2'), U = BARS.u;
+      const side = [-J.dz, J.dx], Q = (u, h, v) => { const [X, Z] = K.P(u, v); return [X, y + h, Z]; };
+      // the wall over the bars, flush with the walls beside it
+      const O = lookOf(Math.floor(cx + J.dx * (fr + .5)), Math.floor(cz + J.dz * (fr + .5))), c2 = C(O[2]), A = K.P(fr, -hw), B = K.P(fr, hw), seg = { ax: A[0], az: A[1], bx: B[0], bz: B[1], nx: J.dx, nz: J.dz, ya: y, yb: y }, top = { ...seg, ya: H, yb: H };
+      quad(O.w || 'wall', Q(fr, BARS.top, -hw), Q(fr, BARS.top, hw), Q(fr, H - y, hw), Q(fr, H - y, -hw), shadeOf(O[0], .92), null, [J.dx, 0, J.dz]); K.b('paint', fr - U + .16, T - y - BARS.top, J.w, C('#747d8b'), (fr + U - .16) / 2 - .004, (T - y + BARS.top) / 2 + .001, 0);
+      mould('paint', seg, -.02, .1, BARS.top - .02, BARS.top + .2, C('#4d5564')); mould('paint', top, 0, .1, -.34, -.18, c2); mould('paint', top, 0, .22, -.18, 0, c2);
+      // bars left and right of the door, and the two posts it hangs between
+      for (const e of [-1, 1]) { for (const h of [.05, 1.2, BARS.top - .05]) K.b('paint', .06, h === 1.2 ? .07 : .1, hw - .5, ir, U, h, e * (hw + .5) / 2); for (let i = 0; i < 5; i++) K.g('paint', cyl(8), ir, U, BARS.top / 2, e * (.68 + i * .175), .024, BARS.top, .024); K.b('paint', .11, BARS.top, .09, dk, U, BARS.top / 2, e * .535); for (const h of [.4, 1.9]) if (e < 0) K.b('brass', .13, .12, .05, white, U, h, -.5); }
+      K.b('paint', .1, .08, 1.1, dk, U, BARS.top - .04, 0); K.b('paint', .16, .015, .98, dk, U, .008, 0);
+      // the bench on chains, a flat grey blanket with a patch, a thin pillow
+      const bz = hw - .2; K.b('paint', 1.5, .06, .36, wd, bk + .8, .34, bz); for (const u of [.3, .8, 1.3]) K.b('paint', .02, .064, .36, wd2, bk + u, .341, bz); for (const u of [.12, 1.48]) { K.b('paint', .035, .64, .035, dk, bk + u, .68, bz + .16); K.b('paint', .03, .03, .44, dk, bk + u, .66, bz, 0, 0); K.b('paint', .06, .31, .06, wd, bk + u, .155, bz - .1); }
+      K.b('paint', .7, .035, .38, C('#6d7f93'), bk + 1.0, .39, bz); K.b('paint', .14, .008, .13, C('#e2705c'), bk + 1.1, .412, bz - .05); K.g('paint', ball(), pale, bk + .3, .415, bz, .16, .055, .15);
+      // the bucket, a heap of straw, ball and chain
+      K.g('paint', cone(), C('#8fa0ad'), bk + .3, .13, -hw + .3, .15, .26, .15); K.g('paint', cyl(16), C('#5f7280'), bk + .3, .255, -hw + .3, .125, .012, .125); K.g('paint', ring(), dk, bk + .3, .3, -hw + .3, .13, .13, .1, .5); blob(...K.P(bk + .3, -hw + .3).flatMap((v, i) => i ? [y, v] : [v]), .5);
+      for (let i = 0; i < 16; i++) { const t = i * 2.4, q = Math.sqrt(i) * .1; K.b('paint', .3, .012, .02, C(i % 3 ? '#d9b660' : '#b8923f'), bk + .45 + Math.cos(t) * q, .02 + (i % 4) * .008, -.35 + Math.sin(t) * q, 0, i * 1.7); }
+      K.g('paint', ball(), dk, .15, .1, -hw + .28, .1, .1, .1); for (let i = 0; i < 5; i++) K.g('paint', ring(), C('#6a7389'), .02 - i * .07, .02, -hw + .33 + (i % 2) * .02, .035, .035, .06, PI / 2 * (i % 2)); 
+      // the sums on the left wall: days in fives, and the carrot he is counting for
+      const chalk = C('#eef1ee'), wall = (u, h, l, w, t) => K.b('paint', l, w, .008, chalk, bk + u, h, -hw + .006, t); for (let q = 0; q < 5; q++) { const u = .5 + q % 3 * .42, h = 1.42 - Math.floor(q / 3) * .3, n = q === 4 ? 3 : 4; for (let i = 0; i < n; i++) wall(u + i * .065, h + (i % 2) * .012, .014, .19, .08 - i * .05); if (n === 4) wall(u + .1, h, .3, .014, .55); }
+      wall(1.45, .98, .2, .014, -1.15); wall(1.54, .98, .2, .014, 1.15); wall(1.5, 1.07, .1, .014, 0); for (const e of [-.4, 0, .4]) wall(1.5 + e * .09, 1.13, .1, .014, PI / 2 - e);
+      // the window, much too small and much too high
+      { const v = -.2, h = 1.98, ww = .34, hh = .22, c0 = shadeOf(day ? '#9fd6f2' : '#22336c', 1), c1 = shadeOf(day ? '#e8f6ff' : '#4a62ad', 1), P = (o, k) => Q(bk + .012, h + k * hh, v + o * ww); quad('lamp', P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), [c1, c1, c0, c0], null, [J.dx, 0, J.dz]);
+        if (day) for (const [o, q, w] of [[-.1, -.05, .1], [.02, -.02, .08], [-.02, -.07, .13]]) K.g('lamp', ball(), C('#ffffff'), bk + .014, h + q, v + o, .003, w * .45, w); else { K.g('lamp', cyl(18), C('#fff3cf'), bk + .015, h + .05, v + .13, .075, .003, .075, PI / 2); for (const [o, q] of [[-.2, .1], [-.08, -.02], [-.25, -.1], [.02, .13]]) K.b('lamp', .003, .014, .014, C('#ffffff'), bk + .015, h + q, v + o); }
+        for (const e of [-1, 1]) { K.b('paint', .08, hh * 2 + .16, .07, C('#a5adb6'), bk + .04, h, v + e * (ww + .035)); K.b('paint', e < 0 ? .14 : .08, .07, ww * 2, C('#a5adb6'), bk + .04 + (e < 0 ? .03 : 0), h + e * (hh + .035), v); } for (const o of [-.17, 0, .17]) K.g('paint', cyl(8), dk, bk + .05, h, v + o, .015, hh * 2, .015);
+        glowCard(...Q(bk + .02, h, v).slice(0, 3), J.dx, J.dz, 1.5, 1.3, shadeOf(day ? '#cfeaff' : '#7f9bff', day ? .22 : .4)); const f = K.P(-.15, -.1); floorCard('glow', f[0], y + .02, f[1], 1.5, 1.5, shadeOf(day ? '#fff0c8' : '#7f9bff', day ? .16 : .24)); const l = K.P(-.4, -.2); light(l[0], l[1], 3, day ? '#dcecff' : '#8fa8ff', day ? 1.1 : .9); }
+      // a bulb in a cage under the ceiling, and the light on the way in front
+      K.b('paint', .02, .3, .02, dk, .1, T - y - .15, .3); K.g('lamp', ball(), C('#ffeab8'), .1, T - y - .36, .3, .07, .08, .07); K.g('paint', cyl(10), dk, .1, T - y - .29, .3, .08, .03, .08); { const l = K.P(.1, .3), m = K.P(fr + .8, 0); light(l[0], l[1], 3, '#ffd9a0', day ? 1 : .8); light(m[0], m[1], 3, '#ffcf96', day ? .8 : .7); }
+      { const [X, Z] = K.P(.1, .3); glowCard(X, T - .36, Z, J.dx, J.dz, .9, .9, shadeOf('#ffcf8a', .5 * GK)); }
+      return { y, K, hw, a };
     }
 
     // ---------- wall decoration ----------
@@ -530,7 +632,7 @@ window.MH = window.MH || {};
       for (const [dx, dz] of DIRS) { let s = 0; for (let k = 1; k < 5; k++) { if (isWall(at(W, tx + dx * k, tz + dz * k)) || Math.abs(floorOf(tx + dx * k, tz + dz * k) - y) > .1) break; s++; } if (s > bs) { bs = s; best = [dx, dz]; } }
       return best;
     }
-    allRuns();
+    allRuns(); for (const s of WC) cubicle(s); const guardRoom = M && M.desk ? security() : null, cell = M && M.jail ? jail() : null;
     let safe = null;
     for (const l of W.loot) {
       const tx = Math.floor(l.x), tz = Math.floor(l.z), x = tx + .5, z = tz + .5;
@@ -633,7 +735,7 @@ window.MH = window.MH || {};
     const busy = (x, z) => { if (M && (M.wc || []).concat(M.cctv || [], (M.eat || []).map(e => ({ x: e[0], z: e[1] })), [{ x: M.party.c[0], z: M.party.c[1] }]).some(o => Math.hypot(o.x + .5 - x, o.z + .5 - z) < 1.7)) return true; for (const o of [W.start, W.ex, W.sw, W.keyAt, ...W.loot, ...W.doors, ...W.plinths]) if (o && Math.hypot(o.x - x, o.z - z) < 1.6) return true; return false; };
     let plants = 0;
     for (let z = 1; z < W.h - 1; z++) for (let x = 1; x < W.w - 1; x++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      if (!'.'.includes(at(W, x, z)) || stairOf(x, z) || !isWall(at(W, x + sx, z)) || !isWall(at(W, x, z + sz)) || isWall(at(W, x - sx, z)) || isWall(at(W, x, z - sz)) || plants > (M ? 24 : 9) || (M && (roofAt(x, z) === 'low' || lookOf(x, z).w === 'tiles')) || hash(x, z, 5) > .7) continue;
+      if (!'.'.includes(at(W, x, z)) || stairOf(x, z) || !isWall(at(W, x + sx, z)) || !isWall(at(W, x, z + sz)) || isWall(at(W, x - sx, z)) || isWall(at(W, x, z - sz)) || plants > (M ? 24 : 9) || (M && lookOf(x, z) === STYLES.jail) || (M && (roofAt(x, z) === 'low' || /tiles|paint/.test(lookOf(x, z).w))) || hash(x, z, 5) > .7) continue;
       const px = x + .5 + sx * .27, pz = z + .5 + sz * .27, y = floorOf(x, z); if (busy(px, pz)) continue; plants++;
       blob(px, y, pz, .8); geo('paint', G3('pot', () => lathe([[0, 0], [.13, 0], [.14, .03], [.19, .28], [.21, .29], [.21, .35], [.17, .35], [.16, .3], [0, .3]])), C(plants % 2 ? '#e2705c' : '#fff3dc'), px, y, pz, 1);
       const leaf = G3('leaf', () => { const g = new THREE.SphereGeometry(1, 8, 6); g.translate(0, 1, 0); return g; });
@@ -864,22 +966,55 @@ window.MH = window.MH || {};
 
     // ---------- doors on the cubicles, cameras, steam and what has been thrown in the van ----------
     function dressing() {
-      const box1 = b1(), sign = (bg, t) => keep(tex(canvas(256, 80, g => { g.fillStyle = '#fff8ea'; g.fillRect(0, 0, 256, 80); g.fillStyle = bg; g.fillRect(6, 6, 244, 68); g.fillStyle = '#ffffff'; g.font = '900 44px Verdana, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 43, 226); }))), signs = M.wc ? [sign('#2f9e5c', 'FREE'), sign('#d8352f', 'BUSY')] : [];
-      const doorM = keep(new THREE.MeshPhongMaterial({ shininess: 30, specular: 0x221a14, map: keep(tex(canvas(256, 440, g => { // boards, a carrot shaped hole, a rabbit sign and a scribble
-        g.fillStyle = LV ? '#3f8f8a' : '#e2705c'; g.fillRect(0, 0, 256, 440); g.fillStyle = 'rgba(0,0,0,.13)'; for (let x = 51; x < 250; x += 51) g.fillRect(x, 0, 4, 440); g.strokeStyle = 'rgba(255,248,230,.75)'; g.lineWidth = 9; g.strokeRect(14, 14, 228, 412);
-        g.save(); g.translate(128, 104); g.rotate(.35); g.scale(1.35, 1.35); g.lineJoin = 'round'; g.fillStyle = '#ff9a3c'; g.strokeStyle = '#2b1a24'; g.lineWidth = 7; g.beginPath(); g.moveTo(-22, -18); g.quadraticCurveTo(0, -34, 22, -18); g.quadraticCurveTo(18, 20, 0, 50); g.quadraticCurveTo(-18, 20, -22, -18); g.fill(); g.stroke(); for (const a of [-.5, 0, .5]) { g.beginPath(); g.ellipse(Math.sin(a) * 34, -26 - Math.cos(a) * 14, 6, 17, a, 0, 7); g.fill(); g.stroke(); } g.restore();
-        g.fillStyle = 'rgba(255,248,230,.92)'; g.font = '700 25px "Comic Sans MS", cursive'; g.textAlign = 'center'; g.save(); g.translate(120, 330); g.rotate(-.07); g.fillText('knock knock', 0, 0); g.fillText('who hops there', 0, 34, 200); g.restore(); }), true)) }));
-      const stalls = (M.wc || []).map((s, i) => {
-        const y = floorOf(s.x, s.z), cx = s.x + .5, cz = s.z + .5, ex = cx + s.dx * .5, ez = cz + s.dz * .5, tx = -s.dz, tz = s.dx, g = new THREE.Group(); put(g, ex + tx * -.46, y, ez + tz * -.46); const base = Math.atan2(-tz, tx), dm = std('#e2705c'), pm = std('#fbeee3');
-        const d = mesh(box1, dm, .46, 1.0, 0, g); d.scale.set(.9, 1.55, .05);
-        for (const [f, tone] of [[.028, 0], [-.028, 1]]) { // both faces: the painted front with its carrot hole, and a bar to pull
-          const q = mesh(G3('pl', () => new THREE.PlaneGeometry(1, 1)), doorM, .46, 1.0, f, g, false); q.scale.set(.9, 1.55, 1); if (tone) q.rotation.y = PI;
-          const h = mesh(cyl(12), brassM, .8, .95, f * 2.6, g, false); h.scale.set(.018, .26, .018); for (const u of [-.11, .11]) { const c = mesh(box1, brassM, .8, .95 + u, f * 1.8, g, false); c.scale.set(.03, .03, .05); }
+      const box1 = b1(), sign = (bg, t) => keep(tex(canvas(256, 80, g => { g.fillStyle = '#fff8ea'; g.fillRect(0, 0, 256, 80); g.fillStyle = bg; g.fillRect(6, 6, 244, 68); g.fillStyle = '#ffffff'; g.font = '900 44px Verdana, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 128, 43, 226); }), true)), signs = M.wc ? [sign('#2f9e5c', 'FREE'), sign('#d8352f', 'BUSY')] : [];
+      // two leaves that shut on one picture: boards, a carrot sign and a scribble. Unturned faces show its left half, turned ones the right half.
+      const doorT = keep(tex(canvas(512, 420, g => {
+        g.fillStyle = LV ? '#3f8f8a' : '#e2705c'; g.fillRect(0, 0, 512, 420); g.fillStyle = 'rgba(0,0,0,.12)'; for (const o of [0, 256]) for (let x = 50; x < 250; x += 50) g.fillRect(o + x, 0, 4, 420); g.strokeStyle = 'rgba(255,248,230,.8)'; g.lineWidth = 8; for (const o of [0, 256]) g.strokeRect(o + 13, 13, 230, 394);
+        g.fillStyle = '#fff6e2'; g.beginPath(); g.arc(256, 150, 92, 0, 7); g.fill(); g.lineWidth = 7; g.strokeStyle = LV ? '#25605c' : '#a5402f'; g.stroke();
+        g.save(); g.translate(256, 158); g.rotate(.35); g.scale(1.55, 1.55); g.lineJoin = 'round'; g.fillStyle = '#ff9a3c'; g.strokeStyle = '#2b1a24'; g.lineWidth = 5; g.beginPath(); g.moveTo(-20, -16); g.quadraticCurveTo(0, -30, 20, -16); g.quadraticCurveTo(17, 18, 0, 46); g.quadraticCurveTo(-17, 18, -20, -16); g.fill(); g.stroke(); g.fillStyle = '#5cb85a'; for (const a of [-.5, 0, .5]) { g.beginPath(); g.ellipse(Math.sin(a) * 32, -22 - Math.cos(a) * 13, 5, 15, a, 0, 7); g.fill(); g.stroke(); } g.restore();
+        g.fillStyle = 'rgba(255,248,230,.95)'; g.font = '700 27px "Comic Sans MS", cursive'; g.textAlign = 'center'; for (const [x, y, a, t] of [[128, 318, -.06, 'knock knock'], [384, 330, .05, 'who hops there']]) { g.save(); g.translate(x, y); g.rotate(a); g.fillText(t, 0, 0, 196); g.restore(); }
+        g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(253, 0, 6, 420); }), true)), phong = o => keep(new THREE.MeshPhongMaterial({ shininess: 30, specular: 0x221a14, ...o }));
+      const half = k => G3('leaf' + k, () => { const p = new THREE.PlaneGeometry(1, 1), u = p.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (u.getX(i) + k) / 2); return p; });
+      // a set of materials for all doors, and a second, thin one for the cubicle that the player sits in while the camera looks in from outside
+      const DM = [{ pic: phong({ map: doorT }), body: std(LV ? '#2f6f6b' : '#b9503f'), bar: brassM }, { pic: phong({ map: doorT, transparent: true }), body: std(LV ? '#2f6f6b' : '#b9503f', { transparent: true }), bar: keep(brassM.clone()) }]; DM[1].bar.transparent = true; DM[1].pic.depthWrite = DM[1].bar.depthWrite = DM[1].body.visible = false; let thin = 1;
+      const stalls = WC.map(s => {
+        const y = floorOf(Math.floor(s.x), Math.floor(s.z)), tx = -s.dz, tz = s.dx, g = new THREE.Group(), base = Math.atan2(-tz, tx), w = s.w / 2 - .07, o = { i: s.i, s, k: 0, on: 0, ghost: 0, out: false, leaf: [], parts: [] };
+        put(g, s.x + s.dx * s.d / 2, y, s.z + s.dz * s.d / 2); const part = (m, k) => { o.parts.push([m, k]); return m; };
+        for (const e of [-1, 1]) { // hinged on both side walls, opening inwards
+          const h = new THREE.Group(), lh = DOOR.hi - DOOR.lo, ly = (DOOR.hi + DOOR.lo) / 2; h.position.set(tx * e * (s.w / 2 - .06), 0, tz * e * (s.w / 2 - .06)); g.add(h);
+          const d = part(mesh(box1, DM[0].body, w / 2, ly, 0, h), 'body'); d.scale.set(w, lh, .045);
+          for (const f of [1, -1]) { const q = part(mesh(half(f > 0 ? 0 : 1), DM[0].pic, w / 2, ly, f * .025, h, false), 'pic'); q.scale.set(w, lh, 1); if (f < 0) q.rotation.y = PI; const c = part(mesh(cyl(12), DM[0].bar, w - .1, ly - .1, f * .07, h, false), 'bar'); c.scale.set(.017, .24, .017); for (const u of [-.1, .1]) { const b = part(mesh(box1, DM[0].bar, w - .1, ly - .1 + u, f * .045, h, false), 'bar'); b.scale.set(.028, .028, .05); } }
+          o.leaf.push({ h, base: base + (e > 0 ? PI : 0), turn: e * 1.54 });
         }
-        const lock = keep(new THREE.MeshBasicMaterial({ map: signs[0] })), pl = G3('pl', () => new THREE.PlaneGeometry(1, 1)); for (const f of [.034, -.034]) { const k = mesh(pl, lock, .46, 1.0, f, g, false); k.scale.set(.46, .15, 1); if (f < 0) k.rotation.y = PI; }
-        return { g, base, lock, k: 0, on: 0, x: s.x, z: s.z, i };
+        o.parts[0][0].onBeforeRender = (r, sc, cam) => { const c = cam.matrixWorld.elements; o.out = (c[12] - s.x) * s.dx + (c[14] - s.z) * s.dz > s.d / 2 - .12; };
+        const lock = o.lock = keep(new THREE.MeshBasicMaterial({ map: signs[0] })), pl = G3('pl', () => new THREE.PlaneGeometry(1, 1)), sw = Math.min(.92, s.w - .1), b = mesh(box1, std('#fff8ea'), 0, DOOR.rail + .27, 0, g); b.rotation.y = base; b.scale.set(sw + .05, .33, .05);
+        for (const f of [1, -1]) { const k = mesh(pl, lock, s.dx * f * .03, DOOR.rail + .27, s.dz * f * .03, g, false); k.scale.set(sw, .29, 1); k.rotation.y = Math.atan2(s.dx * f, s.dz * f); }
+        return o;
       });
       const cams = (M.cctv || []).map(c => { const T = Math.min(G.ceil[c.z * W.w + c.x] - .2, floorOf(c.x, c.z) + 3.5), g = new THREE.Group(); put(g, c.x + .5 - Math.cos(c.a) * .3, T, c.z + .5 - Math.sin(c.a) * .3); g.rotation.y = -c.a; const m = std('#e9e6df'), dk = std('#2f3440'), b = mesh(box1, m, .08, -.1, 0, g, false); b.scale.set(.36, .17, .17); b.rotation.z = -.35; const a = mesh(box1, dk, -.12, .02, 0, g, false); a.scale.set(.06, .28, .06); const l = mesh(cyl(12), dk, .27, -.17, 0, g, false); l.scale.set(.06, .06, .06); l.rotation.z = PI / 2 - .35; const lm = keep(new THREE.MeshBasicMaterial({ color: C('#4a1a20') })), dot = mesh(ball(), lm, .22, -.03, .05, g, false); dot.scale.setScalar(.03); const s = glowSprite('#ff2f3a', .8, .9); s.position.set(.24, -.03, .06); s.visible = false; g.add(s); return { lm, s, x: c.x, z: c.z }; });
+      // the wall of screens: one small picture, a patch of it redrawn now and then while the player is near enough to see it
+      const wall = guardRoom && (() => {
+        const n = SCREENS.length, cw = 128, ch = 96, cv = canvas(cw * 4, ch * 2, () => { }), g = cv.getContext('2d'), names = (M.cctv || []).map(c => c.n), t = keep(tex(cv, true)), B = { p: [], n: [], u: [], c: [] }; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+        const draw = (i, k) => { // a grey-blue room in depth, frames on the wall, sometimes a bunny passing, sometimes just snow
+          const X = i % 4 * cw, Y = (i >> 2) * ch, h = (a, b) => hash(i * 7 + a, b, 21), look = Math.floor(k / 9), cam = Math.floor(h(look, 1) * names.length); g.save(); g.beginPath(); g.rect(X, Y, cw, ch); g.clip(); g.translate(X, Y);
+          if (h(k, 5) < .06) { for (let j = 0; j < 150; j++) { g.fillStyle = 'rgb(' + [0, 0, 0].fill(Math.floor(60 + 170 * hash(j, k, i))) + ')'; g.fillRect((j % 15) * 9, Math.floor(j / 15) * 10, 9, 10); } g.restore(); return; }
+          const a = .28 + h(look, 2) * .2, L0 = cw * a, R0 = cw * (a + .42); g.fillStyle = '#5d7f94'; g.fillRect(0, 0, cw, ch); g.fillStyle = '#3d5a70'; g.beginPath(); g.moveTo(0, 0); g.lineTo(L0, 22); g.lineTo(L0, 56); g.lineTo(0, ch); g.fill(); g.fillStyle = '#466880'; g.beginPath(); g.moveTo(cw, 0); g.lineTo(R0, 22); g.lineTo(R0, 56); g.lineTo(cw, ch); g.fill(); g.fillStyle = '#8fb3bd'; g.beginPath(); g.moveTo(0, ch); g.lineTo(L0, 56); g.lineTo(R0, 56); g.lineTo(cw, ch); g.fill(); g.fillStyle = '#c4dfe2'; g.beginPath(); g.moveTo(0, 0); g.lineTo(L0, 22); g.lineTo(R0, 22); g.lineTo(cw, 0); g.fill();
+          g.fillStyle = '#e6d9a8'; g.fillRect(L0 + 12, 29, 15, 12); g.fillStyle = '#a8606a'; g.fillRect(L0 + 14, 31, 11, 8); g.fillStyle = '#22364a'; g.fillRect(R0 - 16, 34, 9, 22);
+          if (h(look, 3) < .6) { const x = ((h(look, 4) * cw + k * 11 * (h(look, 6) < .5 ? 1 : -1)) % cw + cw) % cw, b = Math.abs(Math.sin(k * 1.7)) * 3, y = 76 - b; g.fillStyle = '#1d2b3c'; g.beginPath(); g.ellipse(x, y, 7, 9, 0, 0, 7); g.ellipse(x - 3, y - 13, 2, 7, -.15, 0, 7); g.ellipse(x + 3, y - 13, 2, 7, .15, 0, 7); g.fill(); }
+          g.fillStyle = 'rgba(0,0,0,.16)'; for (let q = 0; q < ch; q += 4) g.fillRect(0, q, cw, 1.4); g.fillStyle = 'rgba(210,250,255,.16)'; g.fillRect(0, k * 13 % ch, cw, 9); g.fillStyle = '#eafcff'; g.font = '700 10px Verdana, sans-serif'; g.fillText((names[cam] || '').slice(0, 18), 6, 89); if (k % 2) { g.fillStyle = '#ff4a4a'; g.beginPath(); g.arc(cw - 11, 11, 4, 0, 7); g.fill(); } g.restore();
+        };
+        SCREENS.forEach(([z, h, w, ht], i) => { draw(i, i); const u0 = i % 4 / 4 + .002, u1 = (i % 4 + 1) / 4 - .002, v1 = 1 - (i >> 2) / 2 - .003, v0 = 1 - ((i >> 2) + 1) / 2 + .003, P = (o, k) => { const [X, Z] = guardRoom.K.P(1.352, z + o * w / 2); return [X, guardRoom.y + h + k * ht / 2, Z]; }, q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], U = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]; for (const j of [0, 1, 2, 0, 2, 3]) { B.p.push(...q[j]); B.n.push(0, 1, 0); B.u.push(...U[j]); } });
+        const geoS = keep(toGeo(B, false)), m = keep(new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide })), o = new THREE.Mesh(geoS, m), hold = new THREE.Group(); hold.add(o); const D = M.desk; put(hold, D.x + .5, 0, D.z + .5); o.position.set(-D.x - .5, 0, -D.z - .5); t.needsUpdate = true;
+        const lab = keep(new THREE.MeshBasicMaterial({ map: sign('#2b3a5c', 'SECURITY') })), pl = G3('pl', () => new THREE.PlaneGeometry(1, 1)); for (const [x, z, X] of guardRoom.doors) for (const f of [1, -1]) { const s = mesh(pl, lab, 0, 0, 0, null, false); group.remove(s); put(s, x + (X ? f * .03 : 0), guardRoom.y + 2.5, z + (X ? 0 : f * .03)); s.scale.set(.96, .3, 1); s.rotation.y = X ? f * PI / 2 : f > 0 ? 0 : PI; }
+        let next = 0, k = 0; return { x: D.x, z: D.z, m, step(time) { if (time < next && next - time < 1) return; next = time + .13; const i = ++k % n; draw(i, Math.floor(k / n) + i * 3); t.needsUpdate = true; } };
+      })();
+      // the cell door: five bars, a lock plate and a sign that needs no explaining. It swings out of the cell while W.jail.open
+      const gate = cell && (() => {
+        const J = M.jail, g = new THREE.Group(), [hx, hz] = cell.K.P(BARS.u, -.47); put(g, hx, cell.y, hz); const h = new THREE.Group(), im = std('#4a5474', { metalness: .35, roughness: .5 }), top = BARS.top - .1; h.rotation.y = -cell.a; g.add(h);
+        const b = (m, geo, x, y, z, sx, sy, sz) => { const o = mesh(geo, m, x, y, z, h); o.scale.set(sx, sy, sz); return o; }; for (const y of [.09, 1.2, top - .04]) b(im, box1, 0, y, .47, .05, .08, .94); for (let i = 0; i < 6; i++) b(im, cyl(8), 0, top / 2 + .02, .04 + i * .172, .023, top - .06, .023); b(brassM, box1, 0, 1.2, .83, .09, .24, .17); for (const f of [-1, 1]) b(std('#2b1a24'), box1, f * .046, 1.19, .83, .004, .07, .03);
+        const lab = keep(new THREE.MeshBasicMaterial({ map: sign('#8a2f38', 'JAIL') })), [sx, sz] = cell.K.P(J.d / 2 + .115, 0), s = mesh(G3('pl', () => new THREE.PlaneGeometry(1, 1)), lab, 0, 0, 0, null, false); group.remove(s); put(s, sx, cell.y + BARS.top + .34, sz); s.scale.set(1.15, .36, 1); s.rotation.y = Math.atan2(J.dx, J.dz);
+        return { h, k: 0, v: 0 };
+      })();
       const steam = G.steam ? [0, 1, 2, 3].map(i => { const s = add(new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glowT, color: C(day ? '#ffffff' : '#ffe3c0'), transparent: true, depthWrite: false })))); return s; }) : [], van = new Map(), up = new V3();
       const inVan = l => { // how a thrown piece ends up: leaning, a bit crooked, all of it on the van's floor
         const n = van.size, v = views[l.id], K = G.van.K, side = n % 2 ? -1 : 1, row = Math.floor(n / 2) % 6, g = new THREE.Group(); let o;
@@ -890,7 +1025,15 @@ window.MH = window.MH || {};
       };
       return (W, dt, time) => {
         const p = W.p; if (p) { look(p); const fx = Math.round(p.x), fz = Math.round(p.z); sun.target.position.set(fx, 1.2, fz); sun.position.copy(dir).multiplyScalar(28).add(sun.target.position); }
-        for (const s of stalls) { const w = W.stalls && W.stalls[s.i], shut = w && w.shut ? 1 : 0; s.k += (shut - s.k) * Math.min(1, dt * 11); s.g.rotation.y = s.base + (1 - s.k) * -1.75; if (s.on !== shut) { s.on = shut; s.lock.map = signs[shut]; } }
+        if (wall && p && Math.abs(p.x - wall.x) + Math.abs(p.z - wall.z) < 12) { wall.step(time); const f = .93 + .07 * Math.sin(time * 31) * Math.sin(time * 7.3); wall.m.color.setRGB(f, f, f); }
+        if (gate) { const w = W.jail && W.jail.open ? 1 : 0; gate.v += ((w - gate.k) * 90 - gate.v * 11) * Math.min(dt, .04); gate.k += gate.v * Math.min(dt, .04); if (gate.k < 0) { gate.k = 0; gate.v *= -.3; } gate.h.rotation.y = -cell.a + gate.k * 1.45; } // clangs shut with a little bounce
+        let peek = false;
+        for (const o of stalls) {
+          const w = W.stalls && W.stalls[o.i], shut = w && w.shut ? 1 : 0, s = o.s; o.k += (shut - o.k) * Math.min(1, dt * 11); if (Math.abs(shut - o.k) < .002) o.k = shut; for (const l of o.leaf) l.h.rotation.y = l.base + (1 - o.k) * l.turn; if (o.on !== shut) { o.on = shut; o.lock.map = signs[shut]; }
+          const mine = shut && p && Math.abs((p.x - s.x) * s.dx + (p.z - s.z) * s.dz) < s.d / 2 && Math.abs((p.x - s.x) * s.dz - (p.z - s.z) * s.dx) < s.w / 2, ghost = mine && (o.out || thin < .99) ? 1 : 0; if (mine && o.out) peek = true;
+          if (o.ghost !== ghost) { o.ghost = ghost; for (const [m, k] of o.parts) m.material = DM[ghost][k]; }
+        }
+        thin += ((peek ? .2 : 1) - thin) * Math.min(1, dt * 9); if (!peek && thin > .985) thin = 1; for (const k in DM[1]) DM[1][k].opacity = thin;
         cams.forEach((c, i) => { const q = W.cctv && W.cctv[i], on = !!(q && q.live); c.lm.color.copy(C(on ? '#ff3a44' : '#4a1a20')); c.s.visible = on; if (on) c.s.material.opacity = .6 + .4 * Math.sin(time * 9); });
         steam.forEach((s, i) => { const t = (time * .32 + i / 4) % 1; s.position.set(G.steam[0] + Math.sin(time + i * 2) * .12 * t, G.steam[2] + t * 1.3, G.steam[1] + t * .3); s.scale.setScalar(.35 + t * .8); s.material.opacity = Math.sin(t * PI) * .28; });
         if (G.van) { for (const l of W.loot) if (l.van && !van.has(l.id)) inVan(l); for (const [id, g] of van) { if (!W.loot[id] || !W.loot[id].van) { g.parent.remove(g); van.delete(id); continue; } if (g.userData.t < 1) { const t = g.userData.t = Math.min(1, g.userData.t + dt * 3); g.scale.setScalar(.3 + .7 * t); g.position.y = G.van.y + Math.sin(t * PI) * .35 + (1 - t) * .2; } } }
@@ -994,20 +1137,27 @@ window.MH = window.MH || {};
     const ease = t => t * t * (3 - 2 * t);
     // what the thief leaves behind: a hand-painted copy in the frame, or a daft stand-in on the pedestal
     function hang(v) {
-      const f = v.l.fake; v.fake = f; v.pop = 0;
+      const f = v.l.fake; v.fake = f; v.pop = 0; v.draw = f.draw;
       if (v.pic) {
-        const { iw, ih } = v.pic, t = tex(MH.art.fake(v.l.seed, f.score, f.picks && f.picks.length ? f.picks : undefined, 384, Math.round(384 * ih / iw)), true); t.anisotropy = 4; keep(t);
-        const m = v.o.material; if (v.real === undefined) v.real = m.map; m.map = m.emissiveMap = t; m.needsUpdate = true; v.o.rotation.z = -(f.tilt || 0) * .55; v.copy = v.o;
+        paintFake(v); v.o.rotation.z = -(f.tilt || 0) * .55; v.copy = v.o;
       } else if (MH.art.dummy) { v.copy = fit(MH.art.dummy(v.l.k, f.score, v.l.seed), v.l.k === 'v' ? .7 : .6, .6); put(v.copy, v.o.position.x, v.top, v.o.position.z); v.copy.rotation.y = v.o.rotation.y; }
     }
+    // f.draw is the player's own drawing, stroke for stroke; without it (bots) the art file makes up a copy
+    function paintFake(v) {
+      const f = v.l.fake, { iw, ih } = v.pic, w = f.draw ? 640 : 384, t = tex(MH.art.fake(v.l.seed, f.score, f.picks && f.picks.length ? f.picks : undefined, w, Math.round(w * ih / iw), f.draw || undefined), true); t.anisotropy = 4;
+      if (v.sheet) { v.sheet.dispose(); trash.splice(trash.indexOf(v.sheet), 1); } v.sheet = keep(t); v.draw = f.draw; const m = v.o.material; if (v.real === undefined) v.real = m.map; m.map = m.emissiveMap = t; m.needsUpdate = true;
+    }
     function unhang(v) { // team mode: a stolen piece went back on show
-      if (v.copy === v.o) { const m = v.o.material; m.map = m.emissiveMap = v.real; m.needsUpdate = true; v.o.scale.setScalar(1); } else if (v.copy) v.copy.parent.remove(v.copy);
-      if (!v.pic) v.o.position.y = v.top;
+      if (v.copy === v.o) { const m = v.o.material; m.map = m.emissiveMap = v.real; m.needsUpdate = true; v.o.rotation.z = 0; } else if (v.copy) v.copy.parent.remove(v.copy);
+      v.o.scale.setScalar(1); if (!v.pic) v.o.position.y = v.top;
       v.fake = v.copy = null; v.gone = 0; v.o.visible = true;
     }
     function sync(W, dt, time) {
       for (const id in views) {
         const v = views[id]; if (!v.o) continue;
+        if (v.fake && v.l.fake && v.l.state === 'fake' && v.copy === v.o && (v.l.fake !== v.fake || v.l.fake.draw !== v.draw)) { // online the drawing can come a moment after the swap: repaint it where it hangs
+          const a = v.fake, b = v.l.fake, same = a === b || a.score === b.score && (a.tilt || 0) === (b.tilt || 0) && String(a.picks || '') === String(b.picks || ''); if (same) { v.fake = b; if (b.draw !== v.draw) paintFake(v); }
+        }
         if (v.fake && v.l.fake !== v.fake) unhang(v);
         if (W._open && v.pic && v.l.state === 'real' && v.l.tilt !== undefined) v.o.rotation.z = -v.l.tilt * .55;
         if (v.l.state === 'fake' && v.l.fake && v.fake !== v.l.fake) hang(v);
