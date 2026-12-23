@@ -582,7 +582,7 @@ const DANCE={
 /* things visitors do, and a Sergeant's tricks for whoever needs them. Arms and feet as in the gags */
 const ACT={
  /* over a guard's shoulder, belly down: arms and ears dangle, now and then a fit of kicking. LIFT below puts the whole figure up there */
- carried(t,C){const c=t%4.6,k=win(c,.2,.5,1.5,1.9)+.25,a=sin(t*15),b=sin(t*15+2.2),x=.05+C.la*.25;X.fwL=X.fwR=1;X.fL=[x+.10*a*k,C.ank+.03+.07*max(0,b)*k,-C.hz,-.75];X.fR=[x+.10*b*k,C.ank+.03+.07*max(0,a)*k,C.hz,-.75];X.awL=X.awR=1;X.AL=[1.55+.35*a*k,.18,0,.25,0];X.AR=[1.55+.35*b*k,.18,0,.25,0];X.hp=.30+.22*sin(t*.9);X.hy=.30*sin(t*1.3);X.hr=.10*a*k;X.rx=.07*sin(t*7)*k;X.lid=lerp(.45,1.1,min(1,k));X.look=[.3*sin(t*2.1),.2];X.ear=-4.4;X.mute=1},
+ carried(t,C){const c=t%4.6,k=win(c,.2,.5,1.5,1.9)+.25,a=sin(t*15),b=sin(t*15+2.2),x=.05+C.la*.25;X.fwL=X.fwR=1;X.fL=[x+.10*a*k,C.ank+.03+.07*max(0,b)*k,-C.hz,-.75];X.fR=[x+.10*b*k,C.ank+.03+.07*max(0,a)*k,C.hz,-.75];X.awL=X.awR=1;X.AL=[1.55+.35*a*k,.18,0,.25,0];X.AR=[1.55+.35*b*k,.18,0,.25,0];X.hp=.30+.22*sin(t*.9);X.hy=.30*sin(t*1.3);X.hr=.10*a*k;X.rx=.07*sin(t*7)*k;X.lid=lerp(.45,1.1,min(1,k));X.look=[.3*sin(t*2.1),.2];X.mute=1},
  thrown(t,C){const a=sin(t*24),b=sin(t*24+1.7);X.awL=X.awR=1;X.AL=[2.2+.5*a,.9,0,.2,0];X.AR=[2.2+.5*b,.9,0,.2,0];X.fwL=X.fwR=1;X.fL=[.12+.10*b,C.ank+.10,-C.hz*1.3,.3];X.fR=[.12+.10*a,C.ank+.10,C.hz*1.3,.3];X.hp=.2;X.lid=1.3;X.eye=1.25;X.tongue=1;X.mute=1},
  /* behind bars: on the floor, chin down, a long sigh, a hopeful look at the door */
  jailed(t,C){ACT.sit(t*.25,C);const c=t%11,g=win(c,1,2.2,2.6,3.4),u=win(c,5.5,6,8,8.6);X.hp=-.30+.10*g-.12*win(c,2.6,3.2,4.2,5)+.36*u;X.hy=.12*sin(t*.35)*(1-u);X.hr=.16*(1-u);X.sq=.05*g-.05*win(c,2.6,3,4,5);X.pz=-.06+.04*u;X.lid=lerp(.35,.95,u);X.look=[0,lerp(-.3,.2,u)];X.ear=-1.6*(1-.7*u);X.awL=X.awR=1;X.AL=X.AR=[.85,.06,0,.62,.62];X.cheek=.25*g;X.mute=1},
@@ -721,7 +721,7 @@ function puffs(g,n=26){const m=new T.InstancedMesh(new T.SphereGeometry(1,8,6),n
 
 /* ---------- the player ---------- */
 /* over the shoulder of the guard who stands at the same spot: the whole figure turns belly down, feet first, and hangs there. Then the throw: k runs 0..1 from the shoulder to the cell floor */
-const _q1=new T.Quaternion(),_e1=new T.Euler(0,0,0,'YXZ'),_v1=new T.Vector3();
+const DROOP=[-.95,-.42,-.12,-.05,-.03,0,0],_q1=new T.Quaternion(),_e1=new T.Euler(0,0,0,'YXZ'),_v1=new T.Vector3();
 function lift(R,s,P,C,dt,t){const th=P.act=='thrown',k=th?cl(+P.k||0):0,on=P.act=='carried'?1:0;s.cw=th?min(s.cw==null||!s.cw&&k<.2?1:max(s.cw,.001),1-ss(.05,.92,k)):damp(s.cw||0,on,on?11:16,dt);if(!on&&!th&&s.cw<.01)s.cw=0;if(s.th&&!th)s.ld=0;s.th=th;const w=s.cw;if(th)R.position.y+=sin(k*PI)*.42;if(!w)return;
   const hop=win(t%4.6,.2,.5,1.5,1.9)*sin(t*15)*.012+.008*sin(t*3),r=C.rB(C.hip+.10),pv=C.hip+.10,cy=cos(s.yaw),sy=sin(s.yaw),sd=.13+max(.17,r*.75);_e1.set(0,-s.yaw+PI,-PI/2-.22);_q1.setFromEuler(_e1);
   _v1.set(0,pv*R.scale.y,0).applyQuaternion(_q1);const x=P.x+cy*-.02-sy*sd-_v1.x,z=P.z+sy*-.02+cy*sd-_v1.z,y=s.y+.80+r*.72+hop-_v1.y;
@@ -859,7 +859,7 @@ function makeThief(id,fig){
         z=lerp(z,z*.35+(i?.10:.30),blowback*.85);x=lerp(x,x*.7+sd*.05,blowback*.6);z-=skid*(i?.16:.45);
         z=lerp(z,i==0?1.15:i==1?.75:.12,esn*(E.wafer?.55:1));x=lerp(x,sd*.10,esn*.8);z=lerp(z,z*.4,flo*.8);x+=sd*(i?.04:.14)*flo;
         z=lerp(z,sin(t*46+i+sd)*.05,shock);x=lerp(x,sd*(i?0:.10),shock);
-        if(C.flop==k)z+=s.fp*[.04,.10,.55,.95,.55][i];if(X.ear)z+=X.ear*(P.act?s.aw:1)*(i?.10:.22);[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1.0:-.42,dfl);x=lerp(x,sd*(i?.15:.7),dfl);
+        if(C.flop==k)z+=s.fp*[.04,.10,.55,.95,.55][i];if(X.ear)z+=X.ear*(P.act?s.aw:1)*(i?.10:.22);if(s.cw){z=lerp(z,DROOP[i]+.05*sin(t*3+i),s.cw);x*=1-.6*s.cw}[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1.0:-.42,dfl);x=lerp(x,sd*(i?.15:.7),dfl);
         if(P.listen&&sd>0){z=lerp(z,i?-.12:-.5,s.li)}z+=bd*(i==0?.6:.5);x+=(X.earX&&sd>0?X.earX*(i?.2:.6):0)+(mv.limp&&sd>0?-(roll-Y.rx)*1.3*(i?.2:1):0)+sd*fl*(i==0?1:.35);
         ez[i]=z;exx[i]=x}
       if(kk)EC[k].kick(kk,sd*kk*.12);EC[k].step(ez,exx,ax,ay,az+s.turn*-1.6,dt,1+2.2*shock+3*po+.6*(X.flut||0),first);
@@ -921,7 +921,7 @@ function makeThief(id,fig){
       _a.set(0,0,sd*C.hz).applyEuler(B.hips.rotation).add(B.hips.position);leg2(B,k,_a.x,_a.y,_a.z,fx,fy+C.ank,fz,fp,yw,C.la,C.lb,mv.stretch,-sd*.15);B['toe'+k].rotation.z=.4*min(1,tip);
       const A0=Y[k];for(let i=0;i<5;i++)q[i]=A0[i];if(sd<0){mix(cl(s.car)*(1-po),.10,.72,0,.2,.35);if(P.food)mix(1-po,.62,.30,0,.95,.20);if(P.rolls)mix(1-po,.10,.66,0,.2,.35)}mixA(sd>0?X.awR:X.awL,sd>0?X.AR:X.AL);mixA(po,SP[k]);mix(ct,.35,.55,0,.15,0);
       for(let i=0;i<5;i++){wg[k][i].x=q[i];wg[k][i].v=0}const A=B['arm'+k];A.scale.y=1;A.rotation.set(-sd*q[1],sd*q[2],q[0]);B['fa'+k].rotation.set(sd*q[4],0,q[3]);
-      const E=C.ears[k],n=E.names.length,esn=sn*(mv.earSn==null?1:mv.earSn);B[E.names[0]].scale.set(1,1,1);for(let i=0;i<n;i++){let z=E.rest[0][i]||0,x=E.rest[1][i]||0;z=lerp(z,z*.35+(i?.10:.30),run*m*.85)+(i?.08:.03)*sin((s.ph*2-i*.12)*TAU)*m;z=lerp(z,i==0?1.15:i==1?.75:.12,esn);if(X.ear)z+=X.ear*(s.aw||0)*(i?.10:.22);[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1:-.42,ct);EC[k].z[i]=z;EC[k].x[i]=x;EC[k].vz[i]=EC[k].vx[i]=0;B[E.names[i]].rotation.set(x,0,z)}
+      const E=C.ears[k],n=E.names.length,esn=sn*(mv.earSn==null?1:mv.earSn);B[E.names[0]].scale.set(1,1,1);for(let i=0;i<n;i++){let z=E.rest[0][i]||0,x=E.rest[1][i]||0;z=lerp(z,z*.35+(i?.10:.30),run*m*.85)+(i?.08:.03)*sin((s.ph*2-i*.12)*TAU)*m;z=lerp(z,i==0?1.15:i==1?.75:.12,esn);if(X.ear)z+=X.ear*(s.aw||0)*(i?.10:.22);if(s.cw){z=lerp(z,DROOP[i],s.cw);x*=1-.6*s.cw}[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1:-.42,ct);EC[k].z[i]=z;EC[k].x[i]=x;EC[k].vz[i]=EC[k].vx[i]=0;B[E.names[i]].rotation.set(x,0,z)}
       B['eye'+k].scale.set(1,1,1);B['lid'+k].rotation.set(0,0,lerp(1,-.35,ct)+(C.lidO||0)-(SP.sq?1.2*po:0));B['pup'+k].rotation.set(0,sd*.12,0);B['ch'+k].scale.setScalar(1+Y.ck*.8)}
     hang(P,.12*s1*m);if(B.zed)zed(B.zed,0);
     if(B.wgL)for(const k of'LR')wing(B['wg'+k],k=='R'?1:-1,lerp(lerp(cl(Y.wo+(X.wo||0)),SP.wo||0,po),.12,ct),Y.wf*(1-po)*sin(t*31));

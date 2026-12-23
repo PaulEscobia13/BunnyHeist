@@ -171,7 +171,7 @@ function goal(W){
   if(p.stall&&p.cover!==false&&arr(W.gs).some(o=>o.knock>0&&o.st=='look'&&dist(o,p)<2.5))return G(W.job?'Stop drawing! Sit still':'Sit very still','Somebody is knocking',null,'door');
   if(p.held&&p.held!='cell')return G('Caught!','Off to jail you go',null,'eye1');
   if(p.held&&!W.job)return G('Break out of jail',W.arrest&&W.arrest.tries?W.arrest.tries==1?'Your last try':`${W.arrest.tries} tries left`:'',null,'key');
-  if(W.job){const l=find(W.job.id);return jobGoal(W.job,l&&W.job.step!='sketch'?front(l):spot(p))}
+  if(W.job){const l=find(W.job.id);return jobGoal(W.job,W.job.step=='jail'?null:l&&W.job.step!='sketch'?front(l):spot(p))}
   if(W.crack)return G('Crack the safe','Press when the needle hits the mark',spot(find(W.crack.id)),'safe');
   if(p.pose){if(p.cover===false&&arr(W.gs).some(o=>o.st!='patrol'))return G('Jump down and go!','They saw you climb up',null,'run');
     if(owls(W).some(o=>dist(o,p)<7&&level(W,o,p)))return G('Hold still','You are a statue. Do not sneeze',null,'blend')}
@@ -225,7 +225,7 @@ function teamGoal(view){
   const hot=m.heat>.6,q=`Loot: ${m.stashed||0} of ${m.quota||0}`,sub=hot?'Careful, act normal':hurry?`Hurry! ${q}`:q;
   const bag=Array.isArray(m.bag)?m.bag:m.carry!==null&&m.carry!==undefined?[m.carry]:[],cap=num(m.cap)?m.cap:van?3:1;
   if(m.hold){const h=m.hold.type;return h=='drive'||h=='escape'?G('Go go go!','Do not move',null,h=='drive'?'van':'rope'):G('Hold on','Almost done',null,h=='van'||h=='stash'?'bag':'clock')}
-  if(m.job)return jobGoal(m.job,m.job.step=='sketch'?null:front(L[m.job.id]||m));
+  if(m.job)return jobGoal(m.job,m.job.step=='sketch'||m.job.step=='jail'?null:front(L[m.job.id]||m));
   const ph=num(m.photo)&&L[m.photo]?L[m.photo]:null,sk=m.sketch&&L[m.sketch.id]?L[m.sketch.id]:null;
   const real=l=>{const i=L.indexOf(l),t=String(m.states||'')[i];return t?t=='r':l.look!='empty'&&l.look!='fake'};
   if(eats)return ph&&!sk?G('Sketch it','Before somebody knocks',spot(m),'pencil'):G('Open the door',sk?'Then swap the painting for your sketch':'Look innocent',spot(m),'door');

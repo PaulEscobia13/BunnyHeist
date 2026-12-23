@@ -335,10 +335,10 @@ window.MH = window.MH || {};
   // ---------- camera ----------
   const want = new THREE.Vector3(), pt = new THREE.Vector3();
   function clearDist(px, py, pz, dx, dy, dz, max) { // furthest free distance along a ray, with some padding
-    const R = .16;
+    const R = .16, j = W.jail && !MH.core.inStall(W.jail, { x: px, z: pz }) ? { ...W.jail, w: W.jail.w + .5, d: W.jail.d + .5 } : null; // the bars let you look in, but the camera stays outside
     for (let d = .25; d <= max; d += .08) {
       const x = px + dx * d, y = py + dy * d, z = pz + dz * d;
-      if (MH.world.blocks(W, x, y, z) || MH.world.blocks(W, x + R, y, z) || MH.world.blocks(W, x - R, y, z) ||
+      if (j && MH.core.inStall(j, { x, z }) || MH.world.blocks(W, x, y, z) || MH.world.blocks(W, x + R, y, z) || MH.world.blocks(W, x - R, y, z) ||
           MH.world.blocks(W, x, y, z + R) || MH.world.blocks(W, x, y, z - R) || MH.world.blocks(W, x, y - R, z)) return Math.max(.3, d - .1);
     }
     return max;

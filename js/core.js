@@ -184,7 +184,7 @@ function create(i,up,time){
   const mid=([x,z,a])=>({x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:a||0});
   if(q.van){W.van=mid(q.van);W.cap=3+lv(W,'bag')}if(q.truck)W.truck=mid(q.truck);W.eat=(q.eat||[]).map(mid);
   W.stalls=(q.wc||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),dx:c.dx,dz:c.dz,w:c.w||1,d:c.d||1,shut:false}));
-  if(q.jail&&!1){const c=q.jail;W.jail={x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),w:c.w,d:c.d,dx:c.dx,dz:c.dz,open:false}}if(q.desk)W.desk=mid([q.desk.x,q.desk.z,q.desk.a]);
+  if(q.jail){const c=q.jail;W.jail={x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),w:c.w,d:c.d,dx:c.dx,dz:c.dz,open:false}}if(q.desk)W.desk=mid([q.desk.x,q.desk.z,q.desk.a]);
   W.cctv=(q.cctv||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),a:c.a,n:c.n,live:false}));
   if(W.cctv.length){const o=W.gs.filter(g=>g.kind=='owl'&&!g.ease)[0];if(o)W.phoner=o.id}
   W._hide=hides(W);beams(W);return W}

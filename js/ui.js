@@ -216,7 +216,7 @@ function hudDom(W,view,dt){
   if(W.van)bagHTML(W.loot,W.p.bag||[],W.p.cap||W.bagMax||3+(save.up?.bag|0),W.photo!=null,!!W.sketch);else noBag();
   if(W.dares?.length){set(el.da,W.dares.map(d=>`<li class="${d.done?'d':d.failed?'x':''}"><i>${d.done?ic('tick'):d.failed?ic('cross'):''}</i><span>${esc(d.t)}</span></li>`).join(''),1);if(el.da.hidden)el.da.hidden=false;dareT-=dt;el.da.classList.toggle('open',dareT>0&&touch&&vh>700&&vh>vw&&vw>=340)}else if(!el.da.hidden)el.da.hidden=true;
   const cnt=(n,i,k,name)=>`${ic(i)}<span aria-label="${n} ${name}">${n}</span><kbd>${k}</kbd>`;
-  if(!touch){set(el.tc,cnt(W.throwN,'trinket','F','trinkets'),1);el.tc.classList.toggle('none',!W.throwN);set(el.sc,cnt(W.smokeN,'smoke','Q','smoke puffs'),1);el.sc.classList.toggle('none',!W.smokeN)}
+  if(!touch){el.sc.hidden=el.tc.hidden=false;set(el.tc,cnt(W.throwN,'trinket','F','trinkets'),1);el.tc.classList.toggle('none',!W.throwN);set(el.sc,cnt(W.smokeN,'smoke','Q','smoke puffs'),1);el.sc.classList.toggle('none',!W.smokeN)}
   else{set(el.tT,`${ic('trinket')}Trinket<i>${W.throwN}</i>`,1);set(el.tS,`${ic('smoke')}Smoke<i>${W.smokeN}</i>`,1);el.tT.classList.toggle('dim',!W.throwN);el.tS.classList.toggle('dim',!W.smokeN);el.tA.classList.toggle('hot',!!(MHnear||W.crack||W.p.pose||W.p.stall))}
   if(el.kc.hidden==!!W.key)el.kc.hidden=!W.key;
   const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m);
