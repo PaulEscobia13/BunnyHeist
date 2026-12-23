@@ -366,7 +366,7 @@ function dial(W){const c=W.crack,lw=vh<500&&vw>vh,R=lw?clamp((vh-97)/2-24,38,62)
   bubble(x,lw?vh:y+R+84,[{k:K('E')},'on the green'],'',0,false)}
 
 const WALLS='#fVT',ch=(W,x,z)=>W.R[z]?.[x]??'#';
-function bake(W){const s=W.w>30?12:16,c=document.createElement('canvas');c.width=W.w*s;c.height=W.h*s;const b=c.getContext('2d');b.scale(s,s);const FL=['#ffe9c4','#ffd894','#f7c06a'],PAPER='#a9d99a',open=(W.L?.open||W.open||[]);
+function bake(W){const s=W.w>30?12:16,c=document.createElement('canvas');c.width=W.w*s;c.height=W.h*s;const b=c.getContext('2d',{willReadFrequently:true});b.scale(s,s);const FL=['#ffe9c4','#ffd894','#f7c06a'],PAPER='#a9d99a',open=(W.L?.open||W.open||[]);
   const lvl=(x,z)=>{const y=MH.core?.floorY?.(W,x+.5,z+.5)??0;return clamp(Math.round(y/1.2),0,2)};
   for(let z=0;z<W.h;z++)for(let x=0;x<W.w;x++){const k=ch(W,x,z);
     if(WALLS.includes(k)){let side=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)if(!WALLS.includes(W.R[z+j]?.[x+i]??'#'))side=1;if(side){b.fillStyle=INK;b.fillRect(x,z,1.02,1.02)}continue}

@@ -30,6 +30,7 @@ window.MH = window.MH || {};
   ren.shadowMap.enabled = true;
   ren.shadowMap.autoUpdate = false;
   ren.shadowMap.type = THREE.PCFSoftShadowMap;
+  cv.addEventListener('webglcontextrestored', () => { ren.shadowMap.needsUpdate = true; setTimeout(() => { ren.shadowMap.needsUpdate = true; }, 300); }); // back from another app
   const scene = new THREE.Scene();
   scene.background = MH.col('#2b0a26');
   const cam = new THREE.PerspectiveCamera(60, 1, .05, 140);

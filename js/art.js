@@ -11,7 +11,7 @@ const hx = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parse
 const toHex = a => '#' + a.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const mix = (a, b, t) => { const p = hx(a), q = hx(b); return toHex(p.map((v, i) => v + (q[i] - v) * t)); };
 const dark = (c, t) => mix(c, '#1c0a1c', t), light = (c, t) => mix(c, '#fff6e4', t);
-const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }; // in plain memory, see canvas in world.js
 
 /* ---------- brush and grain, made once ---------- */
 let brushC, grainC;
