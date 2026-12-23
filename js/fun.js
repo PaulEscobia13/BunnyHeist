@@ -212,7 +212,7 @@ function teamGoal(view){
     if(view.power&&view.power.on===false)return G('Fix the power',num(view.power.t)?`Or wait ${Math.ceil(view.power.t)} s in the dark`:'Follow the arrow',spot(view.power),'bolt');
     const al=arr(view.alerts).slice().sort((a,b)=>a.t-b.t)[0];
     const ck=String(m.checks||''),caught=arr(view.roster).filter(r=>r.kind=='locked'||r.kind=='prison').length;
-    if(view.thieves&&caught>=view.thieves)return G(view.jail?'Guard the jail':'Guard the broom cupboard',num(view.last)?`Only ${Math.ceil(view.last)} seconds more`:'All thieves are inside. Keep it that way',spot(c),'eye1');
+    if(view.thieves&&caught>=view.thieves)return G(view.jail?'Guard the jail':'Guard the broom cupboard',num(view.last)?`Only ${Math.ceil(num(view.left)?Math.min(view.last,view.left):view.last)} seconds more`:'All thieves are inside. Keep it that way',spot(c),'eye1');
     if(al)return G('Somebody made a mistake','Look inside the red circle',{x:al.x,z:al.z},'run');
     const gap=nearest(W,p,L.filter((l,i)=>l.look=='empty'&&ck[i]!='F'&&!l.tape),'gap');if(gap)return G('Check the empty frame','Somebody was here',front(gap.o),'art');
     if(!m.whistles)return find('Find a fake','It gives you one whistle back');

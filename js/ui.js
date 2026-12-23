@@ -432,7 +432,8 @@ function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('
   addEventListener('pointerdown',e=>{if(e.pointerType=='touch')body.classList.add('touch');else if(e.pointerType=='mouse')body.classList.remove('touch')},true);
   for(const t of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(t,()=>{const b=ui.querySelector('[data-a=full]');if(b)b.textContent=fullLabel()});
   // some phone browsers draw their bars over the page: keep the controls inside the part that can be seen
-  const vv=window.visualViewport,clip=()=>{const z=vv.scale>1.02,s=document.documentElement.style;s.setProperty('--cr',(z?0:Math.max(0,Math.round(innerWidth-vv.offsetLeft-vv.width)))+'px');s.setProperty('--cb',(z?0:Math.max(0,Math.round(innerHeight-vv.offsetTop-vv.height)))+'px');vw=0};
+  const below=()=>{if(document.fullscreenElement||!matchMedia('(pointer:fine)').matches)return 0;const d=(screenY+outerHeight-(screen.availTop||0)-screen.availHeight)*innerWidth/(outerWidth||innerWidth);return d>12&&d<140?Math.round(d):0}; // a window that reaches below the screen: keep the buttons in sight
+  const vv=window.visualViewport,clip=()=>{const z=vv.scale>1.02,s=document.documentElement.style;s.setProperty('--cr',(z?0:Math.max(0,Math.round(innerWidth-vv.offsetLeft-vv.width)))+'px');s.setProperty('--cb',(z?0:Math.max(below(),Math.round(innerHeight-vv.offsetTop-vv.height)))+'px');vw=0};
   if(vv){vv.addEventListener('resize',clip);vv.addEventListener('scroll',clip);clip()}addEventListener('orientationchange',()=>setTimeout(()=>{vw=0},300));
   addEventListener('keydown',e=>{if(mode!='play'||e.repeat)return;const b={KeyF:el.tc,KeyQ:el.sc,KeyC:el.cc,KeyB:$('#dc')}[e.code];if(b)nope(b)});
   ui.addEventListener('click',click);ui.addEventListener('keydown',panelKeys);

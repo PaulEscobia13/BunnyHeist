@@ -66,7 +66,7 @@ function count(r){const m=r.players.find(p=>p.pid===N.me)||{},th=r.players.filte
   const rows=[[`Thieves caught: ${c}`,Math.min(c,th.length*2)*100],[`Fakes found: ${f}`,Math.min(f,8)*25],[m.wrong?`Visitors blamed: ${m.wrong}`:'Never blamed a visitor',won&&clean?100:0],[won?'The museum is safe':'The thieves got away',won?150:0]],sum=rows.reduce((n,q)=>n+q[1],0);
   return{won,stars:won?1+(clean?1:0)+(few?1:0):0,rows,sum,thieves:th,me:m,few,clean}}
 function aloneHTML(){const t=tally,a=(MH.fun&&MH.fun.awards?MH.fun.awards(res):[]).find(q=>q.pid===N.me);
-  const why={escape:`They drove off with ${res.stashed} points of loot. Next time, whistle sooner.`,caught:'Every thief is in prison. Good job, Sergeant!',locked:`Every thief is in ${jailMap()?'jail':'the broom cupboard'}. Good job, Sergeant!`,time:`Closing time. Only ${res.stashed} of ${res.quota} points of loot got out.`}[res.why]||'',tip=!t.won?'':!t.me.right?'Whistle at a thief to get more stars.':!t.clean?'Blame no visitor to get one more star.':!t.few?'Lose less than half of the loot to get one more star.':'';
+  const why={escape:`They drove off with ${res.stashed} points of loot. Next time, whistle sooner.`,caught:'Every thief is in prison. Good job, Sergeant!',locked:`Every thief is in ${jailMap()?'jail':'the broom cupboard'}. Good job, Sergeant!`,time:res.stashed>=res.quota?'Closing time! They had enough loot, but nobody drove the van away.':`Closing time. Only ${res.stashed} of ${res.quota} points of loot got out.`}[res.why]||'',tip=!t.won?'':!t.me.right?'Whistle at a thief to get more stars.':!t.clean?'Blame no visitor to get one more star.':!t.few?'Lose less than half of the loot to get one more star.':'';
   return`<div class="tally"><div>${K.stars(t.stars)}<p class="quip">${why}</p>${a?`<p class="rank">${esc(a.title)}</p>`:''}</div><div><dl class="sum">${t.rows.map(([n,c])=>`<dt>${n}</dt><dd>${c}</dd>`).join('')}<dt class="t">Coins</dt><dd class="t">${t.sum}</dd></dl>${tip?`<p>${tip}</p>`:''}</div></div>
 <ul class="who" aria-label="The thieves">${t.thieves.map(p=>`<li class="${p.caught?'on':''}">${ic(p.caught?'key':'run')}<b>${esc(p.name)}</b><small>${p.caught?`Caught ${p.caught===1?'once':p.caught+' times'}`:'Never caught'}, took ${p.stole}</small></li>`).join('')}</ul>
 <div class="row"><button data-m="again" class="go">Play again</button><button data-m="home">Menu</button></div>`}
@@ -275,7 +275,7 @@ let alarm=0;
 function spy(m){const b=document.getElementById('spy'),on=!!m.prison;if(b.hidden===on){b.hidden=!on;document.body.classList.toggle('spy',on)}if(!on)return;const f=friend(),q=f&&m.team.find(o=>o.eid===f.id),n=m.team.filter(o=>o.state==='free').length;put(b.querySelector('span'),f?`Watching ${q?pname(q.pid):'a friend'}`:m.watch!=null?'Your friend is hiding. Shhh':'Nobody left to watch');for(const x of b.querySelectorAll('button'))x.hidden=n<2}
 function hud(w,v,dt){
   if(!view||w!==W)return;const m=view.me,el=K.el,r=m.role,T=K.touch,e=ent();introT-=dt;tipT-=dt;if(W.job||m.held||num(m.load))introT=0;teach(dt);
-  alarm-=dt;spy(m);if(r==='sergeant'){const me=e&&e.key;K.belt(me===undefined?m.key!==false:!!me,'Jail key')}else K.belt(!!m.key,'Stolen jail key');
+  alarm-=dt;spy(m);K.belt(r!=='sergeant'&&!!m.key,'Stolen jail key');
   K.card(!!v.game,v.game&&v.game.big);hint();
   const thieves=view.roster.filter(q=>q.kind==='locked'||q.kind==='prison').length;
   const goal=MH.fun&&MH.fun.teamGoal?MH.fun.teamGoal(view):null;
@@ -288,7 +288,7 @@ function hud(w,v,dt){
   wasIn=!!m.held;const b=r!=='sergeant'?blend():null,one=m.held?['eye2','Shout',null]:r==='sergeant'?['whistle','Whistle',m.whistles]:['blend',b?b[1]:'Blend',null],two=null;
   if(T){K.set(el.tT,`${ic(one[0])}${one[1]}${one[2]===null?'':`<i>${one[2]}</i>`}`,1);el.tS.hidden=!two;if(two)K.set(el.tS,ic(two[0])+two[1],1);K.set(el.tN,ic('run')+'Run',1);K.set(el.tJ,ic('jump')+'Jump',1);el.tT.classList.toggle('dim',r!=='thief'&&(m.cool>0||m.stall!==null||num(m.load)||r==='sergeant'&&!mark));el.tA.classList.toggle('hot',!!m.near)}
   else{K.set(el.tc,`${ic(one[0])}<span>${one[2]===null?one[1]:one[2]}</span><kbd>F</kbd>`,1);el.tc.className=one[2]===0?'none':'';el.sc.className='';el.sc.hidden=!!m.held;el.tc.hidden=!!(m.held&&W.job);K.set(el.sc,two?`${ic(two[0])}<span>${two[1]}</span><kbd>Q</kbd>`:`${ic('run')}<span>Run</span><kbd>Shift</kbd>`,1)}
-  const L=lastBox(),n=num(view.last)?Math.ceil(view.last):0;if(L.hidden===!!n)L.hidden=!n;if(n)put(L,String(n));
+  const L=lastBox(),n=num(view.last)?Math.ceil(num(view.left)?Math.min(view.last,view.left):view.last):0;if(L.hidden===!!n)L.hidden=!n;if(n){const t=`<small>${r==='sergeant'?'Jailbreak ends in':'Break out!'}</small>${n}`;if(L._t!==t)L.innerHTML=L._t=t}
   el.kc.hidden=true;K.mute();K.measure(dt);
   // the map: what this role may know
   const M=W.marks;M.dots.length=M.people.length=M.rim.length=0;view.loot.forEach((l,i)=>{const c=m.checks[i],q=m.states[i];M.dots.push({x:l.x,z:l.z,c:l.tape||l.shut>0?'#6e5a3a':r==='sergeant'?(c==='F'?'#ff4d5e':c==='k'?'#2fd0c4':'#fbeee3'):r==='thief'&&(q!=='r'||l.back)?'#8d5460':'#fbeee3'})});

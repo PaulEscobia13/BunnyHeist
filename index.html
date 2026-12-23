@@ -194,8 +194,8 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 /* ---------- the Sergeant's phone ---------- */
 #phone{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 /* ---------- the last chance, and a cut as in a film ---------- */
-#last{position:fixed;left:50%;top:max(84px,13vh);transform:translateX(-50%);z-index:4;pointer-events:none;font:400 clamp(54px,11vh,104px)/1 var(--fun);color:var(--coral);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}#last[hidden],body:not(.playing) #last{display:none}
-@media(max-height:499px){#last{top:6px;font-size:46px;-webkit-text-stroke-width:7px}}@media(max-width:480px) and (orientation:portrait){#last{top:150px}}
+#last{position:fixed;left:50%;top:max(84px,13vh);transform:translateX(-50%);z-index:4;pointer-events:none;text-align:center;font:400 clamp(34px,6vh,54px)/1 var(--fun);color:var(--coral);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}#last small{display:block;width:max-content;margin:0 auto 6px;padding:3px 12px;font:800 15px/1.3 Figtree,sans-serif;color:var(--ink);-webkit-text-stroke:0;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px}#last[hidden],body:not(.playing) #last{display:none}
+@media(max-height:499px){#last{top:52px;font-size:30px;-webkit-text-stroke-width:6px}#last small{font-size:13px;margin-bottom:3px;padding:1px 9px}}@media(max-width:480px) and (orientation:portrait){#last{top:150px}}
 .blink{position:fixed;inset:0;z-index:3;background:var(--ink);pointer-events:none;animation:blink .7s ease-out forwards}@keyframes blink{0%,25%{opacity:1}100%{opacity:0}}
 /* ---------- dance, key, prison ---------- */
 body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) and (orientation:landscape){body:has(#coach:not([hidden])) #tD{display:none!important}}#tD .ic{pointer-events:none}
@@ -322,19 +322,19 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('load').remove();document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=8b781d77"></script>
-<script src="js/maps.js?v=8b781d77"></script>
-<script src="js/core.js?v=8b781d77"></script>
-<script src="js/party.js?v=8b781d77"></script><script src="js/replay.js?v=8b781d77"></script>
-<script src="js/fun.js?v=8b781d77"></script>
+<script src="js/art.js?v=90ea45c7"></script>
+<script src="js/maps.js?v=90ea45c7"></script>
+<script src="js/core.js?v=90ea45c7"></script>
+<script src="js/party.js?v=90ea45c7"></script><script src="js/replay.js?v=90ea45c7"></script>
+<script src="js/fun.js?v=90ea45c7"></script>
 <script>document.querySelector("#load b").textContent=MH.fun?.line("loading",Date.now()%997)||"Ironing the ears..."</script>
-<script src="js/minigames.js?v=8b781d77"></script>
-<script src="js/world.js?v=8b781d77"></script>
-<script src="js/actors.js?v=8b781d77"></script>
-<script src="js/audio.js?v=8b781d77"></script>
-<script src="js/cctv.js?v=8b781d77"></script>
-<script src="js/ui.js?v=8b781d77"></script>
-<script src="js/net.js?v=8b781d77"></script>
-<script src="js/team.js?v=8b781d77"></script>
-<script src="js/main.js?v=8b781d77"></script>
+<script src="js/minigames.js?v=90ea45c7"></script>
+<script src="js/world.js?v=90ea45c7"></script>
+<script src="js/actors.js?v=90ea45c7"></script>
+<script src="js/audio.js?v=90ea45c7"></script>
+<script src="js/cctv.js?v=90ea45c7"></script>
+<script src="js/ui.js?v=90ea45c7"></script>
+<script src="js/net.js?v=90ea45c7"></script>
+<script src="js/team.js?v=90ea45c7"></script>
+<script src="js/main.js?v=90ea45c7"></script>
 </body></html>
