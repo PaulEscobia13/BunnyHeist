@@ -205,6 +205,10 @@ function goalChip(G,p,yaw,sub){set(el.ob,G.t);set(el.os,sub??G.sub??'');set(el.g
 const slot=(l)=>`<span class="in${l?.prize?' star':''}">${ic(l?.prize?'star':l?.k=='S'?'gem':PIC[l?.k]?l.k:'art')}</span>`;
 function bagHTML(loot,bag,cap,photo,sketch){const find=id=>loot.find(l=>l.id===id)||loot[id],n=Math.max(cap,bag.length);set(el.sl,Array.from({length:n},(_,i)=>i<bag.length?slot(find(bag[i])):'<span></span>').join('')+(photo?`<span class="ph">${ic('camera')}</span>`:'')+(sketch?`<span class="sk">${ic('pencil')}</span>`:''),1);
   if(el.sl.hidden)el.sl.hidden=false;const t=`Bag: ${bag.length} of ${cap}${photo?', a photo':''}${sketch?', a sketch':''}`;if(el.sl.getAttribute('aria-label')!=t)el.sl.setAttribute('aria-label',t)}
+// what the thieves need: points in the van, striped what is in your own bag
+function need(have,all,bag){const e=$('#need');if(!e)return;if(!all){if(!e.hidden)e.hidden=true;return}
+  const go=have>=all,k=have+'/'+all+'/'+bag;if(e.hidden)e.hidden=false;if(e._k===k)return;e._k=k;e.classList.toggle('go',go);if(!e.firstChild.innerHTML)e.firstChild.innerHTML=ic('van');
+  e.querySelector('p').innerHTML=go?`<b>${have} of ${all}</b> Enough! Drive off`:`<b>${have} of ${all}</b> points to win${bag?`, +${bag} in your bag`:''}`;e.querySelector('s').style.width=Math.min(100,have/all*100)+'%';e.querySelector('u').style.width=Math.max(0,Math.min(100-have/all*100,bag/all*100))+'%'}
 const noBag=()=>{if(!el.sl.hidden)el.sl.hidden=true};
 function hudDom(W,view,dt){
   const got=W.loot.filter(l=>l.got),clock=fmt(W.t-(W.drawT||0));if((goalT-=dt)<=0||!G0){goalT=.2;G0=goalOf(W)}
@@ -214,7 +218,7 @@ function hudDom(W,view,dt){
   const [face,text]=W.status=='caught'?['eye2','Caught!']:W.p.dance?['eye0','Dancing!']:W.p.held?['eye2',W.p.held=='cell'?'In jail':'Caught!']:W.calmT>0?['eye0','Nobody noticed']:chase?['eye2','RUN!']:W.p.stall?['eye0','Busy in here!']:bad?['eye1','He saw you climb up']:seek?['seek','He is looking for you']:near?['eye1',W.p.pose?'Do not blink':'He noticed something']:W.p.pose?['statue','Just a statue']:['eye0','Hidden'];
   if(el.st.dataset.s!=stateN)el.st.dataset.s=stateN;set(el.st,ic(face)+text,1);
   el.vig.classList.toggle('on',chase);
-  belt(!!W.p.key,'You have his key');if(W.van)bagHTML(W.loot,W.p.bag||[],W.p.cap||W.bagMax||3+(save.up?.bag|0),W.photo!=null,!!W.sketch);else noBag();
+  need(0,0,0);belt(!!W.p.key,'You have his key');if(W.van)bagHTML(W.loot,W.p.bag||[],W.p.cap||W.bagMax||3+(save.up?.bag|0),W.photo!=null,!!W.sketch);else noBag();
   if(W.dares?.length){set(el.da,W.dares.map(d=>`<li class="${d.done?'d':d.failed?'x':''}"><i>${d.done?ic('tick'):d.failed?ic('cross'):''}</i><span>${esc(d.t)}</span></li>`).join(''),1);if(el.da.hidden)el.da.hidden=false;dareT-=dt;el.da.classList.toggle('open',dareT>0&&touch&&vh>700&&vh>vw&&vw>=340)}else if(!el.da.hidden)el.da.hidden=true;
   const cnt=(n,i,k,name)=>`${ic(i)}<span aria-label="${n} ${name}">${n}</span><kbd>${k}</kbd>`;
   if(!touch){el.sc.hidden=el.tc.hidden=false;set(el.tc,cnt(W.throwN,'trinket','F','trinkets'),1);el.tc.classList.toggle('none',!W.throwN);set(el.sc,cnt(W.smokeN,'smoke','Q','smoke puffs'),1);el.sc.classList.toggle('none',!W.smokeN)}
@@ -442,7 +446,7 @@ function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('
 // ---------- what team.js draws with ----------
 function tag(q,text,col,arrow){if(phoneOn||!onScreen(q,20)||under(q))return;font(14,800);g.textAlign='center';g.textBaseline='middle';const w=g.measureText(text).width+18;box(q.x-w/2,q.y-25,w,26,13,INK);box(q.x-w/2+2.5,q.y-22.5,w-5,21,10.5,col);g.fillStyle=INK;g.fillText(text,q.x,q.y-11);if(arrow){g.fillStyle=col;g.beginPath();g.moveTo(q.x-9,q.y+4);g.lineTo(q.x+9,q.y+4);g.lineTo(q.x,q.y+15);g.closePath();ring(5);g.fill()}}
 const stage=html=>{show('stage',html);ui.scrollTop=0;return ui}; // a panel beside your bunny, without the dark layer
-const kit={ic,esc,set,dialog,stage,fullBtn,bubble,minimap,measure,pin:marker,tag,pop,belt,shake:jolt,joke,cool,nope,stars,fmt,say,face:id=>portrait(cast().find(c=>c.id==id)||cast()[0]),goal(G,p,yaw,sub){goalSet=true;goalChip(G,p,yaw,sub)},card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
+const kit={ic,esc,set,dialog,stage,fullBtn,bubble,minimap,measure,pin:marker,tag,pop,belt,need,shake:jolt,joke,cool,nope,stars,fmt,say,face:id=>portrait(cast().find(c=>c.id==id)||cast()[0]),goal(G,p,yaw,sub){goalSet=true;goalChip(G,p,yaw,sub)},card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
   show(){cur=null;map=null;hide();setMode('play');document.activeElement?.blur?.();$('#say').hidden=true;sayT=0;cardKey='';$('#coach').innerHTML='';$('#coach').classList.remove('ok');$('#tN').setAttribute('aria-pressed','false');body.classList.remove('crack');$('#pops').innerHTML='';was=null},
   coach(html,key){key=html?'t'+key:'';if(key==cardKey)return;cardKey=key;const c=$('#coach');c.innerHTML=html;c.hidden=!html},
   mute(){const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m)}};

@@ -279,7 +279,8 @@ function hud(w,v,dt){
   K.card(!!v.game,v.game&&v.game.big);hint();
   const thieves=view.roster.filter(q=>q.kind==='locked'||q.kind==='prison').length;
   const goal=MH.fun&&MH.fun.teamGoal?MH.fun.teamGoal(view):null;
-  const sub=`${clock(view.left)} left${r==='thief'&&m.wet>0?`, paint dries in ${Math.ceil(m.wet)}`:r==='sergeant'?`, ${m.whistles} ${m.whistles===1?'whistle':'whistles'}, ${thieves} of ${view.thieves} caught`:`, loot ${m.stashed} of ${m.quota}`}`;
+  const sub=`${clock(view.left)} left${r==='thief'&&m.wet>0?`, paint dries in ${Math.ceil(m.wet)}`:r==='sergeant'?`, ${m.whistles} ${m.whistles===1?'whistle':'whistles'}, ${thieves} of ${view.thieves} caught`:''}`;
+  K.need(m.stashed,r==='thief'&&view.van?m.quota:0,r==='thief'?(m.bag||[]).reduce((n,id)=>{const l=view.loot[id]||{};return n+(l.master||l.k==='S'?3:l.k==='f'?2:1)},0):0);
   if(goal)K.goal(goal,m,v.yaw,sub);else K.set(el.os,sub);
 
   let s=0,t='';if(r==='thief'){s=m.isLocked?2:m.heat>.55?2:m.heat>.25?1:0;t=m.prison?'In prison':m.held==='carried'?'Caught!':m.held?'In jail':m.isLocked?'Locked up':['Blending in','Looking shifty','Very suspicious'][s]}

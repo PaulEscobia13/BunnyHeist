@@ -61,6 +61,10 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 #state[data-s="1"] .ic{animation:peek 1.4s ease-in-out infinite}#state[data-s="2"] .ic{animation:panic .16s linear infinite}
 @keyframes peek{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}@keyframes panic{50%{transform:translate(2px,-2px)}}
 #got{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+#need{display:flex;align-items:center;gap:9px;background:var(--cream);border:var(--o);border-radius:14px;padding:4px 12px 6px 8px;grid-column:1/-1;max-width:100%}#need[hidden],.job #need,.draw #need,.crack #need{display:none}#need .ic{width:26px;height:26px;display:block}
+#need p{margin:0;font:800 14px/1.25 Figtree,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}#need p b{font:400 18px/1.1 var(--fun)}#need i{display:flex;width:clamp(120px,15vw,190px);height:11px;margin-top:3px;border:2.5px solid var(--ink);border-radius:7px;background:#fff;overflow:hidden}
+#need s{background:var(--mint);transition:width .4s}#need u{background:repeating-linear-gradient(115deg,var(--sun) 0 5px,#fff0c4 5px 9px);transition:width .4s}#need.go{background:var(--sun);animation:nudge2 1s ease-in-out infinite}@keyframes nudge2{50%{translate:4px 0}}
+@media(max-height:499px) and (orientation:landscape){#need{padding:2px 10px 3px 6px}#need .ic{width:20px;height:20px}#need p b{font-size:16px}#need i{height:8px;margin-top:1px}}
 #slots{display:flex;gap:5px}
 #slots span{width:38px;height:38px;border-radius:11px;border:2.5px dashed #fff6eacc;background:#2b0a1666;display:grid;place-items:center}
 #slots .in{background:var(--cream);border:2.5px solid var(--ink);animation:plop .35s cubic-bezier(.3,1.8,.5,1)}#slots .in.star{background:var(--sun)}
@@ -300,6 +304,7 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 <div id="last" role="timer" aria-label="Seconds left to break out" hidden></div>
 <div id="hud">
  <div id="tag"><div id="obj"><span id="gi" aria-hidden="true"></span><div><b></b><small></small></div><span id="way" hidden></span></div><div id="state" role="status" data-s="0"></div>
+  <div id="need" hidden><span class="nv" aria-hidden="true"></span><div><p></p><i aria-hidden="true"><s></s><u></u></i></div></div>
   <div id="got"><div id="slots" role="img" hidden></div><i id="belt" role="img" hidden></i><ul id="dares" aria-label="Dares" hidden></ul></div></div>
  <div id="sys"><button id="bP" aria-label="Pause"></button><button id="bM" aria-label="Sound" aria-pressed="true"></button><button id="tD" aria-label="Dance"></button></div>
  <div id="bag"><div id="tc"></div><div id="sc"></div><div id="cc" hidden></div><div id="kc" hidden></div><div id="dc"></div></div>
@@ -322,19 +327,19 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('load').remove();document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=55e44d6a"></script>
-<script src="js/maps.js?v=55e44d6a"></script>
-<script src="js/core.js?v=55e44d6a"></script>
-<script src="js/party.js?v=55e44d6a"></script><script src="js/replay.js?v=55e44d6a"></script>
-<script src="js/fun.js?v=55e44d6a"></script>
+<script src="js/art.js?v=3f0a4b3a"></script>
+<script src="js/maps.js?v=3f0a4b3a"></script>
+<script src="js/core.js?v=3f0a4b3a"></script>
+<script src="js/party.js?v=3f0a4b3a"></script><script src="js/replay.js?v=3f0a4b3a"></script>
+<script src="js/fun.js?v=3f0a4b3a"></script>
 <script>document.querySelector("#load b").textContent=MH.fun?.line("loading",Date.now()%997)||"Ironing the ears..."</script>
-<script src="js/minigames.js?v=55e44d6a"></script>
-<script src="js/world.js?v=55e44d6a"></script>
-<script src="js/actors.js?v=55e44d6a"></script>
-<script src="js/audio.js?v=55e44d6a"></script>
-<script src="js/cctv.js?v=55e44d6a"></script>
-<script src="js/ui.js?v=55e44d6a"></script>
-<script src="js/net.js?v=55e44d6a"></script>
-<script src="js/team.js?v=55e44d6a"></script>
-<script src="js/main.js?v=55e44d6a"></script>
+<script src="js/minigames.js?v=3f0a4b3a"></script>
+<script src="js/world.js?v=3f0a4b3a"></script>
+<script src="js/actors.js?v=3f0a4b3a"></script>
+<script src="js/audio.js?v=3f0a4b3a"></script>
+<script src="js/cctv.js?v=3f0a4b3a"></script>
+<script src="js/ui.js?v=3f0a4b3a"></script>
+<script src="js/net.js?v=3f0a4b3a"></script>
+<script src="js/team.js?v=3f0a4b3a"></script>
+<script src="js/main.js?v=3f0a4b3a"></script>
 </body></html>
