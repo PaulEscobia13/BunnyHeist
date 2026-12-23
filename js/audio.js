@@ -1,15 +1,15 @@
 // BunnyHeist audio: everything is synthesised with WebAudio. Fails silently where audio is blocked.
 window.MH=window.MH||{};
 (()=>{
-let ac=null,master,mus,fx,wet,trem,noiseB,pluckB,L={},muted=false,state=null,tempo=100,next=0,beat=0,quiet=0;
-const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,clang:1.6,radio:2,thud:1.8},safe=f=>(...a)=>{try{return f(...a)}catch{}};
+let ac=null,master,mus,bed,party,fx,wet,trem,noiseB,pluckB,L={},muted=false,state=null,tempo=100,next=0,beat=0,quiet=0;
+const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,clang:1.6,radio:2,thud:1.8,alert:1.6,poweroff:1.6,poweron:1.8,spark:2.2,jingle:2.2,hop:2.6,prison:1.05,tape:2.6},safe=f=>(...a)=>{try{return f(...a)}catch{}};
 const hz=m=>440*2**((m-69)/12);
 
 function build(){
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const c=new AC(),G=(v,to)=>{const g=c.createGain();g.gain.value=v;g.connect(to);return g};
   const comp=c.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;comp.connect(c.destination);
-  master=G(muted?0:.8,comp);mus=G(.45,master);for(const n in S)out[n]=G(.9*(TRIM[n]||1),master);
+  master=G(muted?0:.8,comp);bed=G(1,master);party=G(0,master);mus=G(.45,bed);for(const n in S)out[n]=G(.9*(TRIM[n]||1),master);
   // small stone-hall reverb from decaying noise
   const sr=c.sampleRate,n=sr*1.7|0,ir=c.createBuffer(2,n,sr);
   for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);let lp=0;for(let i=0;i<n;i++){lp+=(Math.random()*2-1-lp)*.35;d[i]=lp*(1-i/n)**3}}
@@ -67,6 +67,22 @@ function music(s){if(!ac)return;s=MIX[s]?s:null;const now=ac.currentTime;
   if(next<now-.25)next=now+.03;
   tempo+=((SPD[s]||tempo)-tempo)*.02;
   while(next<now+.14){const q=30/tempo,sw=beat%2?.84:1.16;tick(next,q);next+=q*sw;beat++}}
+// the dance tune: four silly bars (8 seconds, two rounds of the dance), oom-pah, a kazoo and paws clapping
+const KAZ=[[0,0,67,1],[0,1,71,1],[0,2,69,.5],[0,3,74,1.6],[0,5,71,.5],[0,6,67,1.5],[1,0,72,.5],[1,1,72,.5],[1,2,76,1],[1,4,73,.5],[1,5,74,2.4],[2,0,79,.5],[2,2,78,.5],[2,3,74,1],[2,4,71,.5],[2,6,69,.5],[2,7,68,.5],[3,0,69,1],[3,2,66,1],[3,4,67,.5],[3,6,55,1]];
+const OOM=[[43,[59,62]],[48,[60,64]],[43,[59,62]],[50,[60,66]]];
+let dNext=0,dBeat=0,dHeard=-9,dVol=0;
+function jig(t){const e=dBeat%8,b=(dBeat>>3)%4,[root,ch]=OOM[b];fx=party;
+  if(e%4==0){osc(fx,hz(root-(e?5:0)),t,.2,.5,'triangle',hz(root-(e?5:0))*.94,.012);osc(fx,hz(root-12),t,.14,.35)}
+  if(e%2==1&&!(b==3&&e>4))ch.forEach(m=>osc(fx,hz(m),t,.09,.07,'square'));
+  if(e==2||e==6||b==3&&e==7){hiss(fx,t,.06,.42,1500,1.1);hiss(fx,t+.012,.05,.25,2300,1)}
+  for(const [B,x,m,d] of KAZ)if(B==b&&x==e){const l=d*.25,f=hz(m);osc(fx,f*.94,t,l,.1,'sawtooth',f*1.01,.02);osc(fx,f*2,t,l,.045,'square',f*2.03,.02)}
+  if(b==3&&e==7)osc(fx,240,t,.2,.3,'sine',900,.02)} // boing, and again
+// call it every frame while somebody near is dancing; v: how loud, 0 to 1. It fades by itself a moment after the last call.
+function dance(v=1){if(!ac||ac.state!='running')return;const now=ac.currentTime;v=Math.max(0,Math.min(1,+v||0));if(v<=0)return;
+  if(now-dHeard>.6){dBeat=0;dNext=now+.05;dVol=0}dHeard=now;
+  if(Math.abs(v-dVol)>.03||!dVol){dVol=v;for(const [p,x] of [[party,v*.7],[bed,1-.85*v]]){p.gain.cancelScheduledValues(now);p.gain.setTargetAtTime(x,now,.08)}clearTimeout(dance.t);watch()}
+  if(dNext<now-.2)dNext=now+.02;while(dNext<now+.14){jig(dNext);dNext+=.25;dBeat++}}
+function watch(){dance.t=setTimeout(safe(()=>{const now=ac.currentTime;if(now-dHeard<.3)return watch();dVol=0;party.gain.cancelScheduledValues(now);party.gain.setTargetAtTime(0,now,.12);bed.gain.cancelScheduledValues(now);bed.gain.setTargetAtTime(1,now,.4)}),160)}
 const duck=(d)=>{const t=ac.currentTime;mus.gain.cancelScheduledValues(t);mus.gain.setTargetAtTime(.12,t,.05);mus.gain.setTargetAtTime(.45,t+d,.5)};
 
 // ---- effects ----
@@ -99,12 +115,20 @@ const S={
  thud(t){S.van(t)},
  radio(t){hiss(fx,t,.09,.3,2400,3);[0,.07,.15,.21,.3].forEach((d,i)=>osc(fx,[620,480,700,430,560][i],t+.1+d,.055,.1,'square'));hiss(fx,t+.48,.07,.3,2600,3)}, // krrk, blah blah, krrk
  throw(t){hiss(fx,t,.28,.2,700,1.6,'bandpass',.1,2600)},
- beam(t){osc(fx,740,t,.6,.16,'sawtooth',60);osc(fx,745,t,.6,.12,'square',58);hiss(fx,t,.12,.25,4800,2,'bandpass',.002,1400);osc(fx,64,t+.5,.3,.4,'sine',36)}
+ beam(t){osc(fx,740,t,.6,.16,'sawtooth',60);osc(fx,745,t,.6,.12,'square',58);hiss(fx,t,.12,.25,4800,2,'bandpass',.002,1400);osc(fx,64,t+.5,.3,.4,'sine',36)},
+ alert(t){[[72,0],[76,.13],[72,.3]].forEach(([m,d])=>{const g=both(ac.createGain());g.connect(fx);vibe(g,m,t+d,.15,.5)});hiss(fx,t,.05,.05,2400,2)}, // soft: ting-tong-ting, something is up
+ poweroff(t){duck(1.6);osc(fx,220,t,1.1,.3,'sawtooth',28,.01);osc(fx,331,t,.9,.14,'square',36,.01);hiss(fx,t,.05,.5,2600,2);osc(fx,70,t+.95,.3,.5,'sine',34);hiss(fx,t+.1,.9,.1,1800,.8,'lowpass',.02,120)}, // wheeeooow, clunk
+ poweron(t){hiss(fx,t,.04,.5,1700,2);osc(fx,120,t,.1,.4,'triangle',60);osc(fx,45,t+.1,.8,.28,'sawtooth',220,.2);osc(fx,60,t+.1,.8,.12,'square',440,.3);[74,78,81].forEach((m,i)=>vibe(fx,m,t+.75+i*.08,.2,.8))},
+ spark(t){[0,.03,.05,.11,.13,.19].forEach((d,i)=>hiss(fx,t+d,.022,.45-.05*i,[5200,3100,6800,4200,7600,3600][i],1.5));osc(fx,118,t,.2,.12,'sawtooth',124);osc(fx,2400,t+.11,.05,.1,'square',700)},
+ jingle(t){[0,.05,.09,.17,.22,.31].forEach((d,i)=>{const f=[3100,3900,3400,4300,3650,3000][i];osc(fx,f,t+d,.16,.1);osc(fx,f*1.52,t+d,.09,.05);hiss(fx,t+d,.012,.12,7000,2)})}, // a bunch of keys on the move
+ hop(t){osc(fx,230,t,.16,.2,'sine',620,.012);osc(fx,460,t+.02,.12,.05,'triangle',1240);hiss(fx,t+.05,.16,.1,900,1,'bandpass',.05,2600);osc(fx,900,t+.17,.06,.08,'square',700)}, // over the fence, a tick of the paw on the rail
+ prison(t){duck(1.8);osc(fx,92,t,.5,.22,'sawtooth',120,.06);hiss(fx,t,.5,.14,600,2,'bandpass',.15,1100);osc(fx,120,t+.52,.25,.8,'triangle',48);[[311,.5],[466,.34],[739,.22],[1108,.12]].forEach(([f,v],i)=>{const g=both(ac.createGain());g.connect(fx);osc(g,f,t+.53,1.5-i*.3,v*.4,'square',f*.985)});hiss(fx,t+.52,.07,.5,2800,2);[.95,1.1].forEach(d=>{osc(fx,260,t+d,.07,.3,'triangle',130);hiss(fx,t+d,.02,.3,3400,3)})}, // a heavy door, then the lock turns twice
+ tape(t){hiss(fx,t,.42,.42,1500,2.2,'bandpass',.03,4600);for(let i=0;i<9;i++)hiss(fx,t+.02+i*.042,.018,.22,2600+i*260,3);hiss(fx,t+.47,.035,.5,3200,2);osc(fx,190,t+.47,.06,.25,'triangle',90)}, // krrrrt, snap
 };
 const A=MH.audio={
  unlock:safe(()=>{if(!ac)build();if(ac&&ac.state!='running')ac.resume?.()?.catch?.(()=>{})}),
  play:safe(n=>{if(!ac||ac.state!='running'||!Object.hasOwn(S,n))return;const t=ac.currentTime;if(t-(last[n]??-1)<.04)return;last[n]=t;fx=out[n];S[n](t+.005)}),
- music:safe(music),
+ music:safe(music),dance:safe(dance),
  setMuted:safe(b=>{muted=!!b;if(ac)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)}),
  get muted(){return muted},names:Object.keys(S),get context(){return ac}
 };

@@ -1,9 +1,10 @@
-// BunnyHeist: thirteen little stealing games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
+// BunnyHeist: sixteen little games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
 // MH.games.start(id,{seed,ease,onNoise,onDone,touch,calm,shapes,palette}) -> run. Call run.frame(ctx,rect,dt,input) every frame, run.cancel() to walk away.
 // run.result is null until the game is decided, then the score (or -1); a short flourish follows and onDone(score,extra) fires once at its end.
 // copycat's extra is {picks:[5 colours or null], tilt (radians, + is clockwise)}; sketch's is {draw (MH.art.drawing), picks, tilt}; snap's is {photo: its score}; cut passes on the sketch's draw, picks and tilt. opts.photo (0..1) blurs the sketch's reference.
 // 'snap', 'sketch', 'cut' and 'jailbreak' are started by id only; jailbreak takes opts.level (0..1, harder), and any score above 0 is out. The others take the painting's seed; cut then hangs opts.draw, or the drawing just made for that seed (or one from opts.picks).
 // copycat and sketch have no time limit: they end with Done only. cancel() keeps what is on the paper, and the same seed goes on from there.
+// 'clay' (opts.kind 'v' or 's', opts.prize), 'wires' and the guard's 'fuses' are started by id too. onNoise(r) comes once for every mistake, the last one included; never in jailbreak and fuses.
 // input.num (1 to 9, pressed this frame) is optional and picks a pot directly. input.done (Enter) is Done.
 // run.big (sketch): rect may have any shape and size, and input.path lists every pointer sample [x,y,down] since the last frame; input.undo and input.brush (-1, 1) are its keys.
 window.MH=window.MH||{};
@@ -477,7 +478,7 @@ G.cut={T:3.2,ctl:'round',outro:.85,lines:['Not a thread out of place','Nobody lo
 // First hold to reach out with a bent spoon, stop between the drip, the spider and the snore bubble, and let go right at the keys. Then three turning rings: press when the gap meets the key.
 // Everything runs like clockwork from the seed: nothing speeds up, turns round or appears by surprise, and the window is the same number of milliseconds on every seed. opts.level (0..1) makes the windows smaller; opts.ease is ignored.
 const LANE=148,SPOON=6,wrap=a=>adiff(0,a);
-G.jailbreak={T:18.5,ctl:'hold',outro:1.5,lines:['Free as a bunny','Out, and he snores on','Out, by a whisker','He is awake'],
+G.jailbreak={T:18.5,ctl:'hold',mute:true,outro:1.5,lines:['Free as a bunny','Out, and he snores on','Out, by a whisker','He is awake'],
  init(s){const r=s.rnd,l=s.level=cl(num(+s.opt.level),0,1);s.ph='fish';s.x=62;s.v=0;s.pt2=0;s.k=0;s.lt=0;s.why='';s.stop=[];
   s.P=[.85-.05*l,1.27-.08*l,1.58-.08*l];s.f=[r(),r(),r()]; // how long the drip, the spider and the snore take, and where they begin
   s.w=[2.1,2.9,3.7].map(v=>v*(1+.08*l));s.dir=r()<.5?-1:1;s.a=[1.6+r()*3,1.6+r()*3,r()];s.h=[.033,.03,.028].map(v=>v*(1-.2*l)); // the rings: radians a second, starting places, seconds early or late that still fit
@@ -532,13 +533,84 @@ G.jailbreak={T:18.5,ctl:'hold',outro:1.5,lines:['Free as a bunny','Out, and he s
   at(g,97,92,0,()=>{g.scale(.62,.62);this.guard(s,g)}); // he sleeps in the corner, for now
   for(let k=0;k<3;k++){const y=78+k*34;rr(g,24,y-12,26,24,7);fill(g,INK);if(k<s.k){rr(g,26.5,y-9.5,21,19,5);fill(g,TEAL);text(g,'✓',37,y+1,14,INK)}else text(g,k+1,37,y+1,14,k==s.k?'#ffd166':'#a58fae')}}};
 
+// clay: a lump on the wheel becomes the relic's twin. Five rolls from the foot to the top: hold to squeeze, let go at the dashed line. A roll that is still too fat may be squeezed again.
+G.clay={T:7,ctl:'hold',lines:['Its own mother is fooled','A bit wobbly, like all art','Abstract. Say it is abstract','That is still a lump'],
+ init(s){const A=MH.art&&MH.art.cloneShape,k=s.opt.kind==='s'?'s':'v';s.goal=(A?A(k,s.opt.seed??0,!!s.opt.prize).r:[0,0,0,0,0].map(()=>.3+s.rnd()*.7)).map(r=>17+cl(num(r),0,1)*33);s.r=s.goal.map((q,i)=>64-Math.abs(i-1.5)*2+s.rnd()*3);s.k=0;s.v=0;s.wait=0;s.sq=0;s.bad=[]},
+ step(s,dt,i){
+  if(s.wait>0){s.wait-=dt;s.v=0;s.sq*=Math.exp(-dt*12);return}const on=i.hold||i.down,k=s.k,g=s.goal[k];s.v+=((on?62-16*s.ease:0)-s.v)*(1-Math.exp(-dt*(on?14:30)));s.sq=s.v/62;s.r[k]-=s.v*dt;const e=s.r[k]-g;s.mood=1-cl(-e/8,0,1);
+  if(e<-9-2*s.ease){s.r[k]=g-12;s.bad.push(k);this.next(s);return s.slip(2.2,160,this.Y(k),'splurt')}
+  if(!on&&e<13&&s.v<12){if(Math.abs(e)<4)s.yay(160,this.Y(k));this.next(s)}},
+ Y:k=>202-k*27,
+ next(s){s.k++;s.v=0;s.wait=.14;if(s.k>4)s.end(this.score(s))},
+ score:s=>s.goal.reduce((a,g,k)=>a+1-cl((Math.abs(s.r[k]-g)-2.5-s.ease)/9,0,1),0)/5,
+ late(s){s.k<2?s.fail():s.end(this.score(s)*.9)},
+ draw(s,g){
+  g.fillStyle='#3f6b6a';g.fillRect(10,40,300,200);g.fillStyle='#487776';for(let x=10;x<310;x+=50)g.fillRect(x,40,25,200);g.fillStyle='#7a4a3a';g.fillRect(10,222,300,18);
+  oval(g,160,222,86,13,0,INK);oval(g,160,220,82,10,0,'#d9a066');if(!s.calm)for(let q=0;q<4;q++){const a=s.now*7+q*TAU/4;oval(g,160+Math.cos(a)*62,220+Math.sin(a)*7,7,2,0,'#b9804b')}
+  const won=s.res>0,bust=s.out==='fail',Y=this.Y,wob=s.calm?0:(1-this.score(s))*1.6+(bust?4:0),X=y=>160+Math.sin(s.now*14+y*.03)*wob;
+  const half=R=>[[R(0)*.96,218],...[0,1,2,3,4].map(k=>[R(k),Y(k)]),[R(4)*.9,81]];
+  const edge=(p,q,x,go)=>{for(let j=0;j<p.length;j++){const i=q>0?j:p.length-1-j,a=p[i];if(!j){go?g.lineTo(x(a[1])+q*a[0],a[1]):g.moveTo(x(a[1])+q*a[0],a[1]);continue}const b=p[q>0?i-1:i+1],m=(b[1]+a[1])/2;g.bezierCurveTo(x(b[1])+q*b[0],m,x(a[1])+q*a[0],m,x(a[1])+q*a[0],a[1])}};
+  const lump=half(k=>s.r[k]+(bust?Math.min(14,s.ot*40)*(k<2?1:-1):0)),path=()=>{g.beginPath();edge(lump,1,X,false);edge(lump,-1,X,true);g.closePath()};
+  path();line(g,INK,6);fill(g,won?s.res>=.45?CORAL:BRASS:'#c98a68');g.save();path();g.clip();if(won){g.fillStyle=CREAM;for(const y of[Y(1),Y(3)])g.fillRect(80,y-4,160,8);for(let q=0;q<9;q++)dot(g,96+q*16,Y(2),4,TEAL)}else for(let k=0;k<6;k++)seg(g,90,216-k*27,230,212-k*27,'#a96c4e',2);g.fillStyle='#ffffff26';g.fillRect(118,60,14,170);g.restore();
+  if(!won){const aim=half(k=>s.goal[k]);for(const q of[1,-1]){g.beginPath();edge(aim,q,()=>160,false);line(g,'#2b0a16aa',5);g.setLineDash([4,6]);line(g,CREAM,2.6);g.setLineDash([])}} // what it should become
+  const k=Math.min(4,s.k),y=Y(k),hot=Math.abs(s.r[k]-s.goal[k])<5;
+  if(s.res===null)for(const q of[-1,1]){const x=160+q*s.goal[k];seg(g,x,y-12,x,y+12,INK,8);seg(g,x,y-12,x,y+12,hot?TEAL:'#fff',4.5);paw(g,X(y)+q*(s.r[k]+17),y,-q*Math.PI/2,.82)}
+  // it has opinions about being squeezed
+  const f=Math.min(s.sq,1),ey=Y(4)-2,o=.75+f*.5;for(const q of[-1,1]){const x=X(ey)+q*8.5;if(won&&s.res>=.45){g.beginPath();g.arc(x,ey+2,5,Math.PI*1.1,Math.PI*1.9);line(g,INK,3)}else{dot(g,x,ey,7*o+1,INK);eye(g,x,ey,7*o,q*(bust?-1:0),f>.3?1:0)}}
+  oval(g,X(ey),ey+15,won||bust?6:3+f*3,won?2:2+f*5,0,INK);
+  for(let q=0;q<5;q++){const v=Y(q);dot(g,32,v,7.5,INK);dot(g,32,v,5.5,q<s.k?s.bad.includes(q)?RED:TEAL:q==s.k?'#fff':'#6d9493')}}};
+
+// wires: the way to cut the power. The sparks fall down their wires like clockwork; snip a wire while no spark is between the scissors.
+const SHORT=26,SNIP=142,GAP=116;
+G.wires={T:7,ctl:'pick',lines:['Night night, museum','Dark, with a smell of toast','Dark. So are your ears','Fully charged bunny'],
+ init(s){s.sel=0;s.off=[-1,-1,-1,-1];s.zap=0;s.zaps=0;s.P=[1.12,1.3,1.02,1.22].map(p=>(p+s.rnd()*.1)*(1+.08*s.ease));s.f=s.P.map(()=>s.rnd());s.sh=SHORT-7*s.ease},
+ X:k=>49+k*74,
+ y(s,k,t){return SNIP-GAP/2+(((t/s.P[k]+s.f[k])%1+1)%1)*GAP}, // the spark nearest to the scissors; the others follow at the same distance
+ hot(s,k){return Math.abs(this.y(s,k,s.t)-SNIP)<s.sh},
+ step(s,dt,i){s.zap=Math.max(0,s.zap-dt);s.mood=1-s.zap*1.5-s.zaps*.1;if(i.dirx)s.sel=(s.sel+i.dirx+4)%4;let go=i.act;if(i.num>=1&&i.num<=4){s.sel=(i.num|0)-1;go=true}if(i.p&&(i.moved||i.tap)&&i.p.y>38&&i.p.y<242){s.sel=cl(Math.round((i.p.x-49)/74),0,3);if(i.tap)go=true}
+  if(!go||s.zap>.2)return;const k=s.sel;if(s.off[k]>=0)return;
+  if(this.hot(s,k)){s.zap=.5;s.zaps++;s.slip(3,this.X(k),SNIP-20,'bzzap!');if(s.zaps>4)s.fail();return}
+  s.off[k]=s.t;s.yay(this.X(k),SNIP);if(s.off.every(q=>q>=0))return s.end(1-.23*s.zaps-.35*cl((s.t-4-s.ease)/2.6,0,1));for(let q=1;q<4&&!i.tap;q++)if(s.off[(k+q)%4]<0){s.sel=(k+q)%4;break}},
+ late(s){s.fail()},
+ draw(s,g){
+  const won=s.res>0,dk=won?smooth(cl((s.calm?1:s.ot)/.3,0,1)):0;g.fillStyle='#8aa3a4';g.fillRect(10,40,300,200);rr(g,16,46,288,188,10);line(g,'#6d8788',4);for(const[x,y]of[[26,56],[294,56],[26,224],[294,224]])dot(g,x,y,4,'#54696a');
+  rr(g,16,SNIP-s.sh,288,s.sh*2,8);fill(g,'#75908f'); // no spark in here, please
+  const C=[RED,'#ffd166',TEAL,'#8b5a86'];
+  for(let k=0;k<4;k++){const x=this.X(k),cut=s.off[k]>=0,on=k==s.sel&&s.res===null&&!cut,w=(a,b)=>{seg(g,x,a,x,b,INK,15);seg(g,x,a,x,b,C[k],9);seg(g,x-2,a,x-2,b,'#ffffff55',2)};
+   if(cut){for(const[y,q]of[[SNIP-18,1],[SNIP+20,-1]])for(let j=-1;j<2;j++)seg(g,x+j*2.5,y,x+j*6,y+q*8,INK,2.6);w(40,SNIP-24);w(SNIP+26,240);continue}
+   w(40,240);if(on){rr(g,x-31,SNIP-s.sh,62,s.sh*2,10);line(g,INK,7);rr(g,x-31,SNIP-s.sh,62,s.sh*2,10);line(g,this.hot(s,k)?RED:'#fff',3.5)}
+   if(s.out!=='done')for(const y of[-GAP,0,GAP].map(q=>this.y(s,k,s.t)+q)){if(y<20||y>262)continue;at(g,x,y,s.calm?0:(s.now*18|0)%2*.4,()=>{star(g,0,0,23,INK);star(g,0,0,19,'#fff27a');dot(g,0,0,9,INK);dot(g,0,0,7.5,'#fff27a')});for(const q of[-1,1])eye(g,x+q*3.6,y,3.4,0,1)}
+   if(on)at(g,x+20,SNIP,0,()=>{for(const q of[-1,1])at(g,0,0,q*(.42+(s.calm?0:Math.sin(s.now*8)*.06)),()=>{rr(g,-27,-3.5+q,30,7,3);fill(g,INK);rr(g,-25,-2+q,27,4,2);fill(g,'#eef4f5');seg(g,2,0,10,0,INK,5);g.beginPath();g.arc(16,q*2,6,0,TAU);line(g,CORAL,4)})})}
+  if(s.zap>0||s.out==='fail'){const j=s.calm?0:Math.sin(s.now*70)*3;at(g,cl(this.X(s.sel)+j,60,260),200,0,()=>{for(const q of[-1,1])at(g,q*9,-16,q*.5,()=>{oval(g,0,-12,8,19,0,INK);oval(g,0,-12,5,16,0,'#54464c')});dot(g,0,0,24,INK);dot(g,0,0,21,'#54464c');for(const q of[-1,1])eye(g,q*8,-3,7,0,0);oval(g,0,10,5,3.5,0,INK);seg(g,-14,-26,-19,-40,'#d7dfe0',2.5);seg(g,14,-26,19,-40,'#d7dfe0',2.5)})} // well done, in both senses
+  if(dk>0){g.globalAlpha=dk*.88;g.fillStyle='#101a3a';g.fillRect(10,40,300,200);g.globalAlpha=1;if(dk>.6)for(const[x,y]of[[86,112],[214,120],[150,186],[250,196]])for(const q of[-1,1])eye(g,x+q*9,y,7,q*.3,0)}}};
+
+// fuses: the guard puts the light on again. The fuse in your paw fits one hole only.
+const FORM=(g,k,r)=>{g.beginPath();if(!k)g.arc(0,0,r*.92,0,TAU);else if(k==1)g.rect(-r*.84,-r*.84,r*1.68,r*1.68);else if(k==2){g.moveTo(0,-r*1.08);g.lineTo(r*1.08,r*.82);g.lineTo(-r*1.08,r*.82)}else for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.56:r*1.18;g.lineTo(Math.cos(a)*q,Math.sin(a)*q)}if(k!=1)g.closePath()};
+const mixed=(r,n)=>{const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+G.fuses={T:7,ctl:'pick',mute:true,lines:['And there was light','Light, eventually','It hums. Do not ask','Still very dark'],
+ init(s){s.box=mixed(s.rnd,4);s.todo=mixed(s.rnd,4);s.n=0;s.sel=0;s.in=[0,0,0,0];s.miss=0;s.bz=0;s.at=0},
+ X:k=>49+k*74,
+ step(s,dt,i){s.bz=Math.max(0,s.bz-dt);s.at+=dt;if(i.dirx)s.sel=(s.sel+i.dirx+4)%4;let go=i.act;if(i.num>=1&&i.num<=4){s.sel=(i.num|0)-1;go=true}if(i.p&&(i.moved||i.tap)&&i.p.y>38&&i.p.y<242){s.sel=cl(Math.round((i.p.x-49)/74),0,3);if(i.tap)go=true}
+  if(!go||s.bz>.15||s.at<.12)return;const k=s.sel;if(s.in[k])return;
+  if(s.box[k]!=s.todo[s.n]){s.bz=.4;s.miss++;s.mood=Math.max(.2,s.mood-.25);s.slip(2,this.X(k),104,'bonk');return}
+  s.in[k]=1;s.n++;s.at=0;s.yay(this.X(k),104);if(s.n>3)s.end(1-.2*s.miss-.4*cl((s.t-3.3-s.ease)/3.2,0,1))},
+ late(s){s.n>2?s.end(.1):s.fail()}, // three of four will do, badly
+ fuse(g,k,r){g.lineJoin='round';FORM(g,k,r);line(g,INK,7);fill(g,[RED,TEAL,'#ffd166','#c9a0e6'][k]);for(const q of[-1,1])eye(g,q*r*.3,k==2?r*.2:-r*.05,r*.24,0,-1);g.beginPath();g.arc(0,k==2?r*.42:r*.2,r*.24,.2,Math.PI-.2);line(g,INK,2.6)},
+ draw(s,g){
+  g.fillStyle='#26304f';g.fillRect(10,40,300,200);g.globalAlpha=s.res>0?1:s.n*.09;g.fillStyle='#ffe6a8';g.fillRect(10,40,300,200);g.globalAlpha=1;
+  rr(g,14,50,292,100,12);fill(g,INK);rr(g,17,53,286,94,10);fill(g,'#8aa3a4');
+  for(let k=0;k<4;k++){const x=this.X(k);if(k==s.sel&&s.res===null){rr(g,x-34,59,68,82,10);line(g,INK,7);rr(g,x-34,59,68,82,10);line(g,'#fff',3.5)}
+   at(g,x+(s.bz>0&&k==s.sel&&!s.calm?Math.sin(s.now*70)*3:0),100,0,()=>{if(s.in[k])this.fuse(g,s.box[k],21);else{g.lineJoin='round';FORM(g,s.box[k],25);line(g,'#54696a',6);fill(g,INK)}})}
+  if(s.n<4){const u=s.calm?1:smooth(cl(s.at*6,0,1)),x=mix(160,this.X(s.sel),.35),y=mix(236,186,u);paw(g,x,y+34,0,1);at(g,x,y,s.calm?0:Math.sin(s.now*5)*.06,()=>this.fuse(g,s.todo[s.n],25))}
+  else at(g,160,182,0,()=>{for(let q=0;q<8;q++){const a=q*TAU/8+(s.calm?0:s.now);seg(g,Math.cos(a)*30,Math.sin(a)*30,Math.cos(a)*37,Math.sin(a)*37,INK,4)}dot(g,0,0,25,INK);dot(g,0,0,22,'#ffd166');for(const q of[-1,1])eye(g,q*8,-3,6,0,0);g.beginPath();g.arc(0,5,8,.2,Math.PI-.2);line(g,INK,3)})}};
+
 // ---------- the card and the shared rules ----------
-const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the end of the red thread'],['swap','Sock swap','Hold to pour. Stop when level'],['screws','Four stubborn screws','Round and round, not too fast'],['glass','Snail’s pace','Cut beside the snail'],['lullaby','Alarm imp','Pat when the bubble fills'],['teeth','Wax and teeth','Match the key to the wax'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember these, then tap'],['snap','Say carrots','Snap it inside the corners'],['sketch','Cubicle artist','Copy the photo'],['cut','Clean cut','Slide round, not too fast'],['jailbreak','Jailbreak','Hold to reach. Let go to stop']].map(([id,name,hint])=>({id,name,hint}));
+const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the end of the red thread'],['swap','Sock swap','Hold to pour. Stop when level'],['screws','Four stubborn screws','Round and round, not too fast'],['glass','Snail’s pace','Cut beside the snail'],['lullaby','Alarm imp','Pat when the bubble fills'],['teeth','Wax and teeth','Match the key to the wax'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember these, then tap'],['snap','Say carrots','Snap it inside the corners'],['sketch','Cubicle artist','Copy the photo'],['cut','Clean cut','Slide round, not too fast'],['jailbreak','Jailbreak','Hold to reach. Let go to stop'],['clay','Clay twin','Hold to squeeze to the line'],['wires','Lights out','Snip between the sparks'],['fuses','Fuse box','Which hole does it fit?']].map(([id,name,hint])=>({id,name,hint}));
 const BY={f:['level','threads'],v:['swap','lullaby'],s:['screws','glass','teeth'],S:['dial'],D:['teeth']};
 function pick(l){const k=l&&BY[l.k]?l.k:'f',o=l&&l.locked&&k!='S'?BY.D:BY[k];return o[hash(k+':'+(l&&(l.seed??l.id)||0))%o.length]}
 
 function controls(g,s){ // which keys or gestures, shown until the controls are first used
- const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],lrspin:['←','→']}[c];
+ const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],lrspin:['←','→'],pick:['←','→','E'],grid:['←','→','↑','↓']}[c]||[];
  const w=keys.length*30+(keys.length?22:0)+34,x0=160-w/2,y=0,k=s.calm?0:s.now;g.translate(160,{level:176,teeth:62,threads:222,cut:222}[s.id]||218);g.scale(.88,.88);g.translate(-160,0);rr(g,x0-8,y-20,w+16,40,12);fill(g,'#2b0a16e8');
  keys.forEach((t,i)=>{const on=!s.calm&&(c=='hold'||c=='round'?k%1.4<.9:(k*2.4|0)%keys.length==i);cap(g,t,x0+15+i*30,y+(on?3:0))});let x=x0+keys.length*30;if(keys.length){text(g,'or',x+9,y,14,CREAM);x+=22}
  const spin=c=='spin'||c=='round'||c=='lrspin',m=k*4;finger(g,x+16+(spin?Math.cos(m)*7:c=='lr'?Math.sin(m)*8:0),y+(spin?Math.sin(m)*6:c=='tap'||c=='udtap'?Math.abs(Math.sin(m*.7))*4:0));g.restore()}
@@ -554,7 +626,7 @@ function shell(g,s,rect){
   else{const y=f.y-(s.calm?0:u*20);for(let i=0;i<5;i++){const a=i*TAU/5+.3,r=25+(s.calm?0:u*12);seg(g,f.x+Math.cos(a)*r*1.3,f.y+Math.sin(a)*r,f.x+Math.cos(a)*(r+9)*1.3,f.y+Math.sin(a)*(r+9),CREAM,3)}g.font='800 18px Figtree,system-ui,sans-serif';const w=g.measureText(f.text).width,x=cl(f.x,20+w/2,300-w/2);rr(g,x-w/2-7,y-13,w+14,26,8);fill(g,RED);text(g,f.text,x,y+1,18,INK)}}
  g.globalAlpha=1;
  if(top)g.restore();
- if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=s.why||G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:['copycat','level','jailbreak'].includes(s.id)?214:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
+ if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=s.why||G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:['copycat','level','jailbreak'].includes(s.id)?214:s.id=='fuses'?222:s.id=='clay'?60:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
  if(!top)g.restore();
  // a bunny eats the time that is left, one carrot long
  const free=s.T===Infinity,left=free?0:cl(1-s.t/s.T,0,1),m=s.res>0?1:s.res<0?0:cl(s.mood,0,1),X=30,Y=256,len=left*216,low=left<.25,bite=s.calm||s.res!==null?0:Math.abs(Math.sin(s.now*8))*1.5;
@@ -568,19 +640,20 @@ function start(id,opt){
  const def=Object.prototype.hasOwnProperty.call(G,id)?G[id]:null;if(!def||def.big&&!(MH.art&&MH.art.drawing))return null;opt=opt||{};let dead=false,rep=[0,0],last=[0,0],pd=false,grab=false,armH=false,armP=false,mute=0,quiet=0,lp=null;
  const calm=opt.calm??!!(typeof matchMedia=='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
  const sfx=n=>{try{if(MH.audio&&MH.audio.play)MH.audio.play(n)}catch(e){}};
- const s={id,opt,hint:KINDS.find(k=>k.id==id).hint,t:0,T:def.T,now:0,pt:0,ph0:true,ot:0,res:null,out:null,rnd:rng(hash(id+':'+(opt.seed??0))),ease:cl(num(+opt.ease),0,1),calm,sfx,touch:!!opt.touch,mood:1,shake:0,flash:0,used:0,fx:[],
-  // slips are noisy here; the noise for a poor or failed result is made by core.finishJob
-  slip(r,x,y,t){s.shake=1;s.flash=.35;s.fx.push({k:'word',x,y:cl(y,75,215),text:t,t:0,d:.7});if(r>0&&quiet<=0){quiet=.3;opt.onNoise&&opt.onNoise(r);sfx('miss')}},
+ const s={id,opt,hint:KINDS.find(k=>k.id==id).hint,t:0,T:def.T,now:0,pt:0,ph0:true,ot:0,res:null,out:null,rnd:rng(hash(id+':'+(opt.seed??0))),ease:cl(num(+opt.ease),0,1),calm,sfx,touch:!!opt.touch,mood:1,shake:0,flash:0,used:0,beat:0,told:-1,missed:0,fx:[],
+  // every mistake is heard once: tell() is silent for a second word about the same moment, and always in jail and for the guard
+  tell(r){if(def.mute||s.told===s.beat)return;s.told=s.beat;s.missed++;opt.onNoise&&opt.onNoise(r)},
+  slip(r,x,y,t){s.shake=1;s.flash=.35;s.fx.push({k:'word',x,y:cl(y,75,215),text:t,t:0,d:.7});if(r>0){s.tell(r);if(quiet<=0){quiet=.3;sfx('miss')}}},
   yay(x,y){for(let i=0;i<6;i++)s.fx.push({k:'star',x,y,a:i*TAU/6+.4,c:i%2?TEAL:CREAM,t:0,d:.5});sfx('click')},
-  end(v){if(s.res!==null)return;s.res=cl(num(v),.05,1);s.out='done';if(s.res>.45)s.yay(160,130);if(s.res<.35)s.slip(0,160,140,'oops')},
-  fail(x,y){if(s.res!==null)return;s.res=-1;s.out='fail';s.slip(0,x||160,y||140,'uh oh')},
+  end(v){if(s.res!==null)return;s.res=cl(num(v),.05,1);s.out='done';if(s.res>.45)s.yay(160,130);if(s.res<.35){if(!s.missed)s.tell(3);s.slip(0,160,140,'oops')}},
+  fail(x,y){if(s.res!==null)return;s.res=-1;s.out='fail';s.tell(4);s.slip(0,x||160,y||140,'uh oh')},
   wake(){s.open=1;s.stir++;s.stir>4?s.fail():s.slip(2,214,190,'hmf?')}};
  def.init(s);
  return{id,state:s,big:!!def.big,get result(){return s.res},get over(){return dead},
   cancel(){if(!dead&&def.leave)def.leave(s);dead=true},
   frame(ctx,rect,dt,inp){
    if(dead)return;dt=cl(num(dt),0,.1);inp=inp||{};s.now+=dt;s.fd=dt;
-   if(def.big){if(rect&&rect.w>120&&rect.h>120){s.L=lay(rect,s.a);if(s.res===null)def.input(s,dt,inp);else s.ot+=dt;if(ctx)def.board(s,ctx,rect)}
+   if(def.big){if(rect&&rect.w>120&&rect.h>120){s.L=lay(rect,s.a);s.beat++;if(s.res===null)def.input(s,dt,inp);else s.ot+=dt;if(ctx)def.board(s,ctx,rect)}
     if(s.res!==null&&s.ot>=def.outro&&!dead){dead=true;opt.onDone&&opt.onDone(s.res,s.extra)}return}
    const k=rect?Math.min(rect.w/CARD.w,rect.h/CARD.h):0,has=k>0&&Number.isFinite(inp.px)&&Number.isFinite(inp.py);
    const p=has?{x:(inp.px-rect.x-rect.w/2)/k+160,y:(inp.py-rect.y-rect.h/2)/k+138}:null,inside=p&&p.x>-10&&p.x<330&&p.y>-10&&p.y<290,raw=!!inp.pdown&&!!p;
@@ -593,7 +666,7 @@ function start(id,opt){
    if(s.ph0){s.pt+=dt;if(s.pt>=INTRO)s.ph0=false}
    else if(s.res===null){
     if(s.used||act||i.hold||down||st[0]||st[1])s.used+=dt;
-    const n=Math.max(1,Math.ceil(dt*60-.01)),h=dt/n;for(let j=0;j<n&&s.res===null;j++){s.t+=h;if(s.t>=s.T){s.t=s.T;def.late(s);break}def.step(s,h,i);i.act=i.tap=i.moved=i.done=false;i.dirx=i.diry=i.num=0}
+    const n=Math.max(1,Math.ceil(dt*60-.01)),h=dt/n;for(let j=0;j<n&&s.res===null;j++){s.beat++;s.t+=h;if(s.t>=s.T){s.t=s.T;def.late(s);break}def.step(s,h,i);i.act=i.tap=i.moved=i.done=false;i.dirx=i.diry=i.num=0}
    }else s.ot+=dt;
    if(ctx&&rect&&k>0)shell(ctx,s,rect);
    if(s.res!==null&&s.ot>=(def.outro||OUTRO)&&!dead){dead=true;opt.onDone&&opt.onDone(s.res,s.extra||{})}}}}

@@ -2,10 +2,10 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>BunnyHeist</title>
 <meta name="claude:search" content="A silly third-person 3D stealth heist game about bunny art thieves, solo or online with friends. Pick a bunny and a museum, The Grand Museum or The Louvre, by day or by night. Sneak past the Sergeants, photograph a painting, sketch it in a toilet cubicle, swap it for your sketch and throw the real one in the van. Works with mouse and keyboard or touch.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <script>
 { // Chrome, Firefox and Edge on iPhone misplace edge-to-edge pages when the phone is turned: use the plain layout there and re-measure after a turn
-const m=document.querySelector('meta[name=viewport]');if(/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)&&!navigator.standalone){const v='width=device-width,initial-scale=1';m.content=v;
+const m=document.querySelector('meta[name=viewport]');if(/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)&&!navigator.standalone){const v='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';m.content=v;
 addEventListener('orientationchange',()=>setTimeout(()=>{m.content=v+',minimum-scale=1';scrollTo(0,0);setTimeout(()=>{m.content=v;dispatchEvent(new Event('resize'))},80)},350))}
 }
 </script>
@@ -15,7 +15,7 @@ addEventListener('orientationchange',()=>setTimeout(()=>{m.content=v+',minimum-s
 :root{color-scheme:light;--ink:#2b0a16;--sun:#ffc94d;--cream:#fff6ea;--paper:#ffe9c4;--coral:#ff7d6b;--blush:#ffb5a3;--mint:#8fe3c0;--red:#d3203c;--soft:#6e3b45;--map:168px;--o:3px solid var(--ink);
 --fun:"Bagel Fat One","Arial Rounded MT Bold",Figtree,system-ui,sans-serif;--b:60px;--g:8px;--act:84px;--stick:124px;
 --st:max(12px,env(safe-area-inset-top));--cr:0px;--cb:0px;--sr:calc(max(12px,env(safe-area-inset-right)) + var(--cr));--sb:calc(max(16px,env(safe-area-inset-bottom)) + var(--cb));--sl:max(12px,env(safe-area-inset-left))}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;touch-action:none}#ui,#ui *{touch-action:pan-x pan-y} /* no zooming, by two taps or two fingers; panels may still scroll */
 [hidden]{display:none!important}
 html,body{height:100%}html{background:var(--ink)}
 body{margin:0;background:var(--ink);color:var(--ink);font:600 16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
@@ -24,7 +24,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 h1,h2,h3{font-family:var(--fun);font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
 h1{font-size:54px}h2{font-size:34px}h3{font-size:20px}p{margin:0}
 /* one kind of button: a fat sticker that goes down when you press it */
-button{font:800 16px/1.15 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--cream);border:var(--o);border-radius:16px;min-height:46px;min-width:46px;padding:8px 16px;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 0 var(--ink);transition:transform .08s,box-shadow .08s,background .15s}
+button{font:800 16px/1.15 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--cream);border:var(--o);border-radius:16px;min-height:46px;min-width:46px;padding:8px 16px;cursor:pointer;box-shadow:0 4px 0 var(--ink);transition:transform .08s,box-shadow .08s,background .15s}
 button:hover:not(:disabled){background:#fff}button:active:not(:disabled){transform:translateY(4px);box-shadow:0 0 0 var(--ink)}
 button:disabled{cursor:default;color:var(--soft);background:var(--paper);box-shadow:none;border-style:dashed}
 button:focus-visible{outline:4px solid #fff;outline-offset:0;box-shadow:0 0 0 7px var(--ink)}
@@ -73,7 +73,7 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 #dares .d i,.dares .d i{background:var(--mint)}#dares .x i,.dares .x i{background:#cdb3ac}
 #dares.open{display:grid;background:var(--cream);border:var(--o);border-radius:14px;padding:7px 12px 7px 7px}#dares.open span{display:block}#dares.open .x span,.dares .x span{text-decoration:line-through;color:var(--soft)}
 .dares{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.dares span{flex:1}.dares li{display:flex;gap:9px;align-items:center;font-size:15px}.dares small{flex:none;font-size:14px;font-weight:800;white-space:nowrap}
-#sys{position:absolute;top:calc(var(--st) + var(--map) + 10px);right:var(--sr);width:max(var(--map),100px);display:flex;justify-content:center;gap:8px}
+#sys{position:absolute;top:calc(var(--st) + var(--map) + 10px);right:var(--sr);width:max(var(--map),100px);display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
 #sys button{padding:0;width:46px;display:grid;place-items:center}
 #bag{position:absolute;left:var(--sl);bottom:var(--sb);display:flex;gap:8px}
 #bag div{display:flex;align-items:center;gap:8px;background:var(--cream);border:var(--o);border-radius:14px;padding:6px 10px;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
@@ -193,27 +193,16 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 
 /* ---------- the Sergeant's phone ---------- */
 #phone{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-#phone .scr{position:absolute;border:5px solid var(--ink);border-radius:18px;box-shadow:0 0 0 60px var(--coral);overflow:hidden}
-#phone .body{position:absolute;border:6px solid var(--ink);border-radius:44px;box-shadow:0 0 0 200vmax var(--sun)}
-#phone .edge{position:absolute;inset:0;overflow:hidden;border-radius:38px}
-#phone .bar{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--ink);color:var(--cream);font-weight:800;font-size:15px;line-height:1.2}
-#phone .bar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#phone .bar span{font-size:14px;white-space:nowrap}
-#phone .rec{flex:none;width:14px;height:14px;border-radius:50%;background:#ff5a5a}#phone .live .rec{animation:pulse 1s steps(2) infinite}
-#phone .bat{flex:none;width:30px;height:15px;border:2px solid var(--cream);border-radius:4px;padding:1px}#phone .bat i{display:block;width:100%;height:100%;background:var(--mint)}#phone .low .bat i{background:#ff5a5a}
-#phone .scan{position:absolute;inset:0;background:repeating-linear-gradient(#2b0a1624 0 2px,#2b0a1600 2px 5px)}
-#phone .keys{position:absolute;display:flex;align-items:center;justify-content:center;gap:14px;pointer-events:auto}
-#phone .keys button{display:flex;align-items:center;justify-content:center;gap:6px;height:56px;min-width:64px;padding:0 12px}#phone .keys .ic{width:28px;height:28px}#phone .keys .x{background:var(--sun)}
-#phone .ear{position:absolute;width:64px;height:110px;border:6px solid var(--ink);border-radius:50% 50% 30% 30%;background:var(--blush);box-shadow:inset 0 0 0 11px var(--coral)}
-#phone.side .keys{flex-direction:column}
-#phone .dead{position:absolute;inset:0;display:grid;place-items:center;background:#1a060d;color:#ff8f8f;font:400 26px/1.1 var(--fun);text-align:center;opacity:0}#phone .flat~.dead{opacity:1}#phone .bar{z-index:1}
-#phone.desk .scr{border-width:6px;border-radius:14px;box-shadow:0 0 0 200vmax #54232f,inset 0 0 40px #1a060d99}#phone.desk .bar em{font-style:normal;background:#ff5a5a;color:var(--ink);border-radius:6px;padding:1px 7px;font-size:14px}
-#phone .minis{position:absolute;display:flex;gap:12px;justify-content:center;pointer-events:auto}#phone .minis button{position:relative;padding:0;min-height:0;height:100%;aspect-ratio:2;border:4px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--ink)}#phone .minis canvas{position:static;display:block;width:100%;height:100%}#phone .minis i{position:absolute;inset:auto 0 0;background:#2b0a16cc;color:var(--cream);font:600 13px/1.5 Figtree,system-ui,sans-serif;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#phone.desk .keys .x{min-width:120px;font-size:18px;white-space:nowrap}@media(max-height:499px){#phone.desk .keys button{min-width:0;width:100%}#phone.desk .keys .x{min-width:0;font-size:14px;padding:0 4px}#phone.desk .keys .x .ic{display:none}}
-@media(max-width:420px){#phone .keys kbd{display:none}#phone .keys button{min-width:52px}}
 /* ---------- the last chance, and a cut as in a film ---------- */
 #last{position:fixed;left:50%;top:max(84px,13vh);transform:translateX(-50%);z-index:4;pointer-events:none;font:400 clamp(54px,11vh,104px)/1 var(--fun);color:var(--coral);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}#last[hidden],body:not(.playing) #last{display:none}
 @media(max-height:499px){#last{top:6px;font-size:46px;-webkit-text-stroke-width:7px}}@media(max-width:480px) and (orientation:portrait){#last{top:150px}}
 .blink{position:fixed;inset:0;z-index:3;background:var(--ink);pointer-events:none;animation:blink .7s ease-out forwards}@keyframes blink{0%,25%{opacity:1}100%{opacity:0}}
+/* ---------- dance, key, prison ---------- */
+body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) and (orientation:landscape){body:has(#coach:not([hidden])) #tD{display:none!important}}#tD .ic{pointer-events:none}
+#dc{position:absolute;left:0;bottom:calc(100% + 8px)}
+#belt{width:38px;height:38px;border-radius:50%;background:var(--sun);border:2.5px solid var(--ink);display:grid;place-items:center;animation:plop .35s}#belt .ic{width:22px;height:22px}
+#spy{position:absolute;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);display:flex;align-items:center;gap:12px;padding:8px 10px;background:var(--coral);border:var(--o);border-radius:22px;pointer-events:auto;text-align:center;line-height:1.15}#spy b{display:block;font:400 22px/1.1 var(--fun)}#spy button{font:400 24px/1 var(--fun);flex:none}
+.spy #bag,.spy #talk #coach,.spy.touch #btns,.spy.touch #base{display:none!important}.spy #talk,.spy.touch #talk{bottom:calc(var(--sb) + 92px)}
 /* ---------- no internet ---------- */
 #net{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:#2b0a1699;pointer-events:none}#net[hidden]{display:none}
 #net>div{pointer-events:auto;display:grid;justify-items:center;gap:8px;text-align:center;background:var(--sun);border:6px solid var(--ink);border-radius:28px;box-shadow:0 10px 0 var(--ink);padding:20px 28px 22px;max-width:440px}
@@ -257,7 +246,7 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 /* phones held sideways: the browser's own bars can leave under 300px of height */
 @media(max-height:499px) and (orientation:landscape){
 .touch #talk{bottom:var(--sb);left:calc(var(--sl) + var(--stick) + 16px);right:calc(var(--sr) + var(--b)*3 + var(--g)*2 + 12px);width:auto;transform:none}
-.touch #sys{top:var(--st);right:calc(var(--sr) + var(--map) + 10px);width:auto}
+.touch #sys{top:var(--st);right:calc(var(--sr) + var(--map) + 10px);width:100px}
 .job #sys{display:none}.job #talk,.job.touch #talk{left:var(--sl);right:calc(var(--jobw,320px) + 24px);bottom:calc(var(--sb) + 62px);transform:none;width:auto}
 .touch:not(.job) #tag{max-width:calc(100% - var(--map) - 124px);grid-template-columns:minmax(0,auto) auto;align-items:center}#got{grid-column:1/-1}
 #obj b,#obj small,#state{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#obj>div{overflow:hidden}
@@ -311,9 +300,10 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 <div id="last" role="timer" aria-label="Seconds left to break out" hidden></div>
 <div id="hud">
  <div id="tag"><div id="obj"><span id="gi" aria-hidden="true"></span><div><b></b><small></small></div><span id="way" hidden></span></div><div id="state" role="status" data-s="0"></div>
-  <div id="got"><div id="slots" role="img" hidden></div><ul id="dares" aria-label="Dares" hidden></ul></div></div>
- <div id="sys"><button id="bP" aria-label="Pause"></button><button id="bM" aria-label="Sound" aria-pressed="true"></button></div>
- <div id="bag"><div id="tc"></div><div id="sc"></div><div id="cc" hidden></div><div id="kc" hidden></div></div>
+  <div id="got"><div id="slots" role="img" hidden></div><i id="belt" role="img" hidden></i><ul id="dares" aria-label="Dares" hidden></ul></div></div>
+ <div id="sys"><button id="bP" aria-label="Pause"></button><button id="bM" aria-label="Sound" aria-pressed="true"></button><button id="tD" aria-label="Dance"></button></div>
+ <div id="bag"><div id="tc"></div><div id="sc"></div><div id="cc" hidden></div><div id="kc" hidden></div><div id="dc"></div></div>
+ <div id="spy" hidden><button data-w="-1" aria-label="Previous friend">&lt;</button><p><b>You are in prison</b><span></span></p><button data-w="1" aria-label="Next friend">&gt;</button></div>
  <button id="leave"></button>
  <div id="talk"><div id="say" role="status" hidden></div><div id="coach" aria-live="polite" hidden></div></div>
 </div>
@@ -332,18 +322,19 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('load').remove();document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=577c7899"></script>
-<script src="js/maps.js?v=577c7899"></script>
-<script src="js/core.js?v=577c7899"></script>
-<script src="js/party.js?v=577c7899"></script><script src="js/replay.js?v=577c7899"></script>
-<script src="js/fun.js?v=577c7899"></script>
+<script src="js/art.js?v=8b781d77"></script>
+<script src="js/maps.js?v=8b781d77"></script>
+<script src="js/core.js?v=8b781d77"></script>
+<script src="js/party.js?v=8b781d77"></script><script src="js/replay.js?v=8b781d77"></script>
+<script src="js/fun.js?v=8b781d77"></script>
 <script>document.querySelector("#load b").textContent=MH.fun?.line("loading",Date.now()%997)||"Ironing the ears..."</script>
-<script src="js/minigames.js?v=577c7899"></script>
-<script src="js/world.js?v=577c7899"></script>
-<script src="js/actors.js?v=577c7899"></script>
-<script src="js/audio.js?v=577c7899"></script>
-<script src="js/ui.js?v=577c7899"></script>
-<script src="js/net.js?v=577c7899"></script>
-<script src="js/team.js?v=577c7899"></script>
-<script src="js/main.js?v=577c7899"></script>
+<script src="js/minigames.js?v=8b781d77"></script>
+<script src="js/world.js?v=8b781d77"></script>
+<script src="js/actors.js?v=8b781d77"></script>
+<script src="js/audio.js?v=8b781d77"></script>
+<script src="js/cctv.js?v=8b781d77"></script>
+<script src="js/ui.js?v=8b781d77"></script>
+<script src="js/net.js?v=8b781d77"></script>
+<script src="js/team.js?v=8b781d77"></script>
+<script src="js/main.js?v=8b781d77"></script>
 </body></html>

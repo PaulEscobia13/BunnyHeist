@@ -838,6 +838,34 @@ function dummy(kind, score, seed) {
   return group(dums[k] || (dums[k] = (kind === 's' ? potato : sock)(q, s)), 'dummy');
 }
 
+/* ---------- the clay clone of a relic, in numbers: world.js builds it, and the clay game takes its outline from here ---------- */
+const TRIM = [[.44, [.62, .3, .34, .95, 1]], [.39, [1, .85, .62, .45, .28]], [.52, [.92, .86, .88, 1, .8]], [.42, [.8, .3, .92, 1, .7]]]; // the trinkets: widest radius for a height of 1, then five bands from foot to top
+const outline = (kind, seed, prize) => { // [[radius, height]...] for a height of 1
+  if (kind === 's') { const [m, r] = TRIM[prize ? 2 : norm(seed) % 4]; return [[r[0] * m, 0]].concat(r.map((v, i) => [v * m, .1 + i * .2]), [[r[4] * m * .85, 1]]); }
+  const s = norm(seed), a = PROF[(s * 5 + Math.floor(s / 6)) % PROF.length], h = a[a.length - 1][1]; return a.map(p => [p[0] / h, p[1] / h]);
+};
+const wide = (a, y) => { let i = 1; while (i < a.length - 1 && a[i][1] < y) i++; const p = a[i - 1], q = a[i]; return p[0] + (q[0] - p[0]) * Math.min(1, Math.max(0, (y - p[1]) / (q[1] - p[1]))); };
+const cloneShape = (kind, seed, prize) => { const a = outline(kind, seed, prize), m = Math.max(...a.map(p => p[0])); return { r: [.1, .3, .5, .7, .9].map(y => wide(a, y) / m) }; };
+// the piece itself, shared and cached: the worse the score, the more it leans, sags, bulges and shows bare clay. Same size and origin as vase, trinket and regent
+const clones = {}, clayM = once(() => std('#b8785a', .92, 0, .1));
+function clone(kind, seed, score, prize) {
+  const s = norm(seed), q = Math.round(Math.max(0, Math.min(1, +score || 0)) * 5) / 5, K = kind === 's' ? prize ? 'p' : 's' : 'v', key = [K, s % 180, q].join('|');
+  if (!clones[key]) {
+    const from = K === 'v' ? vase(s) : K === 'p' ? regent() : make(TRINK, 'trinket', s), j = .03 + .97 * (1 - q), r = rng(s % 180 * 13 + 7), b = r() * TAU, f = [r() * TAU, r() * TAU]; let H = 0;
+    for (const o of from.children) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) H = Math.max(H, a.getY(i)); }
+    const bend = g => { const a = g.attributes.position; for (let i = 0; i < a.count; i++) {
+      const x = a.getX(i), y = a.getY(i), z = a.getZ(i), u = Math.max(0, y / H), t = Math.atan2(z, x), k = 1 + j * (.13 * Math.sin(t * 2 + u * 7 + f[0]) + .1 * Math.sin(t * 3 - u * 11 + f[1]) + .26 * Math.exp(-Math.pow((u - .16) / .16, 2))), l = j * j * .42 * H * Math.pow(u, 1.5), w = j * .07 * H * Math.sin(u * 6 + f[1]) * u;
+      a.setXYZ(i, x * k + Math.cos(b) * l - Math.sin(b) * w, y * (1 - .17 * j) + j * .05 * H * u * Math.sin(t + f[0]), z * k + Math.sin(b) * l + Math.cos(b) * w); } g.computeVertexNormals(); return g; };
+    const parts = from.children.map(o => { const g = bend(o.geometry.clone()), n = g.attributes.normal, p = g.attributes.position, seen = {}; // vertices in one place share a normal where the lathe closes
+      if (K === 'v') { for (let i = 0; i < p.count; i++) { const id = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 2e4)).join(), e = seen[id] = seen[id] || [0, 0, 0, []]; e[0] += n.getX(i); e[1] += n.getY(i); e[2] += n.getZ(i); e[3].push(i); } for (const id in seen) { const e = seen[id], l = Math.hypot(e[0], e[1], e[2]) || 1; if (e[3].length > 1) for (const i of e[3]) n.setXYZ(i, e[0] / l, e[1] / l, e[2] / l); } }
+      return [g, q < .3 ? clayM() : o.material]; });
+    const n = Math.round((1 - q) * 10), B = Build(); // dabs of clay that the paint did not reach, each on a real spot of the surface
+    for (let i = 0; i < n; i++) { const p = from.children[i % from.children.length].geometry.attributes.position, v = Math.floor(r() * p.count), z = H * (.04 + r() * .05); B.add(sball(), 'potato', p.getX(v), Math.max(H * .03, p.getY(v)), p.getZ(v), 0, -Math.atan2(p.getZ(v), p.getX(v)), 0, H * .03, z, z); }
+    if (n) for (const [g] of B.done()) parts.push([bend(g), clayM()]); clones[key] = parts;
+  }
+  return group(clones[key], 'clone');
+}
+
 /* ---------- tileable surfaces, one map tile per repeat ---------- */
 const wallC = () => {
   const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(3); g.fillStyle = '#e2705c'; g.fillRect(0, 0, S, S);
@@ -875,7 +903,7 @@ const tilesC = () => { const S = 128, c = canvas(S, S), g = c.getContext('2d'), 
 const SURF = { stone: ashlarC, slab: slabC, herring: herringC, check: checkC, damask: damaskC, glyph: glyphC, tiles: tilesC }, surfT = {};
 
 MH.art = {
-  paint, copyShapes, fake, drawing, aspect, dummy, title: s => ref(Math.abs(Math.floor(s || 0))).work[0], works: WORKS.length,
+  paint, copyShapes, fake, drawing, aspect, dummy, clone, cloneShape, title: s => ref(Math.abs(Math.floor(s || 0))).work[0], works: WORKS.length,
   sculpture: k => make(SCULPT, 'sculpture', k), trinket: s => make(TRINK, 'trinket', s), vase, mats: M, env,
   wallTex: once(() => tex(wallC(), true)), floorTex: once(() => tex(floorC(), true)), rugTex: once(() => tex(rugC(), true)),
   statue, regent, surface: k => surfT[k] || (surfT[k] = tex(SURF[k](), true)), masters: MASTERS.length

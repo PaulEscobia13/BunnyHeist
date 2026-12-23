@@ -167,7 +167,7 @@ function snap(m){
 // Start from what the server says and play the inputs it has not used yet on top.
 function reconcile(q,v,ack){
   const me=v.me,e=self(v),was=q.own;while(q.pend.length&&q.pend[0].seq<=ack)q.pend.shift();
-  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,slow:me.load!==null&&me.load!==undefined?P().JAIL.slow:1,stuck:!!(me.isLocked||me.desk||me.stun||me.job||me.hold),busy:!!(e&&e.stage)};
+  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,over:!!me.over,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,slow:me.load!==null&&me.load!==undefined?P().JAIL.slow:1,stuck:!!(me.isLocked||me.desk||me.stun||me.job||me.hold&&me.hold.type!=='snatch'),busy:!!(e&&e.stage)};
   if(e&&e.up){let d=1;for(const c of v.W.plinths){const k=Math.hypot(c.x-o.x,c.z-o.z);if(k<d){d=k;o.on=c}}}
   if(!was){q.prev={x:o.x,z:o.z,a:o.a,air:o.air};for(const p of q.pend)walk(q,o,p);return}
   for(const p of q.pend)walk(q,o,p);
@@ -222,7 +222,8 @@ function view(){
     if(!d){o.x=g.x;o.z=g.z;o.y=g.y;o.a=g.a;o.air=g.air;o.k=g.k;continue}
     const k=Math.min(1,f);o.x=g.x+(d.x-g.x)*f;o.z=g.z+(d.z-g.z)*f;o.y=g.y+(d.y-g.y)*k;o.air=g.air+(d.air-g.air)*k;o.a=g.a+adiff(g.a,d.a)*k;o.k=d.k<g.k?d.k:g.k+(d.k-g.k)*k}
   if(q.own){const o=q.own,p=q.prev,f=clamp(q.acc/DT,0,1),k=Math.exp(-dt*12),e=self(v);q.ox*=k;q.oz*=k;q.oy*=k;
-    me.x=p.x+(o.x-p.x)*f+q.ox;me.z=p.z+(o.z-p.z)*f+q.oz;me.a=p.a+adiff(p.a,o.a)*f;me.y=MH.core.floorY(v.W,me.x,me.z);me.air=Math.max(0,p.air+(o.air-p.air)*f+q.oy);if(me.air<.004)me.air=0;if(me.cd){me.cd.whistle=Math.max(0,me.cd.whistle-dt);me.cd.phone=Math.max(0,me.cd.phone-dt)} // so that buttons refill evenly
+    me.x=p.x+(o.x-p.x)*f+q.ox;me.z=p.z+(o.z-p.z)*f+q.oz;me.a=p.a+adiff(p.a,o.a)*f;me.y=MH.core.floorY(v.W,me.x,me.z);{const y0=MH.core.floorY(v.W,p.x,p.z),y1=MH.core.floorY(v.W,o.x,o.z);me.air=o.air>0||p.air>0?Math.max(0,y0+p.air+(y1+o.air-y0-p.air)*f+q.oy-me.y):Math.max(0,q.oy)} // the height above the floor below: no jerk where the floor drops
+    if(me.air<.004)me.air=0;if(me.cd){me.cd.whistle=Math.max(0,me.cd.whistle-dt);me.cd.phone=Math.max(0,me.cd.phone-dt)} // so that buttons refill evenly
     
     if(e){e.air=me.air;e.x=me.x;e.z=me.z;e.a=me.a;e.speed=o.speed;e.y=me.y+(o.on?MH.PLINTH:0);if(!o.busy&&!o.stuck&&e.stage&&o.speed>.3){e.stage=0;e.st='idle'}}}
   // Whoever is over a shoulder is exactly where that shoulder is.

@@ -66,13 +66,13 @@ function count(r){const m=r.players.find(p=>p.pid===N.me)||{},th=r.players.filte
   const rows=[[`Thieves caught: ${c}`,Math.min(c,th.length*2)*100],[`Fakes found: ${f}`,Math.min(f,8)*25],[m.wrong?`Visitors blamed: ${m.wrong}`:'Never blamed a visitor',won&&clean?100:0],[won?'The museum is safe':'The thieves got away',won?150:0]],sum=rows.reduce((n,q)=>n+q[1],0);
   return{won,stars:won?1+(clean?1:0)+(few?1:0):0,rows,sum,thieves:th,me:m,few,clean}}
 function aloneHTML(){const t=tally,a=(MH.fun&&MH.fun.awards?MH.fun.awards(res):[]).find(q=>q.pid===N.me);
-  const why={escape:`They drove off with ${res.stashed} points of loot. Next time, whistle sooner.`,locked:`Every thief is in ${jailMap()?'jail':'the broom cupboard'}. Good job, Sergeant!`,time:`Closing time. Only ${res.stashed} of ${res.quota} points of loot got out.`}[res.why]||'',tip=!t.won?'':!t.me.right?'Whistle at a thief to get more stars.':!t.clean?'Blame no visitor to get one more star.':!t.few?'Lose less than half of the loot to get one more star.':'';
+  const why={escape:`They drove off with ${res.stashed} points of loot. Next time, whistle sooner.`,caught:'Every thief is in prison. Good job, Sergeant!',locked:`Every thief is in ${jailMap()?'jail':'the broom cupboard'}. Good job, Sergeant!`,time:`Closing time. Only ${res.stashed} of ${res.quota} points of loot got out.`}[res.why]||'',tip=!t.won?'':!t.me.right?'Whistle at a thief to get more stars.':!t.clean?'Blame no visitor to get one more star.':!t.few?'Lose less than half of the loot to get one more star.':'';
   return`<div class="tally"><div>${K.stars(t.stars)}<p class="quip">${why}</p>${a?`<p class="rank">${esc(a.title)}</p>`:''}</div><div><dl class="sum">${t.rows.map(([n,c])=>`<dt>${n}</dt><dd>${c}</dd>`).join('')}<dt class="t">Coins</dt><dd class="t">${t.sum}</dd></dl>${tip?`<p>${tip}</p>`:''}</div></div>
 <ul class="who" aria-label="The thieves">${t.thieves.map(p=>`<li class="${p.caught?'on':''}">${ic(p.caught?'key':'run')}<b>${esc(p.name)}</b><small>${p.caught?`Caught ${p.caught===1?'once':p.caught+' times'}`:'Never caught'}, took ${p.stole}</small></li>`).join('')}</ul>
 <div class="row"><button data-m="again" class="go">Play again</button><button data-m="home">Menu</button></div>`}
 const jailMap=()=>{const L=MH.LEVELS[res&&res.level!==undefined?res.level:level];return!!(L&&L.jail)};
 function resultHTML(){if(res&&solo())return aloneHTML();if(!res)return`<p>You were away when it finished.</p><div class="row"><button data-m="room" class="go">Back to the room</button><button data-m="leave">Leave room</button></div>`;
-  const mine=res.players.find(p=>p.pid===N.me),why={escape:`They threw ${res.stashed} points of loot in the van and drove off. They needed ${res.quota}.`,locked:`Every thief ended up in ${jailMap()?'jail':'the broom cupboard'}.`,time:`Closing time. ${res.stashed} of ${res.quota} points of loot made it to the van.`,left:mine&&mine.won?'The other side went home, so you win.':res.winner==='thieves'?'No Sergeant is left, so the museum is theirs.':'All the thieves went home.'}[res.why]||'';
+  const mine=res.players.find(p=>p.pid===N.me),why={escape:`They threw ${res.stashed} points of loot in the van and drove off. They needed ${res.quota}.`,caught:'Every thief ended up in prison.',locked:`Every thief ended up in ${jailMap()?'jail':'the broom cupboard'}.`,time:`Closing time. ${res.stashed} of ${res.quota} points of loot made it to the van.`,left:mine&&mine.won?'The other side went home, so you win.':res.winner==='thieves'?'No Sergeant is left, so the museum is theirs.':'All the thieves went home.'}[res.why]||'';
   const looks=new Map(((res.reveal&&res.reveal.looks)||[]).map(l=>[l.pid,(l.looks||[]).slice(-1)[0]])),was=p=>{const l=p.role==='thief'&&looks.get(p.pid),w=l&&(typeof l.who==='number'?P.WHO[l.who]:l.who);return l?`<span class="was">${K.face(w)}was ${esc(bunny(w).name)}</span>`:''};
   const fun=new Map((MH.fun&&MH.fun.awards?MH.fun.awards(res):[]).map(a=>[a.pid,a])),did=p=>p.left?'<small>Went home early</small>':fun.has(p.pid)?`<span class="aw">${esc(fun.get(p.pid).title)}</span><small>${esc(fun.get(p.pid).why)}</small>`:'<small>'+(p.role==='thief'?`${p.stole} taken, ${p.caught?`${jailMap()?'in jail':'caught'} ${p.caught===1?'once':p.caught+' times'}`:'never caught'}`:`${p.right} caught, ${p.found} ${p.found===1?'copy':'copies'} found`)+'</small>';
   return`<p>${mine?`<b>${mine.won?'You won':'You lost'} as ${ROLE[mine.role]}.</b> `:''}${why}</p><ul class="who res">${res.players.slice().sort((a,b)=>(a.role<b.role?1:-1)).map(p=>`<li class="${p.won?'on':''}"><i class="r ${p.role}">${ROLE[p.role]}</i><b>${esc(p.name)}${p.pid===N.me?' (you)':''}</b>${was(p)}${did(p)}</li>`).join('')}</ul>
@@ -95,7 +95,7 @@ function back(){if(H.live()){pause();return true}if(!screen)return false;drawn='
 function pause(){if(solo()){N.pause(true);return K.dialog('Everybody freeze!',`<p>You are the <b>Sergeant</b>. ${view?`${view.thieves} ${view.thieves===1?'thief hides':'thieves hide'} among the visitors, and there are ${clock(view.left)} left.`:''} Nothing moves until you come back.</p><div class="row"><button class="go" data-m="resume">Keep going</button><button data-m="again">Start again</button><button data-m="home">Menu</button>${K.fullBtn()}</div><div class="sheet">${controls('sergeant')}</div>`)}
   K.dialog('The museum carries on',`<p>This is a live round, so nobody waits. You are ${view&&view.me?'a <b>'+ROLE[view.me.role]+'</b>':'playing'}.</p><div class="row"><button class="go" data-m="resume">Back to the round</button><button data-m="leave">Leave the round</button>${K.fullBtn()}</div>${controls()}`)}
 function controls(r){r=r||(view&&view.me?view.me.role:'thief');const t=K.touch,k=s=>`<kbd class="${t?'b':''}">${s}</kbd>`,A=t?'Act':'E',one=r==='sergeant'?['Whistle at the marked bunny','Whistle']:['Do what visitors do','Blend'];
-  const L=[[t?k('Stick'):k('W')+k('A')+k('S')+k('D'),'Stroll, like a visitor'],[k(t?'Run':'Shift'),'Run. Visitors never do'],[k(t?'Jump':'Space'),r==='sergeant'?'Jump. Hold it to keep hopping':'Jump. Visitors never do that either'],[k(A),r==='sergeant'?'Inspect art, knock, throw a thief in jail':'Steal, photo, sketch, swap, throw, free'],[k(t?one[1]:'F'),one[0]]];if(r==='sergeant')L.push([k(t?'Cameras':'C'),'Watch any room on your phone']);if(!t&&r!=='sergeant')L.push([k('X'),'Back out of a stealing game']);if(!t)L.push(solo()||!view?[k('P')+k('R')+k('M'),'Pause, restart, sound']:[k('P')+k('M'),'Pause, sound']);
+  const L=[[t?k('Stick'):k('W')+k('A')+k('S')+k('D'),'Stroll, like a visitor'],[k(t?'Run':'Shift'),'Run. Visitors never do'],[k(t?'Jump':'Space'),r==='sergeant'?'Jump. Hold it to keep hopping':'Jump. Visitors never do that either'],[k(A),r==='sergeant'?'Inspect art, knock, throw a thief in jail':'Steal, photo, sketch, swap, throw, free'],[k(t?one[1]:'F'),one[0]]];if(r==='sergeant')L.push([k(t?'Cameras':'C'),'Watch any room on your phone']);L.push([k(t?'Dance':'B'),'Dance. For no reason']);if(!t&&r!=='sergeant')L.push([k('X'),'Back out of a stealing game']);if(!t)L.push(solo()||!view?[k('P')+k('R')+k('M'),'Pause, restart, sound']:[k('P')+k('M'),'Pause, sound']);
   return`<dl class="ctl">${L.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`}
 
 // ---------- a live round ----------
@@ -104,11 +104,14 @@ const ent=()=>view.ents.find(e=>e.id===view.me.eid),pname=pid=>pid===N.me?'You':
 function begin(v){ // the first view of a round is here: build the place
   view=v;W=v.W;sent=null;mark=null;tip=tipKey='';tipT=0;introT=7;lastSay=0;learnt();myRole=v.me.role;screen=null;drawn='';res=null;W.job=null;W.marks={dots:[],people:[],rim:[]};W.rings.length=0;W.clouds.length=0;
   shut=false;H.enter(W,v.me.a);place();K.show();hint(true)}
-function place(){const m=view.me,e=ent(),p=W.p;p.x=m.x;p.z=m.z;p.a=m.a;p.y=e?e.y:C.floorY(W,m.x,m.z);p.speed=e?e.speed:0;p.held=m.held==='jailed'?'cell':m.held||null;if(m.held){const g=m.held==='carried'&&view.ents.find(q=>q.carry===m.eid)||e;if(g){p.x=g.x;p.z=g.z;p.y=g.y;p.a=g.a;p.speed=m.held==='carried'?g.speed:0}}
+function place(){const m=view.me,e=ent(),p=W.p;p.x=m.x;p.z=m.z;p.a=m.a;p.y=e?e.y:C.floorY(W,m.x,m.z);p.speed=e?e.speed:0;p.held=m.held==='jailed'?'cell':m.held||null;p.dance=e&&e.st==='dance'?1:0;
+  if(m.prison){const f=friend();p.held=f?null:'cell';const q=f||view.jail||e||m;p.x=q.x;p.z=q.z;p.y=q.y;p.speed=f?f.speed:0;if(f){p.a=f.a;p.air=f.air||0;p.vy=0}}
+  else if(m.held){const g=m.held==='carried'&&view.ents.find(q=>q.carry===m.eid)||e;if(g){p.x=g.x;p.z=g.z;p.y=g.y;p.a=g.a;p.speed=m.held==='carried'?g.speed:0}}
   else if(m.isLocked){const[sx,sz]=wall();p.x=view.cup.x-sx*.5;p.z=view.cup.z-sz*.5;if(!shut)H.face(Math.atan2(sz,sx)||0)}shut=m.isLocked;p.sneak=false;p.pose=false;p.air=m.air||0;p.vy=m.vy||0;p.bag=m.bag;p.stall=m.stall===null?null:view.stalls[m.stall]||null;W.photo=m.photo;W.sketch=m.sketch;W.rope=m.role==='thief'&&m.rope}
 let shut=false; // locked in: watch the cupboard from outside
 const shouts=new Map(); // who shouts what
 const wall=()=>[[1,0],[-1,0],[0,1],[0,-1]].find(([x,z])=>C.solid(W,Math.floor(view.cup.x)+x,Math.floor(view.cup.z)+z))||[1,0];
+const friend=()=>view.me.prison&&view.me.watch!==null&&view.me.watch!==undefined&&view.ents.find(e=>e.id===view.me.watch)||null;
 const LOOKS={idle:null,sit:'sit'};
 function makeRig(){ // every bunny in the building, plus baskets, cupboard and paint prints
   const T=THREE,group=new T.Group(),figs=new Map(),junk=[],own=o=>{junk.push(o);return o},f=(x,z)=>C.floorY(W,x,z);
@@ -126,11 +129,11 @@ function makeRig(){ // every bunny in the building, plus baskets, cupboard and p
   return{group,sync(_,dt,t){
       const on=new Set();
       for(const e of view.ents){const key=e.id+'/'+e.who+'/'+e.hue+'/'+e.sgt;on.add(key);let o=figs.get(key);
-        if(!o){const h=HUE[e.hue]||HUE[0];o={q:{},f:MH.actors.figure(e.sgt?'sergeant':'bunny',e.who,e.sgt?{floor:f}:{floor:f,outfit:{seed:e.who+e.hue,neck:'scarf',scarf:h[1],bag:'none'}})};figs.set(key,o);group.add(o.f.group)}
+        if(!o){const h=HUE[e.hue]||HUE[0];o={q:{},f:MH.actors.figure(e.sgt?'sergeant':'bunny',e.who,e.sgt?{floor:f,W}:{floor:f,outfit:{seed:e.who+e.hue,neck:'scarf',scarf:h[1],bag:'none'}})};figs.set(key,o);group.add(o.f.group)}
         const a=o.q;a.x=e.x;a.z=e.z;a.y=e.y;a.a=e.a;a.speed=e.speed;a.act=e.st in LOOKS?LOOKS[e.st]:e.st;a.pose=e.st==='pose';a.own=e.id===view.me.eid;if(a.act==='stall'){const s=a.own&&view.stalls[view.me.stall]||view.stalls.find(s=>hyp(s,e)<1.2);if(s)a.a=Math.atan2(s.dz,s.dx)} // on the seat, facing the door
         a.phone=e.st==='phone';a.air=e.air;a.food=e.food;a.carry=e.sgt?e.carry:e.tote;
         const g=e.st==='carried'&&view.ents.find(q=>q.carry===e.id);if(g){a.x=g.x;a.z=g.z;a.y=g.y;a.a=g.a}
-        a.k=e.k||0;
+        a.k=e.k||0;if(e.sgt){a.key=e.key;a.torch=!!(view.power&&!view.power.on)}
         o.f.sync(a,dt,t)}
       for(const [k,o] of figs)if(!on.has(k)){group.remove(o.f.group);o.f.dispose();figs.delete(k)}
       const thief=view.me.role==='thief',lk=view.roster.some(r=>r.kind==='locked');for(const h of halos)h.visible=thief;ring.opacity=view.me.carry!==null?.55+.3*Math.sin(t*4):.3;
@@ -140,14 +143,14 @@ function makeRig(){ // every bunny in the building, plus baskets, cupboard and p
 
 function tick(input,yaw,dt){ // main.js calls this every frame of a round, before it draws
   if(!view)return;const v=N.view();if(!v)return;view=v;const m=v.me,run=input.sneak,k=run?1:P.STROLL;
-  const still=m.phone!==null;N.send({mx:still?0:input.mx*k,mz:still?0:input.mz*k,a:yaw,sneak:false});place();
+  const still=m.phone!==null||!!m.prison;W.alerts=view.alerts||[];W.elec=view.power||null;N.send({mx:still?0:input.mx*k,mz:still?0:input.mz*k,a:yaw,sneak:false});place();
   for(let i=W.rings.length;i--;)if((W.rings[i].t+=dt*1.3)>1)W.rings.splice(i,1);for(let i=W.clouds.length;i--;)if((W.clouds[i].t-=dt)<=0)W.clouds.splice(i,1);
   if(!m.job)sent=null; // stealing games: the server says when one starts, main.js runs it
-  const key=m.job?m.job.id+m.job.step+(m.job.step==='jail'?m.job.seed:''):null;
+  const key=m.job?m.job.id+m.job.step+(m.job.step==='jail'?m.job.seed:'')+(m.job.id===null?'!':''):null;
   if(!key||key===sent){if(W.job)W.job=null}
-  else if(!W.job||W.job.key!==key){const j=m.job;W.job={key,id:j.id,step:j.step,seed:j.seed,ease:j.ease,at:performance.now()-j.t*1000,photo:photoQ,...mine(j),game:{jail:'jailbreak',copy:'copycat',photo:'snap',sketch:'sketch',cut:'cut'}[j.step]||(j.k==='S'?'dial':MH.games.pick(view.loot[j.id]))}}
-  mark=m.role==='sergeant'&&m.whistles>0&&m.stall===null&&m.phone===null&&!num(m.load)?target(yaw):null}
-const QUICK={jail:P.JAIL?P.JAIL.least:8,grab:2,copy:3,take:2.5,photo:1.5,sketch:2,cut:2.5};
+  else if(!W.job||W.job.key!==key){const j=m.job;W.job={key,id:j.id,step:j.step,seed:j.seed,ease:j.ease,at:performance.now()-j.t*1000,photo:photoQ,...mine(j),game:{jail:'jailbreak',mould:'clay',wires:'wires',fuses:'fuses',copy:'copycat',photo:'snap',sketch:'sketch',cut:'cut'}[j.step]||(j.k==='S'?'dial':MH.games.pick(view.loot[j.id]))}}
+  mark=m.role==='sergeant'&&m.whistles>0&&m.stall===null&&m.phone===null&&!num(m.load)&&!m.prison?target(yaw):null}
+const QUICK={mould:4,wires:3,fuses:3,jail:P.JAIL?P.JAIL.least:8,grab:2,copy:3,take:2.5,photo:1.5,sketch:2,cut:2.5};
 // the drawing for a swap: the one just made here, or after a reload the one the server kept
 function mine(j){const k=view.me.sketch,d=drew.seed===j.seed?drew:{picks:[],tilt:0};return{picks:d.picks,tilt:d.tilt,draw:j.step==='cut'?k&&k.draw||d.draw:undefined}}
 let wasIn=false;const lastBox=()=>document.getElementById('last');
@@ -169,16 +172,18 @@ function blend(){const m=view.me,e=ent();if(!e)return null;if(['gaze','sit','pos
   if(view.loot.some(l=>hyp(faceOf(l),m)<3.2&&can(m,faceOf(l))))return['gaze','Admire'];
   if(view.ents.some(q=>q!==e&&!q.sgt&&q.speed<.3&&hyp(q,m)<2.1))return['chat','Chat'];return['sit','Sit']}
 function doBlend(){const b=blend();if(b&&!view.me.isLocked)N.action({type:b[0]})}
-function act(){if(view)N.action({type:'act'})}
-function first(){if(!view)return;const m=view.me;if(m.held&&!W.job)return N.action({type:'shout'});if(m.isLocked)return;if(num(m.load))return tell('Your paws are full of bunny. Find the jail!');if(m.role==='thief')return doBlend();
+function dance(){if(view&&!view.me.isLocked&&!view.me.job)N.action({type:'dance'})}
+function watch(d){if(view&&view.me.prison)N.action({type:'watch',dir:d})}
+function act(){if(view&&view.me.prison)return watch(1);if(view)N.action({type:'act'})}
+function first(){if(!view)return;const m=view.me;if(m.prison)return watch(1);if(m.held&&!W.job)return N.action({type:'shout'});if(m.isLocked)return;if(num(m.load))return tell('Your paws are full of bunny. Find the jail!');if(m.role==='thief')return doBlend();
   if(m.stall!==null)return tell('Not in here. Everybody would know.');if(m.whistles<1)return tell('No whistles left. Find a copy to earn one back.');if(m.cool>0)return;if(!mark)return tell('Get closer to a visitor first.');N.action({type:'whistle',id:mark.id})}
 function second(){}
 // the Sergeant's phone: any room, from anywhere, but he stands still and sees nothing round himself
 const cams=()=>W&&W.cctv||[];
-function phone(){const i=view&&view.me.phone;const c=i===null||i===undefined?null:cams()[i];return c?{i,x:c.x,z:c.z,y:c.y,a:c.a,desk:!!view.me.desk,list:cams().map(q=>q.n)}:null}
-let lastCam=0;const LOWBAT=()=>W.desk?'Low battery! There is a chair in the Security room.':'Low battery! It charges in your pocket.';
+function phone(){const i=view&&view.me.phone;const c=i===null||i===undefined?null:cams()[i];return c?{i,x:c.x,z:c.z,y:c.y,a:c.a,desk:!!view.me.desk,alerts:view.alerts||[],power:!view.power||view.power.on!==false,battery:view.me.desk?null:battery()}:null}
+let lastCam=0,camAt=0;const battery=()=>Math.max(0,1-(performance.now()-camAt)/1000/12);const LOWBAT=()=>W.desk?'Low battery! There is a chair in the Security room.':'Low battery! It charges in your pocket.';
 function togglePhone(){if(!view||view.me.role!=='sergeant'||W.job||!cams().length)return;const on=phone();if(on)lastCam=on.i;if(on&&on.desk)return N.action({type:'act'}); // get up
-  if(!on&&view.me.cd&&view.me.cd.phone>0)return tell(LOWBAT());N.action(on?{type:'phone'}:{type:'phone',cam:lastCam%cams().length})}
+  if(!on&&view.me.cd&&view.me.cd.phone>0)return tell(LOWBAT());if(!on)camAt=performance.now();N.action(on?{type:'phone'}:{type:'phone',cam:lastCam%cams().length})}
 function nextCam(d){const p=phone();if(!p)return;const n=cams().length;lastCam=d>=100?(d-100)%n:(p.i+d+n)%n; // 100 and more: that camera exactly
   N.action({type:'phone',cam:lastCam})}
 function jump(){if(view&&!view.me.isLocked&&!W.job)N.action({type:'jump'})}
@@ -206,6 +211,12 @@ function news(e){if(!view||!H.live())return;const mine=e.pid===N.me||e.by===N.me
     case'rope':if(e.down){sfx('win');tell('That is enough loot. One of you must climb the rope.')}else tell('Somebody is on the rope!');break;
     case'jailed':{const v=pname(e.pid);sfx('clang');if(e.pid===N.me){H.shake();K.pop('','Clonk!',MH.fun.line('jailed',jokes++))}else tell(`${pname(e.by)} threw ${v} in jail.`);break}
     case'wriggle':sfx('pop');if(e.pid===N.me)K.pop('good','Wriggle!','You are free. Run!');else tell(e.by===N.me?'They wriggled free! Next time, walk faster.':`${pname(e.pid)} wriggled free.`);break;
+    case'alert':alarm=1.3;sfx('alert');break;
+    case'taped':sfx('tape');if(thief)tell('A guard put caution tape on some art.');break;
+    case'power':sfx(e.on?'poweron':'poweroff');K.pop(e.on?'':thief?'good':'bad',e.on?'Ding!':'Zap!',e.on?'The lights are back':'Lights out');if(!e.on)tell(thief?'Dark! The cameras are blind.':'Somebody cut the power. Fix it!');break;
+    case'snatched':sfx('jingle');K.pop('good','Swipe!','You have the jail key');break;
+    case'gotkey':sfx('jingle');tell('A new key. Hold on to this one.');break;
+    case'prison':sfx(e.pid===N.me?'prison':'clang');if(e.pid===N.me)K.pop('bad','Prison!','No way out this time');else tell(`${pname(e.pid)} is in prison for the rest of the round.`);break;
     case'last':sfx('spot');tell(thief?'All of you are in jail. Break out now, or it is over!':'All thieves are in jail. Guard the door!');break;
     case'shout':sfx('hoo');shouts.set(e.e,{t:performance.now(),s:MH.fun.line('shout',e.k)});break;
     case'freed':sfx('door');if(!view.jail){tell(thief?'Out of the cupboard, in new clothes.':'A thief got out of the cupboard, in new clothes.');break}
@@ -215,7 +226,7 @@ function news(e){if(!view||!H.live())return;const mine=e.pid===N.me||e.by===N.me
     case'late':sfx('miss');tell('A friend already swapped that one.');break;
     case'clean':sfx('click');tell('This one is genuine.');break;
     case'old':tell('Already reported.');break;
-    case'found':sfx('hoo');tell(`${mine?'A copy!':pname(e.by)+' found a copy.'} Swapped ${['moments ago','within the last minute','a while ago'][e.age]}.${e.clue?` The thief wore ${clueText({k:e.clue,v:e.v})}.`.replace('wore the same','has the same'):''}`);break;
+    case'found':sfx('hoo');tell(`${mine?'A copy!':pname(e.by)+' found a copy.'} Swapped ${['moments ago','within the last minute','a while ago'][e.age]}.${e.back?' The real one is back.':''}${e.clue?` The thief wore ${clueText({k:e.clue,v:e.v})}.`.replace('wore the same','has the same'):''}`);break;
     case'searched':sfx(e.n?'take':'step');tell(e.n?`Found ${e.n} stolen ${e.n===1?'piece':'pieces'} under the laundry.`:'Nothing but laundry.');break;
     case'raid':sfx('miss');tell(`The Sergeants emptied a basket. ${e.sum} of ${view.me.quota} points left.`);break;
 
@@ -223,8 +234,8 @@ function news(e){if(!view||!H.live())return;const mine=e.pid===N.me||e.by===N.me
     case'squeak':sfx('miss')}}
 
 // ---------- on-screen labels ----------
-const VERB={steal:'to take it',paint:'to hang a copy',photo:'to take a photo',sketch:'to sketch it',cut:'to swap it',stall:'to shut the door',van:'to throw it in',eat:'to buy a snack',knock:'to knock',stash:'to drop it in the basket',escape:'to climb the rope',throw:'to throw them in',jail:'to break out',free:'to let your friend out',pick:'to pick the lock',search:'to search the basket',inspect:'to inspect it',pose:'to pose',desk:'to watch the cameras'};
-const DOING={van:'Throwing it in',drive:'Starting the van',knock:'Knocking',stash:'Hiding it',escape:'Climbing',throw:'Throwing them in',drop:'Putting them down',free:'Opening the door',pick:'Picking the lock',search:'Searching',inspect:'Inspecting'};
+const VERB={steal:'to take it',paint:'to hang a copy',photo:'to take a photo',sketch:'to sketch it',cut:'to swap it',stall:'to shut the door',van:'to throw it in',eat:'to buy a snack',knock:'to knock',stash:'to drop it in the basket',escape:'to climb the rope',throw:'to throw them in',jail:'to break out',snatch:'to snatch the key',key:'to take a new key',free:'to let your friend out',pick:'to pick the lock',search:'to search the basket',inspect:'to inspect it',pose:'to pose',desk:'to watch the cameras'};
+const DOING={snatch:'Snatching',key:'Looking for a new key',van:'Throwing it in',drive:'Starting the van',knock:'Knocking',stash:'Hiding it',escape:'Climbing',throw:'Throwing them in',drop:'Putting them down',free:'Opening the door',pick:'Picking the lock',search:'Searching',inspect:'Inspecting'};
 const INTRO={thief:n=>['Thief',`Tonight you look like ${bunny((ent()||{}).who).name}. Act like a visitor, steal art and throw it in the van outside. Get ${n.quota} points, then drive off.`],sergeant:()=>solo()?['Sergeant',`${view.thieves} of these visitors ${view.thieves===1?'is a thief':'are thieves'}. Find fake art, see who runs or jumps, then whistle at them and carry them to jail. Catch ${view.thieves===1?'the thief':'them all'} before closing time.`]:['Sergeant','Thieves look like visitors. Find fake art, watch the cameras, then whistle at the thief and carry them to jail.']};
 // The first time alone as the Sergeant: four small lessons, one after the other, each gone when you have done it
 const LESSON=[
@@ -240,9 +251,10 @@ function teach(dt){const m=view.me;if(introT>0||lesson>3)return;if(lastAt)walked
   if(okay&&(okay-=dt)<=0){okay=lessonT=0;if(++lesson>3)store('guard','1')}}
 function hint(now){ // one line of help that follows what is going on
   const m=view.me,r=m.role;let key='',html='',t=7;const line=(i,s)=>`<span class="k">${ic(i)}</span><p>${s}</p>`;
+  if(m.prison){K.coach('','');return}
   if(introT>0){const[a,b]=INTRO[r](m);key='intro';html=`<div><p><b class="role">You are ${solo()?'the':'a'} ${a}</b></p><p>${b}</p></div>`;t=1e9}
   else if(m.held==='carried'){key='held';html=line('eye2',`A Sergeant carries you to jail. ${K.touch?'Tap Shout':'Press F'} to make a scene.`);t=1e9}
-  else if(m.held){key='cell'+(m.rust!==null);html=line('key',m.rust!==null?'You are in jail. Break out, or wait for the rusty door.':'You are in jail. Break out, or shout for a friend. They can open the door.');t=1e9}
+  else if(m.held){const n=m.tries;key='cell'+n;html=line('key',`${n===1?'Your last try! After that it is prison.':n>1?`You have ${n} tries to break out.`:'You are in jail.'} Or shout for a friend: they can open the door.`);t=1e9}
   else if(m.isLocked){key='lock'+m.pins;html=line('key',m.pins?`Locked in the broom cupboard. You have ${m.pins>1?m.pins+' hairpins':'a hairpin'}, so pick the lock.`:'Locked in the broom cupboard. A teammate can let you out.');t=1e9}
   else if(r==='thief'){
     if(m.stall!==null){key='stall';html=line('door','Door shut. Nobody can see you, but a Sergeant can knock.')}
@@ -259,27 +271,32 @@ function hint(now){ // one line of help that follows what is going on
 
   if(key==='queue')tipT=t;if(key!==tipKey){tipKey=key;tipT=t}
   K.coach(tipT>0&&!W.job?html:'',key+K.touch)}
+let alarm=0;
+function spy(m){const b=document.getElementById('spy'),on=!!m.prison;if(b.hidden===on){b.hidden=!on;document.body.classList.toggle('spy',on)}if(!on)return;const f=friend(),q=f&&m.team.find(o=>o.eid===f.id),n=m.team.filter(o=>o.state==='free').length;put(b.querySelector('span'),f?`Watching ${q?pname(q.pid):'a friend'}`:m.watch!=null?'Your friend is hiding. Shhh':'Nobody left to watch');for(const x of b.querySelectorAll('button'))x.hidden=n<2}
 function hud(w,v,dt){
   if(!view||w!==W)return;const m=view.me,el=K.el,r=m.role,T=K.touch,e=ent();introT-=dt;tipT-=dt;if(W.job||m.held||num(m.load))introT=0;teach(dt);
+  alarm-=dt;spy(m);if(r==='sergeant'){const me=e&&e.key;K.belt(me===undefined?m.key!==false:!!me,'Jail key')}else K.belt(!!m.key,'Stolen jail key');
   K.card(!!v.game,v.game&&v.game.big);hint();
-  const thieves=view.roster.filter(q=>q.kind==='locked').length;
+  const thieves=view.roster.filter(q=>q.kind==='locked'||q.kind==='prison').length;
   const goal=MH.fun&&MH.fun.teamGoal?MH.fun.teamGoal(view):null;
   const sub=`${clock(view.left)} left${r==='thief'&&m.wet>0?`, paint dries in ${Math.ceil(m.wet)}`:r==='sergeant'?`, ${m.whistles} ${m.whistles===1?'whistle':'whistles'}, ${thieves} of ${view.thieves} caught`:`, loot ${m.stashed} of ${m.quota}`}`;
   if(goal)K.goal(goal,m,v.yaw,sub);else K.set(el.os,sub);
 
-  let s=0,t='';if(r==='thief'){s=m.isLocked?2:m.heat>.55?2:m.heat>.25?1:0;t=m.held==='carried'?'Caught!':m.held?'In jail':m.isLocked?'Locked up':['Blending in','Looking shifty','Very suspicious'][s]}
+  let s=0,t='';if(r==='thief'){s=m.isLocked?2:m.heat>.55?2:m.heat>.25?1:0;t=m.prison?'In prison':m.held==='carried'?'Caught!':m.held?'In jail':m.isLocked?'Locked up':['Blending in','Looking shifty','Very suspicious'][s]}
   else if(r==='sergeant'){const c=m.clues[m.clues.length-1];t=m.stun?'So embarrassed':num(m.load)?'Got one!':c?`Clue: ${clueText(c)}`:'On patrol';s=c?1:0}else t='Just a visitor';
-  if(el.st.dataset.s!=s)el.st.dataset.s=s;K.set(el.st,ic(r==='sergeant'?'eye1':'eye'+s)+t,1);K.level(r==='thief'?s:0);el.vig.classList.toggle('on',false);
+  if(el.st.dataset.s!=s)el.st.dataset.s=s;K.set(el.st,ic(r==='sergeant'?'eye1':'eye'+s)+t,1);K.level(r==='thief'?s:0);el.vig.classList.toggle('on',alarm>0);
   wasIn=!!m.held;const b=r!=='sergeant'?blend():null,one=m.held?['eye2','Shout',null]:r==='sergeant'?['whistle','Whistle',m.whistles]:['blend',b?b[1]:'Blend',null],two=null;
   if(T){K.set(el.tT,`${ic(one[0])}${one[1]}${one[2]===null?'':`<i>${one[2]}</i>`}`,1);el.tS.hidden=!two;if(two)K.set(el.tS,ic(two[0])+two[1],1);K.set(el.tN,ic('run')+'Run',1);K.set(el.tJ,ic('jump')+'Jump',1);el.tT.classList.toggle('dim',r!=='thief'&&(m.cool>0||m.stall!==null||num(m.load)||r==='sergeant'&&!mark));el.tA.classList.toggle('hot',!!m.near)}
   else{K.set(el.tc,`${ic(one[0])}<span>${one[2]===null?one[1]:one[2]}</span><kbd>F</kbd>`,1);el.tc.className=one[2]===0?'none':'';el.sc.className='';el.sc.hidden=!!m.held;el.tc.hidden=!!(m.held&&W.job);K.set(el.sc,two?`${ic(two[0])}<span>${two[1]}</span><kbd>Q</kbd>`:`${ic('run')}<span>Run</span><kbd>Shift</kbd>`,1)}
   const L=lastBox(),n=num(view.last)?Math.ceil(view.last):0;if(L.hidden===!!n)L.hidden=!n;if(n)put(L,String(n));
   el.kc.hidden=true;K.mute();K.measure(dt);
   // the map: what this role may know
-  const M=W.marks;M.dots.length=M.people.length=M.rim.length=0;view.loot.forEach((l,i)=>{const c=m.checks[i],q=m.states[i];M.dots.push({x:l.x,z:l.z,c:r==='sergeant'?(c==='F'?'#ff4d5e':c==='k'?'#2fd0c4':'#fbeee3'):r==='thief'&&q!=='r'?'#8d5460':'#fbeee3'})});
+  const M=W.marks;M.dots.length=M.people.length=M.rim.length=0;view.loot.forEach((l,i)=>{const c=m.checks[i],q=m.states[i];M.dots.push({x:l.x,z:l.z,c:l.tape||l.shut>0?'#6e5a3a':r==='sergeant'?(c==='F'?'#ff4d5e':c==='k'?'#2fd0c4':'#fbeee3'):r==='thief'&&(q!=='r'||l.back)?'#8d5460':'#fbeee3'})});
   for(const q of view.ents)if(q!==e&&q.sgt)M.people.push({x:q.x,z:q.z,c:'#ffb84d'});for(const q of m.team){const o=view.ents.find(o=>o.id===q.eid);if(o)M.people.push({x:o.x,z:o.z,c:'#2fd0c4'})}
   if(r==='thief'){for(const q of view.baskets)M.rim.push({x:q.x,z:q.z,c:'#2fd0c4',hide:m.carry===null});if(goal&&goal.at)M.rim.push({x:goal.at.x,z:goal.at.z,c:'#ffd36b'});M.rim.push({x:W.ex.x,z:W.ex.z,c:m.rope?'#2fd0c4':'#8fb5ae'});if(m.team.some(q=>q.state==='locked')&&!view.jail)M.rim.push({x:view.cup.x,z:view.cup.z,c:'#ffb84d'})}
   if(view.jail){const hot=num(m.load)||r==='thief'&&!m.held&&m.team.some(q=>q.state==='locked');M.rim.push({x:view.cup.x,z:view.cup.z,c:hot?'#ffb84d':'#d9c8bd',sign:2,hide:!hot})}
+  const P0=view.power;if(P0){const hot=r==='sergeant'&&!P0.on;M.rim.push({x:P0.x,z:P0.z,c:hot?'#ff4d5e':'#ffe27a',sign:3,hide:!hot})}
+  for(const a of view.alerts||[])M.rim.push({x:a.x,z:a.z,c:'#ff4d5e',rope:1});
   if(r==='sergeant'&&W.desk)M.rim.push({x:W.desk.x,z:W.desk.z,c:'#7fd0f5',sign:1});
   if(r==='sergeant')for(const q of view.baskets)M.rim.push({x:q.x,z:q.z,c:'#c98f52',hide:1});
   // pointers in the world
@@ -287,15 +304,17 @@ function hud(w,v,dt){
     const near=a=>a.slice().sort((a,b)=>hyp(a,m)-hyp(b,m))[0];
     if(r==='thief'&&!m.isLocked){const g=(m.rope||m.bag.length)&&view.van?[W.ex,'Van','#2fd0c4',1.6]:m.team.some(q=>q.state==='locked')?[view.cup,'Friend','#ffb84d',2.4]:null;if(g&&hyp(g[0],m)>1.4)K.pin(W,v,g[0],g[1],g[2],g[3])}
     if(num(m.load)&&hyp(view.cup,m)>1.4)K.pin(W,v,view.cup,'Jail','#ffb84d',2.4);
-    if(m.phone!==null){K.minimap(W,v);return}
+    if(m.phone!==null||m.prison){K.minimap(W,v);return}
+    if(r==='sergeant'&&P0&&!P0.on&&!num(m.load)&&hyp(P0,m)>1.6)K.pin(W,v,P0,'Power','#ffe27a',1.9);
     if(r==='sergeant'&&W.desk&&m.cd&&m.cd.phone>0&&hyp(W.desk,m)>1.8&&hyp(W.desk,m)<14)K.pin(W,v,{x:W.desk.x,z:W.desk.z,y:W.desk.y},'Security','#7fd0f5',2.2);
     for(const q of view.ents){const team=m.team.find(o=>o.eid===q.id),n=team?pname(team.pid):q.sgt&&q!==e?q.name:'';if(!n||hyp(q,m)>13||!can(m,q))continue;K.tag(v.project(q.x,q.y+(q.sgt?1.95:1.5),q.z),n,team?'#2fd0c4':'#ffb84d')}
     if(mark&&m.cool<=0)K.tag(v.project(mark.x,mark.y+1.5,mark.z),T?'Whistle':'F: whistle','#fbeee3',1);
     const at=(o,up)=>{const q=v.project(o.x,(o.y??W.p.y)+up,o.z);return q&&!q.behind?q:{x:v.w/2,y:v.h*.45}};
+    for(const e2 of view.ents)if(r==='thief'&&e2.sgt&&e2.key===0&&m.key&&hyp(e2,m)<6)K.tag(v.project(e2.x,e2.y+2.2,e2.z),'No key, no clue','#ffd36b');
     for(const[id,s]of shouts){const q=view.ents.find(o=>o.id===id);if(performance.now()-s.t>2400||!q)shouts.delete(id);else K.tag(v.project(q.x,q.y+(q.st==='carried'?2.05:1.25),q.z),s.s,'#ffd36b',1)}
-    if(m.held){const y=v.game?0:at(W.p,m.held==='carried'?2.3:n?1.1:1.75);if(m.held==='jailed'&&!m.near){if(m.next>0)K.bubble(y.x,y.y,[`Next try in ${Math.ceil(m.next)}`])}else if(m.near)K.bubble(y.x,y.y,[T?'Tap':'Press',{k:T?'Act':'E'},VERB.jail],'It is really hard');K.minimap(W,v);return}
+    if(m.held){const y=v.game?0:at(W.p,m.held==='carried'?2.3:n?1.1:1.75);if(m.held==='jailed'&&!m.near){if(m.next>0)K.bubble(y.x,y.y,[`Next try in ${Math.ceil(m.next)}`])}else if(m.near)K.bubble(y.x,y.y,[T?'Tap':'Press',{k:T?'Act':'E'},VERB.jail],m.tries===1?'Your last try':m.tries?`${m.tries} tries left`:'It is really hard');K.minimap(W,v);return}
     if(m.hold){const q=at(m,1.9);K.bubble(q.x,q.y,[DOING[m.hold.type]||'Working'],'',m.hold.k)}
-    else if(m.near&&!(m.near.type==='inspect'&&m.checks[m.near.id]==='F')){const n=m.near,own=n.type==='stall'&&m.stall!==null&&view.stalls[m.stall],q=own?at({x:own.x+own.dx*1.1,z:own.z+own.dz*1.1,y:own.y},.35):n.type==='pick'?{x:v.w/2,y:v.h*.5}:at(n,n.type==='pose'?1.7:n.type==='steal'||n.type==='inspect'||n.type==='paint'?2.4:1.5),l=n.id!==undefined&&['steal','paint','photo','cut'].includes(n.type)&&view.loot[n.id];K.bubble(q.x,q.y,[T?'Tap':'Press',{k:T?'Act':'E'},n.label==='Drive off'?'to drive off':n.label==='Open the door'?'to open the door':VERB[n.type]||''],l?`${l.n}, ${l.master||l.k==='S'?3:l.k==='f'?2:1} ${!l.master&&(l.k==='v'||l.k==='s')?'point':'points'}`:'')}}
+    else if(m.near&&!(m.near.type==='inspect'&&m.checks[m.near.id]==='F')){const n=m.near,own=n.type==='stall'&&m.stall!==null&&view.stalls[m.stall],q=own?at({x:own.x+own.dx*1.1,z:own.z+own.dz*1.1,y:own.y},.35):n.type==='pick'?{x:v.w/2,y:v.h*.5}:at(n,n.type==='pose'?1.7:n.type==='steal'||n.type==='inspect'||n.type==='paint'?2.4:1.5),l=n.id!==undefined&&['steal','paint','photo','cut'].includes(n.type)&&view.loot[n.id];K.bubble(q.x,q.y,[T?'Tap':'Press',{k:T?'Act':'E'},n.label==='Drive off'?'to drive off':n.label==='Open the door'?'to open the door':n.type==='power'?r==='thief'?'to cut the power':'to fix the power':VERB[n.type]||''],l?`${l.n}, ${l.master||l.k==='S'?3:l.k==='f'?2:1} ${!l.master&&(l.k==='v'||l.k==='s')?'point':'points'}`:'')}}
   K.minimap(W,v)}
 
 // ---------- what the connection tells us ----------
@@ -323,7 +342,7 @@ N.on('closed',e=>{mended(true);ending=false;view=null;close();H.menu();screen='e
 setInterval(()=>{tick1();if(screen==='room'&&(wish.who||wish.ready))draw()},250);
 setInterval(()=>{if(screen==='room'&&wish.who&&performance.now()-wish.who.t>900)tellWho();if(screen==='room'&&err&&performance.now()-errT>6000){err='';draw()}},1100);
 
-MH.team={click,back,open,pause,tick,hud,act,first,second,jump,phone,togglePhone,nextCam,finishJob,cancelJob,jobNoise,
+MH.team={dance,watch,get watching(){return!!(view&&view.me&&view.me.prison)},click,back,open,pause,tick,hud,act,first,second,jump,phone,togglePhone,nextCam,finishJob,cancelJob,jobNoise,
   init(h){H=h;if(N.canResume())N.resume();else if(N.available())link&&code?open():U.menu()},
   ready:()=>N.available(),canSolo:()=>!!N.solo,solo:start,resume(){if(solo())N.pause(false)},controls,get level(){return level},actors:makeRig,get cut(){return cutAt>0},quit(){ending=false;mended(true);if(solo())N.leave();view=null;W=null},
   mood:()=>!view?null:view.left<30||view.me.heat>.55?'alert':'calm',

@@ -21,6 +21,7 @@ const tint=c=>{const s=typeof c=='number'?'#'+c.toString(16).padStart(6,'0'):Str
 const mug=(eyes,mouth,extra='')=>`<g stroke="#2b0a16" stroke-width="1.6" stroke-linejoin="round"><path fill="#fff6ea" d="M8.6 9.6C6.4 7 5.8 2.3 7.8 1.5s3.6 3.6 3.3 7.3zM13 8.8c-.2-3 .4-6 2.1-6.5s2.7 3.2 1.7 6.9z"/><path fill="#ff9d8a" d="M15.2 2.3c3-.5 5.3 1.9 5.4 5-1.9.2-3.5-1.4-4-3.4z"/><path fill="#fff6ea" d="M12 8.3c4.8 0 8 2.7 8 6.7s-3.4 7-8 7-8-3-8-7 3.2-6.7 8-6.7z"/></g><path fill="#2b0a16" d="M4.3 13c2-1.1 4.6-1.2 7.7-.2 3.1-1 5.7-.9 7.7.2.4 3-1.2 4.7-3.6 4.7-1.9 0-3-1.1-4.1-2-1.1.9-2.2 2-4.1 2-2.4 0-4-1.7-3.6-4.7z"/><g stroke="none">${eyes}</g><g fill="none" stroke="#2b0a16" stroke-width="1.3">${mouth}</g>${extra}`;
 const whites=(r,dx,dy,p=.9)=>`<circle cx="8.5" cy="14.9" r="${r}" fill="#fff"/><circle cx="15.5" cy="14.9" r="${r}" fill="#fff"/><circle cx="${8.5+dx}" cy="${14.9+dy}" r="${p}" fill="#2b0a16"/><circle cx="${15.5+dx}" cy="${14.9+dy}" r="${p}" fill="#2b0a16"/>`,lids='<path d="M7 15.2c1 .9 2 .9 3 0M14 15.2c1 .9 2 .9 3 0" fill="none" stroke="#fff" stroke-width="1.3"/>',sweat='<path fill="#7fd0f5" stroke="#2b0a16" stroke-width="1" d="M21.5 9.5c1.5 2 1.7 3.8 0 3.8s-1.5-1.8 0-3.8z"/>';
 const PIC={
+ bolt:'<path class="y" d="M13.5 2.8L5.2 13.6h5.3l-1.4 7.6 8.6-11.2h-5.5z"/>',dance:'<path d="M9 17.5V5.2l10-2v12.3"/><circle class="f" cx="6.6" cy="17.6" r="2.7"/><circle class="f" cx="16.6" cy="15.6" r="2.7"/>',
  star:'<path class="f" d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.7 9.4l6.5-.8z"/>',
  eye0:mug(lids,'<path d="M10 19.2c1.3 1 2.7 1 4 0"/>'),eye1:mug(whites(1.9,1,0),'<path d="M10.8 19.7h2.4"/>',sweat),eye2:mug(whites(2.2,0,0,.7),'<ellipse cx="12" cy="19.6" rx="1.7" ry="1.5" fill="#ff7d6b"/>',sweat),
  seek:mug(whites(1.9,-1,0),'<path d="M10.5 19.9c1-.8 2-.8 3 0"/>'),statue:`<g style="filter:grayscale(1)">${mug('<circle cx="8.5" cy="14.9" r="1.9" fill="#fff"/><circle cx="15.5" cy="14.9" r="1.9" fill="#fff"/>','<path d="M10.5 19.7h3"/>')}</g>`,ears:mug(whites(1.8,.7,.1),'<path d="M10.5 19.3c1 .7 2 .7 3 0"/>'),
@@ -77,7 +78,7 @@ function hide(){ui.hidden=true;ui.innerHTML='';ui.className=''}
 const focusMain=()=>(ui.querySelector('.go')||ui.querySelector('button'))?.focus({preventScroll:true});
 function dialog(title,html,quiet,same,cls=''){const was=shownAt;show('over',`<div class="card ${cls}${same?' still':''}" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${title}</h2>${html}</div>`);ui.scrollTop=0;if(!quiet)focusMain();if(same)shownAt=was}
 const controls=()=>`<dl class="ctl">${(touch?[['<kbd class="b">Stick</kbd>','Walk'],['<kbd class="b">Drag</kbd>','Look around'],[cap('E'),'Steal, open, pose'],[cap('Shift'),'Walk with no sound'],[cap('Space'),'Hop over beams. Landing is loud'],[cap('F'),'Throw something noisy'],[cap('Q'),'Vanish. Once per job']]
- :[['<kbd>Mouse</kbd>','Look around'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk with no sound'],[kbd('E'),'Steal, open, pose'],[kbd('Space'),'Hop over beams. Landing is loud'],[kbd('F'),'Throw something noisy'],[kbd('Q'),'Smoke. Once per job'],[kbd('X'),'Back out of a stealing game'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+ :[['<kbd>Mouse</kbd>','Look around'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk with no sound'],[kbd('E'),'Steal, open, pose'],[kbd('Space'),'Hop over beams. Landing is loud'],[kbd('F'),'Throw something noisy'],[kbd('Q'),'Smoke. Once per job'],[kbd('B'),'Dance. For no reason'],[kbd('X'),'Back out of a stealing game'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 const daresHTML=W=>W.dares?.length?`<ul class="dares" aria-label="Dares">${W.dares.map(d=>`<li class="${d.done?'d':d.failed?'x':''}"><i>${d.done?ic('tick'):d.failed?ic('cross'):''}</i><span>${esc(d.t)}${d.of>1&&!d.failed&&!d.done?` (${Math.min(d.n|0,d.of)}/${d.of})`:''}</span><small>${d.done?'+':''}${d.coins|0} coins</small></li>`).join('')}</ul>`:'';
 
 const mainMaps=()=>levels().map((l,i)=>l.main?i:-1).filter(i=>i>=0);
@@ -191,7 +192,7 @@ function say(t){t=words(t);if(!t||mode!='play'&&!cur)return;const L=cur?.L||leve
 // ---------- DOM HUD ----------
 const memo=new WeakMap(),set=(el,v,html)=>{if(memo.get(el)!==v){memo.set(el,v);if(html)el.innerHTML=v;else el.textContent=v}};
 let el={},was=null,idleT=0,dareT=0,G0=null,goalT=0,spin=0;
-const PLACE={van:'Van',rope:'Rope',door:'Door',camera:'Photo',swap:'Swap',star:'Prize',art:'Art',safe:'Safe',key:'Key',pencil:'Sketch',friend:'Friend',bag:'Basket'};
+const PLACE={bolt:'Power',van:'Van',rope:'Rope',door:'Door',camera:'Photo',swap:'Swap',star:'Prize',art:'Art',safe:'Safe',key:'Key',pencil:'Sketch',friend:'Friend',bag:'Basket'};
 // the one thing to do now: MH.fun decides, this is what we say without it
 function goalOf(W){let G=null;try{G=MH.fun?.goal?.(W)}catch{}if(G?.t)return G;
   const pz=prizeOf(W),bag=W.p.bag||[],van=W.van||null;
@@ -210,10 +211,10 @@ function hudDom(W,view,dt){
   goalChip(G0,W.p,view.yaw,vw<360||vh<300?`${clock}, ${got.length} of ${W.loot.length}`:G0.sub||`${clock}, ${got.length} of ${W.loot.length} pieces`);
   const chase=W.gs.some(o=>o.st=='chase'),near=chase||W.gs.some(o=>o.sus>.06||o.st=='look')||W.cams.some(c=>c.sus>.06),seek=W.gs.some(o=>o.search),bad=W.p.pose&&W.p.cover===false;stateN=chase?2:near||seek||bad?1:0;if(W.p.held)stateN=2;
   if(chase)giveHint('chase');else if(W.gs.some(o=>o.sus>.15))giveHint('noticed');
-  const [face,text]=W.status=='caught'?['eye2','Caught!']:W.p.held?['eye2',W.p.held=='cell'?'In jail':'Caught!']:W.calmT>0?['eye0','Nobody noticed']:chase?['eye2','RUN!']:W.p.stall?['eye0','Busy in here!']:bad?['eye1','He saw you climb up']:seek?['seek','He is looking for you']:near?['eye1',W.p.pose?'Do not blink':'He noticed something']:W.p.pose?['statue','Just a statue']:['eye0','Hidden'];
+  const [face,text]=W.status=='caught'?['eye2','Caught!']:W.p.dance?['eye0','Dancing!']:W.p.held?['eye2',W.p.held=='cell'?'In jail':'Caught!']:W.calmT>0?['eye0','Nobody noticed']:chase?['eye2','RUN!']:W.p.stall?['eye0','Busy in here!']:bad?['eye1','He saw you climb up']:seek?['seek','He is looking for you']:near?['eye1',W.p.pose?'Do not blink':'He noticed something']:W.p.pose?['statue','Just a statue']:['eye0','Hidden'];
   if(el.st.dataset.s!=stateN)el.st.dataset.s=stateN;set(el.st,ic(face)+text,1);
   el.vig.classList.toggle('on',chase);
-  if(W.van)bagHTML(W.loot,W.p.bag||[],W.p.cap||W.bagMax||3+(save.up?.bag|0),W.photo!=null,!!W.sketch);else noBag();
+  belt(!!W.p.key,'You have his key');if(W.van)bagHTML(W.loot,W.p.bag||[],W.p.cap||W.bagMax||3+(save.up?.bag|0),W.photo!=null,!!W.sketch);else noBag();
   if(W.dares?.length){set(el.da,W.dares.map(d=>`<li class="${d.done?'d':d.failed?'x':''}"><i>${d.done?ic('tick'):d.failed?ic('cross'):''}</i><span>${esc(d.t)}</span></li>`).join(''),1);if(el.da.hidden)el.da.hidden=false;dareT-=dt;el.da.classList.toggle('open',dareT>0&&touch&&vh>700&&vh>vw&&vw>=340)}else if(!el.da.hidden)el.da.hidden=true;
   const cnt=(n,i,k,name)=>`${ic(i)}<span aria-label="${n} ${name}">${n}</span><kbd>${k}</kbd>`;
   if(!touch){el.sc.hidden=el.tc.hidden=false;set(el.tc,cnt(W.throwN,'trinket','F','trinkets'),1);el.tc.classList.toggle('none',!W.throwN);set(el.sc,cnt(W.smokeN,'smoke','Q','smoke puffs'),1);el.sc.classList.toggle('none',!W.smokeN)}
@@ -237,6 +238,7 @@ let popAt=-9999; // while a big word is up, the prompt under it waits
 function pop(kind,big,small){if(mode!='play')return;const b=$('#pops'),d=document.createElement('div');d.className='pop '+(kind||'');d.innerHTML=`<b>${esc(big)}</b>${small?`<small>${esc(small)}</small>`:''}`;
   while(b.firstChild)b.firstChild.remove();b.append(d);dareT=0;popAt=performance.now();setTimeout(()=>d.remove(),1700);if(kind=='bad')jolt()}
 function jolt(){const e=$('#hud');e.classList.remove('jolt');void e.offsetWidth;e.classList.add('jolt');setTimeout(()=>e.classList.remove('jolt'),450)}
+const belt=(on,name)=>{const b=$('#belt');if(b.hidden==!!on){b.hidden=!on;b.innerHTML=ic('key');b.setAttribute('aria-label',name||'Key')}}; // the small key picture
 const fade=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const d=document.createElement('div');d.className='blink';$('#hud').before(d);setTimeout(()=>d.remove(),700)}; // a quick cut, as in a film
 const sketched=(s=1)=>pop('stamp',s>=.8?'Masterpiece!':s>=.45?'Good enough':'What is that?',joke(s>=.45?'sketched':'badsketch')); // a drawing is finished
 function react(W,chase,got,dt){ // watch the game and shout about it
@@ -340,14 +342,14 @@ const GL={};function glyph(n){ // the same icons on the canvas
 function pin(W,view){const G=G0,o=G?.at;if(o&&touch&&!onScreen(view.project(o.x,(o.y??W.p.y)+2,o.z),70))return; // the label's own arrow says enough on a phone
   if(!o||W.crack||W.job||W.p.stall||W.p.held||hyp(o,W.p)<(MHnear?3:1.4))return;const go=G.icon=='van'||G.icon=='rope';marker(W,view,o,PLACE[G.icon]||'Go',go?MINT:GOLD,go?1.8:2.1,G.icon)}
 
-const ASK={photo:'Take a photo',stall:'Shut the door',sketch:'Start sketching',cut:'Swap it',van:'Throw it in',safe:'Crack the safe',paint:'Hang a copy',switch:'Cut the power',pose:'Pose as a statue',loot:'Steal it',out:'Open the door'},UPTO={photo:2.4,cut:2.4,paint:2.5,stall:2.1,sketch:1.9,van:2.3,switch:1.9,pose:1.7,safe:1.7};
+const ASK={power:'Cut the power',snatch:'Snatch his key',photo:'Take a photo',stall:'Shut the door',sketch:'Start sketching',cut:'Swap it',van:'Throw it in',safe:'Crack the safe',paint:'Hang a copy',switch:'Cut the power',pose:'Pose as a statue',loot:'Steal it',out:'Open the door'},UPTO={photo:2.4,cut:2.4,paint:2.5,stall:2.1,sketch:1.9,van:2.3,switch:1.9,pose:1.7,safe:1.7};
 function prompts(W,view){if(performance.now()-popAt<1100)return;const p=W.p,n=view.near,at=(o,up)=>{const q=view.project(o.x,(o.y??p.y)+up,o.z);return q&&!q.behind?q:{x:vw/2,y:vh*.45}};
   if(W.crack||W.job)return;
   if(p.held&&W.arrest){const a=W.arrest,cell=p.held=='cell',q=at(p,cell?1.45:2.3);if(!cell)return a.all>.7?bubble(q.x,q.y,[{k:K('E')},'to skip']):0;return a.wait>0?bubble(q.x,q.y,[`Next try in ${Math.ceil(a.wait)}`]):bubble(q.x,q.y,[{k:K('E')},'to break out'],a.tries==1?'Your last try':`${a.tries} tries left`)}
   if(p.pose){const q=at(p,1.9);return bubble(q.x,q.y,['Walk to climb down'])}
   if(n){const press=t=>[{k:K('E')},t],near=(list,o)=>list.reduce((b,x)=>!b||hyp(x,o)<hyp(b,o)?x:b,null);
     const l=['loot','photo','cut'].includes(n.type)?W.loot[n.id]?.id===n.id?W.loot[n.id]:near(W.loot.filter(x=>!x.got),n):null,q=at(n,n.type=='loot'?l?.k=='f'?2.5:2:UPTO[n.type]||1.8);
-    return bubble(q.x,q.y,n.type=='loot'&&!MH.games?['Hold',{k:K('E')}]:press(n.type=='loot'||!n.label?ASK[n.type]||'Use it':['pose','safe','switch','paint'].includes(n.type)?ASK[n.type]:n.label),l?n.type=='loot'?`${l.n}, ${l.v} coins`:l.n:n.type=='sketch'?'Nobody is looking':'',p.taking||0)}
+    return bubble(q.x,q.y,n.type=='loot'&&!MH.games?['Hold',{k:K('E')}]:n.type=='snatch'?['Hold',{k:K('E')},'to snatch his key']:press(n.type=='loot'||!n.label?ASK[n.type]||'Use it':['pose','safe','switch','paint'].includes(n.type)?ASK[n.type]:n.label),l?n.type=='loot'?`${l.n}, ${l.v} coins`:l.n:n.type=='sketch'?'Nobody is looking':'',p.taking||0)}
   if(!W.key)for(const d of W.doors)if(!d.open&&hyp(d,p)<2){const q=at(d,2);return bubble(q.x,q.y,['Locked. Find the key'])}
   if(!prizeOf(W)?.[W.van?'van':'got']&&hyp(W.ex,p)<1.6){const q=at(W.ex,2);return bubble(q.x,q.y,[W.van?'Your van. Looks normal':'Take the prize first'])}}
 
@@ -381,6 +383,7 @@ function minimap(W,view){if(phoneOn||card?.big)return;const R=mapR,cx=vw-sa.r-R,
   if(W.truck&&near(W.truck)){g.fillStyle=CORAL;g.strokeStyle=INK;g.lineWidth=.16;g.beginPath();g.arc(W.truck.x,W.truck.z,.8,0,TAU);g.fill();g.stroke()}
   const seen=view.team?.view?.watched;(W.cctv||[]).forEach((c,i)=>{if(!near(c))return;const live=c.live||seen?.includes(i);g.fillStyle=live?RED:'#7d6570';if(live&&!calm.matches&&time%.8<.4){g.globalAlpha=.35;g.beginPath();g.arc(c.x,c.z,1.3,0,TAU);g.fill();g.globalAlpha=1}g.beginPath();g.arc(c.x,c.z,live?.42:.28,0,TAU);g.fill()});
   const fan=(o,c)=>{if(!o.range||!near(o))return;g.fillStyle=c;g.beginPath();g.moveTo(o.x,o.z);for(let i=0;i<=8;i++){const a=o.a+o.half*(i/4-1),d=sight(W,o.x,o.z,a,o.range);g.lineTo(o.x+Math.cos(a)*d,o.z+Math.sin(a)*d)}g.fill()};
+  for(const a of (view.team?view.team.view?.alerts:W.alerts)||[]){const f=calm.matches?.5:.5+.5*Math.sin(time*6),q=clamp((10-(a.t||0))/2,0,1);g.globalAlpha=q*(.22+.2*f);g.fillStyle=RED;g.beginPath();g.arc(a.x,a.z,a.r,0,TAU);g.fill();g.globalAlpha=q;g.strokeStyle=RED;g.lineWidth=.3+.25*f;g.stroke();g.globalAlpha=1}
   for(const o of W.gs)if(o.kind!='beetle')fan(o,o.st=='chase'?'#f0384fcc':o.st=='look'||o.sus>.06?'#ff7a1ecc':'#ff9a3d99');for(const c of W.cams)fan(c,c.sus>.06?'#f0384fcc':'#4aa8ff80');
   const dia=(o,r,c)=>{g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=.12;g.beginPath();g.moveTo(o.x,o.z-r);g.lineTo(o.x+r,o.z);g.lineTo(o.x,o.z+r);g.lineTo(o.x-r,o.z);g.closePath();g.fill();g.stroke()};
   if(W.marks){for(const l of W.marks.dots)dia(l,.42,l.c);for(const o of W.marks.people){g.fillStyle=o.c;g.strokeStyle=INK;g.lineWidth=.14;g.beginPath();g.arc(o.x,o.z,.45,0,TAU);g.fill();g.stroke()}}
@@ -390,14 +393,14 @@ function minimap(W,view){if(phoneOn||card?.big)return;const R=mapR,cx=vw-sa.r-R,
   for(const o of W.gs){if(!near(o))continue;const c=o.st=='chase'?RED:o.st=='look'||o.sus>.06?AMBER:o.kind=='beetle'?'#d9a441':'#ff9a3d';g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=.14;g.beginPath();if(o.kind=='beetle')g.ellipse(o.x,o.z,.5,.32,o.a,0,TAU);else g.arc(o.x,o.z,.42,0,TAU);g.fill();g.stroke()}
   g.restore();
   // prize and rope stay on the rim when they are out of range
-  const mark=(o,c,rope)=>{if(!o)return;const dx=o.x-p.x,dz=o.z-p.z,a=Math.atan2(dz,dx)+rot,r=Math.min(R-9,Math.hypot(dx,dz)*s),x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=2;g.beginPath();if(rope)g.arc(x,y,6,0,TAU);else{g.moveTo(x,y-8);g.lineTo(x+7,y);g.lineTo(x,y+8);g.lineTo(x-7,y)}g.closePath();g.fill();g.stroke();if(rope)disc(x,y,2,INK);if(o.sign==2){g.fillStyle=INK;for(const u of [-3,0,3])g.fillRect(x+u-.8,y-3.5,1.6,7)}else if(o.sign){g.fillStyle=INK;g.fillRect(x-3.5,y-2.5,7,5)}};
+  const mark=(o,c,rope)=>{if(!o)return;const dx=o.x-p.x,dz=o.z-p.z,a=Math.atan2(dz,dx)+rot,r=Math.min(R-9,Math.hypot(dx,dz)*s),x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=2;g.beginPath();if(rope)g.arc(x,y,6,0,TAU);else{g.moveTo(x,y-8);g.lineTo(x+7,y);g.lineTo(x,y+8);g.lineTo(x-7,y)}g.closePath();g.fill();g.stroke();if(rope)disc(x,y,2,INK);if(o.sign==3){g.fillStyle=INK;g.beginPath();g.moveTo(x+1,y-5);g.lineTo(x-3,y+1);g.lineTo(x,y+1);g.lineTo(x-1,y+5);g.lineTo(x+3,y-1);g.lineTo(x,y-1);g.fill()}else if(o.sign==2){g.fillStyle=INK;for(const u of [-3,0,3])g.fillRect(x+u-.8,y-3.5,1.6,7)}else if(o.sign){g.fillStyle=INK;g.fillRect(x-3.5,y-2.5,7,5)}};
   if(W.marks){for(const o of W.marks.rim)if(!o.hide||hyp(o,p)<span-.6)mark(o,o.c,o.rope)}else{mark(W.ex,G0?.icon=='van'||G0?.icon=='rope'?MINT:CREAM,1);if(pz&&!pz.got)mark(pz,GOLD);if(G0?.at&&G0.icon!='van'&&G0.icon!='rope'&&!(pz&&hyp(G0.at,pz)<1.5))mark(G0.at,CORAL)}
   g.save();g.translate(cx,cy);g.rotate(p.a+rot);g.fillStyle=TEAL;g.strokeStyle=INK;g.lineWidth=2;g.beginPath();g.moveTo(9,0);g.lineTo(-6,-6.5);g.lineTo(-3,0);g.lineTo(-6,6.5);g.closePath();g.fill();g.stroke();g.restore();
   g.beginPath();g.arc(cx,cy,R-4,0,TAU);ring(8);g.beginPath();g.arc(cx,cy,R-4,0,TAU);ring(3.5,[CREAM,AMBER,RED][stateN]);g.restore()}
 
 function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1);last=now;time+=dt;
   const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu')menu()}
-  size(view?.w||innerWidth,view?.h||innerHeight);if(phoneOn){phoneT+=dt;drawPhone()}if(mode!='play'||!W)return;
+  size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;
   if(view.team){if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;$('#talk').hidden=false;teamHud(W,view,dt);return}
   if(cur!==W)play(W);
   viewLocked=view.locked!==false;MHnear=view.near||null;hudDom(W,view,dt);if(W.status&&W.status!='play'){placeCard(false);$('#talk').hidden=true;el.vig.classList.remove('on');return}$('#talk').hidden=false;
@@ -415,58 +418,35 @@ function teamHud(W,view,dt){goalSet=false;const v=view.team.view,m=v?.me,sg=m?.r
   cools(m?.cd,m?.cdMax,sg?'whistle':null,null);
   const loot=v?.loot,bag=Array.isArray(m?.bag)?m.bag:m?.carry!=null?[m.carry]:[];if(m&&!sg&&loot)bagHTML(loot,bag,m.cap||(Array.isArray(m.bag)?3:1),m.photo!=null,!!m.sketch);else noBag()}
 
-// ---------- the Sergeant's phone ----------
-const LOOK=12;let phoneT=0,phoneOn=false,phoneD=null,pr=null,phoneKey='';
-function phone(on,d){if(on&&!phoneOn)phoneT=0;phoneOn=!!on;phoneD=on?d||{list:[],i:0}:null;body.classList.toggle('phone',phoneOn);el.ph.hidden=!phoneOn;if(!on){pr=null;phoneKey='';return}drawPhone()}
-// At the desk in the Security room: one big screen, small ones below it, and no battery.
-function drawDesk(d){const W=vw||innerWidth,H=vh||innerHeight,n=d.list?.length||0,i=d.i|0,low=H<500,m=low?6:18,foot=low?0:touch?84:76,few=quickOn&&!touch&&W>900&&H>620?Math.min(5,n-1):0,row=few?104:0,side=low?104:0;
-  const s={x:sa.l+m,y:sa.t+m,w:W-sa.l-sa.r-2*m-side,h:H-sa.t-sa.b-2*m-foot-row},px=o=>`left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px`,key=['desk',px(s),touch,few].join();pr={x:s.x+6,y:s.y+37,w:s.w-12,h:s.h-43};
-  if(key!=phoneKey){phoneKey=key;el.ph.className='desk';const btn=(c,k,l,p,t)=>`<button class="${c}" data-k="${c}" aria-label="${l}">${ic(p)}${t?`<span>${t}</span>`:''}${touch?'':`<kbd>${k}</kbd>`}</button>`;
-    el.ph.innerHTML=`<div class="scr" style="${px(s)}"><div class="scan"></div><div class="bar live"><i class="rec"></i><em>LIVE</em><b role="status"></b><span></span></div></div>
-${few?`<div class="minis" style="left:${s.x}px;top:${s.y+s.h+12}px;width:${s.w}px;height:${row-16}px">${Array.from({length:few},()=>'<button data-n="1"><canvas width="168" height="84"></canvas><i></i></button>').join('')}</div>`:''}
-<div class="keys" style="${low?`left:${s.x+s.w+8}px;top:${s.y}px;width:${side-10}px;height:${s.h}px;flex-direction:column`:`left:${s.x}px;top:${s.y+s.h+row+4}px;width:${s.w}px;height:${foot}px`}">${btn('prev','A','Previous camera','prev')}${btn('x','E','Get up','run','Get up')}${btn('next','D','Next camera','next')}</div>`;
-    const r=document.documentElement.style;r.setProperty('--phl',s.x+14+'px');r.setProperty('--phr',W-s.x-s.w+14+'px');r.setProperty('--phb',H-s.y-s.h+14+'px');
-    for(const b of el.ph.querySelectorAll('button'))b.onclick=()=>{b.blur();const k=b.dataset.k;b.dataset.n?h.cam?.(100+b.i):k=='x'?h.phone?.():h.cam?.(k=='prev'?-1:1)}}
-  el.ph.querySelectorAll('.minis button').forEach((b,q)=>{const at=(i+1+q)%n;if(b.i===at)return;b.i=at;set(b.querySelector('i'),d.list[at]);b.setAttribute('aria-label','Camera: '+d.list[at]);const x=b.firstChild.getContext('2d');x.fillStyle=INK;x.fillRect(0,0,168,84)});
-  set(el.ph.querySelector('.bar b'),d.list?.[i]||`Camera ${i+1}`);set(el.ph.querySelector('.bar span'),`${i+1}/${n||1}`)}
-let quickOn=true;const quick=v=>{quickOn=v}; // small pictures only while the computer keeps up
-const minis=()=>phoneOn&&phoneD.desk?[...el.ph.querySelectorAll('.minis button')].map(b=>({i:b.i,canvas:b.firstChild})):null;
-function drawPhone(){if(phoneD.desk)return drawDesk(phoneD);const d=phoneD,W=vw||innerWidth,H=vh||innerHeight,side=W>H,n=d.list?.length||0,i=d.i|0;
-  const m=10,av={x:sa.l-2,y:sa.t-2,w:W-sa.l-sa.r+4,h:H-sa.t-sa.b+4},ear=H>560||side&&W>700?44:0;let B; // B: the phone's body
-  if(side){const h=av.h-m,w=Math.min(av.w-ear-m,h*2.2);B={x:av.x+ear+(av.w-ear-w)/2,y:av.y+m/2,w,h}}else{const w=Math.min(av.w-m,av.h*.66),h=Math.min(av.h-ear-m,w*2);B={x:av.x+(av.w-w)/2,y:av.y+ear+(av.h-ear-h)/2,w,h}}
-  const chin=side?touch?96:118:84,s=side?{x:B.x+24,y:B.y+20,w:B.w-24-chin,h:B.h-40}:{x:B.x+18,y:B.y+34,w:B.w-36,h:B.h-34-chin};pr={x:s.x+5,y:s.y+5+31,w:s.w-10,h:s.h-10-31};
-  const px=o=>`left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px`,key=[px(B),px(s),touch].join();
-  if(key!=phoneKey){phoneKey=key;el.ph.className=side?'side':'';const E=(x,y,r)=>`<div class="ear" style="left:${x}px;top:${y}px;transform:rotate(${r}deg)"></div>`,btn=(c,k,l,p)=>`<button class="${c}" data-k="${c}" aria-label="${l}">${ic(p)}${touch?'':`<kbd>${k}</kbd>`}</button>`;
-    el.ph.innerHTML=`<div class="body" style="${px(B)}"></div>${side?E(B.x-68,B.y+B.h*.22-55,-78)+E(B.x-68,B.y+B.h*.22+20,-100):E(B.x+B.w*.22-32,B.y-56,-10)+E(B.x+B.w*.22+42,B.y-56,12)}<div class="case" style="position:absolute;${px(B)};border-radius:44px;border:6px solid ${INK};overflow:hidden"><div class="scr" style="left:${s.x-B.x-6}px;top:${s.y-B.y-6}px;width:${s.w}px;height:${s.h}px;box-shadow:0 0 0 400px var(--coral)"><div class="scan"></div><div class="bar"><i class="rec"></i><b role="status"></b><span></span><i class="bat"><i></i></i></div><p class="dead">Low battery</p></div></div>
-<div class="keys" style="${side?`left:${B.x+B.w-chin+6}px;top:${B.y}px;width:${chin-14}px;height:${B.h}px`:`left:${B.x}px;top:${B.y+B.h-chin}px;width:${B.w}px;height:${chin-4}px`}">${btn('prev','A','Previous camera','prev')}${btn('x','C','Put the phone away','cross')}${btn('next','D','Next camera','next')}</div>`;
-    const r=document.documentElement.style;r.setProperty('--phl',s.x+14+'px');r.setProperty('--phr',W-s.x-s.w+14+'px');r.setProperty('--phb',H-s.y-s.h+14+'px');
-    for(const b of el.ph.querySelectorAll('button'))b.onclick=()=>{b.blur();const k=b.dataset.k;k=='x'?h.phone?.():h.cam?.(k=='prev'?-1:1)}}
-  const bar=el.ph.querySelector('.bar'),left=clamp(1-phoneT/LOOK,0,1);bar.classList.toggle('live',d.live!==false);bar.classList.toggle('low',left<.34);bar.classList.toggle('flat',left<.05);bar.querySelector('.bat i').style.width=left*100+'%';set(el.ph.querySelector('.bar b'),d.list?.[i]||`Camera ${i+1}`);set(el.ph.querySelector('.bar span'),`${i+1}/${n||1}`)}
-const phoneRect=()=>pr;
+// ---------- the cameras ----------
+let phoneOn=false;function phone(on){phoneOn=!!on;body.classList.toggle('phone',phoneOn);el.ph.hidden=!phoneOn;if(!on)MH.cctv?.shut()} // cctv.js draws everything in there
+function phoneAt(r){const s=document.documentElement.style;s.setProperty('--phl',r.x+14+'px');s.setProperty('--phr',vw-r.x-r.w+14+'px');s.setProperty('--phb',vh-r.y-r.h+14+'px')} // where a line of text may stand
 // how much of the screen the menu covers: {x} from the left on wide screens, {y} from the bottom on upright ones
 function room(){const m=mode=='panel'&&(ui.className=='menu'||ui.className=='stage')&&ui.querySelector('.m,.rm');if(!m)return{x:0,y:0};const r=m.getBoundingClientRect();return r.width>vw*.9?{x:0,y:vh<500&&vw>vh?0:clamp(1-(r.top+ui.scrollTop)/vh,0,1)}:{x:r.right/vw,y:0}}
 
 function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('2d');
   el={ob:$('#obj b'),os:$('#obj small'),st:$('#state'),vig:$('#vig'),tc:$('#tc'),sc:$('#sc'),kc:$('#kc'),bP:$('#bP'),bM:$('#bM'),tT:$('#tT'),tS:$('#tS'),tN:$('#tN'),tJ:$('#tJ'),tA:$('#tA'),tC:$('#tC'),cc:$('#cc'),lv:$('#leave'),gi:$('#gi'),way:$('#way'),sl:$('#slots'),da:$('#dares'),ph:$('#phone')};
   el.lv.onpointerdown=e=>{e.preventDefault();if(!card?.big)h.leave?.()};el.lv.onclick=e=>{el.lv.blur();if(!e.detail||card?.big)h.leave?.()}; // on the drawing board a hand may brush past it, so it wants a real tap
-  el.bP.innerHTML=ic('pause');el.kc.innerHTML=ic('key')+'<span>Key</span>';el.tT.innerHTML=ic('trinket')+'Trinket';el.tS.innerHTML=ic('smoke')+'Smoke';el.tN.innerHTML=ic('sneak')+'Sneak';el.tA.innerHTML=ic('act')+'Act';set(el.tJ,ic('jump')+'Jump',1);el.tC.innerHTML=ic('phone')+'Cams';el.tC.setAttribute('aria-label','Cams: watch the security cameras');el.cc.innerHTML=ic('phone')+'<kbd>C</kbd>';$('#nub').innerHTML=ic('ears');
+  el.bP.innerHTML=ic('pause');el.kc.innerHTML=ic('key')+'<span>Key</span>';el.tT.innerHTML=ic('trinket')+'Trinket';el.tS.innerHTML=ic('smoke')+'Smoke';el.tN.innerHTML=ic('sneak')+'Sneak';el.tA.innerHTML=ic('act')+'Act';set(el.tJ,ic('jump')+'Jump',1);el.tC.innerHTML=ic('phone')+'Cams';el.tC.setAttribute('aria-label','Cams: watch the security cameras');el.cc.innerHTML=ic('phone')+'<kbd>C</kbd>';$('#dc').innerHTML=ic('dance')+'<kbd>B</kbd>';$('#tD').innerHTML=ic('dance');for(const b of document.querySelectorAll('#spy button'))b.onclick=()=>{b.blur();h.watch?.(+b.dataset.w)};$('#nub').innerHTML=ic('ears');
   touch=matchMedia('(pointer:coarse)').matches;body.classList.toggle('touch',touch);
   addEventListener('pointerdown',e=>{if(e.pointerType=='touch')body.classList.add('touch');else if(e.pointerType=='mouse')body.classList.remove('touch')},true);
   for(const t of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(t,()=>{const b=ui.querySelector('[data-a=full]');if(b)b.textContent=fullLabel()});
   // some phone browsers draw their bars over the page: keep the controls inside the part that can be seen
   const vv=window.visualViewport,clip=()=>{const z=vv.scale>1.02,s=document.documentElement.style;s.setProperty('--cr',(z?0:Math.max(0,Math.round(innerWidth-vv.offsetLeft-vv.width)))+'px');s.setProperty('--cb',(z?0:Math.max(0,Math.round(innerHeight-vv.offsetTop-vv.height)))+'px');vw=0};
   if(vv){vv.addEventListener('resize',clip);vv.addEventListener('scroll',clip);clip()}addEventListener('orientationchange',()=>setTimeout(()=>{vw=0},300));
-  addEventListener('keydown',e=>{if(mode!='play'||e.repeat)return;const b={KeyF:el.tc,KeyQ:el.sc,KeyC:el.cc}[e.code];if(b)nope(b)});
+  addEventListener('keydown',e=>{if(mode!='play'||e.repeat)return;const b={KeyF:el.tc,KeyQ:el.sc,KeyC:el.cc,KeyB:$('#dc')}[e.code];if(b)nope(b)});
   ui.addEventListener('click',click);ui.addEventListener('keydown',panelKeys);
   el.bP.onclick=()=>{el.bP.blur();h.pause?.()};el.bM.onclick=()=>{el.bM.blur();MH.audio?.unlock();h.mute?.()};pad()}
 
 // ---------- what team.js draws with ----------
 function tag(q,text,col,arrow){if(phoneOn||!onScreen(q,20)||under(q))return;font(14,800);g.textAlign='center';g.textBaseline='middle';const w=g.measureText(text).width+18;box(q.x-w/2,q.y-25,w,26,13,INK);box(q.x-w/2+2.5,q.y-22.5,w-5,21,10.5,col);g.fillStyle=INK;g.fillText(text,q.x,q.y-11);if(arrow){g.fillStyle=col;g.beginPath();g.moveTo(q.x-9,q.y+4);g.lineTo(q.x+9,q.y+4);g.lineTo(q.x,q.y+15);g.closePath();ring(5);g.fill()}}
 const stage=html=>{show('stage',html);ui.scrollTop=0;return ui}; // a panel beside your bunny, without the dark layer
-const kit={ic,esc,set,dialog,stage,fullBtn,bubble,minimap,measure,pin:marker,tag,pop,shake:jolt,joke,cool,nope,stars,fmt,say,face:id=>portrait(cast().find(c=>c.id==id)||cast()[0]),goal(G,p,yaw,sub){goalSet=true;goalChip(G,p,yaw,sub)},card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
+const kit={ic,esc,set,dialog,stage,fullBtn,bubble,minimap,measure,pin:marker,tag,pop,belt,shake:jolt,joke,cool,nope,stars,fmt,say,face:id=>portrait(cast().find(c=>c.id==id)||cast()[0]),goal(G,p,yaw,sub){goalSet=true;goalChip(G,p,yaw,sub)},card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
   show(){cur=null;map=null;hide();setMode('play');document.activeElement?.blur?.();$('#say').hidden=true;sayT=0;cardKey='';$('#coach').innerHTML='';$('#coach').classList.remove('ok');$('#tN').setAttribute('aria-pressed','false');body.classList.remove('crack');$('#pops').innerHTML='';was=null},
   coach(html,key){key=html?'t'+key:'';if(key==cardKey)return;cardKey=key;const c=$('#coach');c.innerHTML=html;c.hidden=!html},
   mute(){const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m)}};
 
-MH.ui={init,kit,pop,fade,sketched,phone,phoneRect,minis,quick,room,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
+// The round is over: everything that belongs to it goes away at once, open menus too. The film and the results come on an empty stage.
+function curtain(){placeCard(false);phone(false);hide();setMode('done');sayT=0;cardKey='';was=null;body.classList.remove('crack','phone','job','draw');$('#say').hidden=$('#coach').hidden=true;$('#pops').innerHTML='';el.vig.classList.remove('on');for(const q of document.querySelectorAll('.blink'))q.remove();$('#last').hidden=true;g.clearRect(0,0,vw,vh)}
+MH.ui={init,kit,curtain,pop,fade,sketched,phone,phoneAt,room,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
 })();

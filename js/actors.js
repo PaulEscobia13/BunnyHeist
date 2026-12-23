@@ -50,13 +50,15 @@ const M={brass:[.25,.35,.04,0],cloth:[.92,0,0,0],eye:[.07,0,.3,0],glow:[.5,0,1.5
 const UP=new T.Vector3(0,1,0);
 const dash=(a,b,r)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),d=B.clone().sub(A),l=d.length(),e=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(UP,d.normalize()));A.add(B).multiplyScalar(.5);return[[A.x,A.y,A.z],[e.x,e.y,e.z],[r,l/2+r*.5,r]]};
 
-const PROP=/^(hPh|hBu|hKn|hPd|hBg|ro\d|giF|giV|zed|whis|lens|fone|don)$/;
+const PROP=/^(hPh|hBu|hKn|hPd|hBg|ro\d|giF|giV|zed|whis|lens|fone|don|tor)$/;
 /* One geometry holds several levels of detail as ranges of its index: r = [[start, count, count with props], ...], finest first.
    The coarsest one is always left selected, and that is what the shadow pass draws; the visible pass picks its own just before it draws. */
 const rest=g=>{const r=g.userData.r,q=r[r.length-1];g.setDrawRange(q[0],q[1]);return g};
 function tiered(me,B){const P=Object.keys(B).filter(n=>PROP.test(n)).map(n=>B[n]),u=me.userData;u.k=0;
-  me.onBeforeRender=(r,s,c)=>{const e=c.matrixWorld.elements;EYE.x=e[12];EYE.y=e[13];EYE.z=e[14];if(u.hook)u.hook();const g=me.geometry,q=g.userData.r[min(u.k,g.userData.r.length-1)];let p=0;for(const b of P)if(b.scale.x>.01){p=1;break}g.setDrawRange(q[0],p?q[2]:q[1])};
+  me.onBeforeRender=(r,s,c)=>{if(performance.now()-eyeAt>500){const e=c.matrixWorld.elements;EYE.x=e[12];EYE.y=e[13];EYE.z=e[14];FAR=false}if(u.hook)u.hook();const g=me.geometry,q=g.userData.r[min(u.k,g.userData.r.length-1)];let p=0;for(const b of P)if(b.scale.x>.01){p=1;break}g.setDrawRange(q[0],p?q[2]:q[1])};
   me.onAfterRender=()=>rest(me.geometry)}
+/* where the picture is taken from. main.js says so before every sync with eye(x, y, z, far); far = a security camera high up, which wants fewer changes and more detail. Nobody said so for half a second: the camera of the last picture counts */
+let FAR=false,eyeAt=-1e9;const eye=(x,y,z,far)=>{EYE.x=x;EYE.y=y;EYE.z=z;FAR=!!far;eyeAt=performance.now()};
 const EYE={x:0,y:0,z:0},away=(x,y,z)=>hypot(EYE.x-x,EYE.y-y,EYE.z-z);
 class Def{
   constructor(){this.b=[];this.ix={};this.parts=[]}
@@ -546,7 +548,7 @@ function build(id,mode=''){const C=SPEC[id],key=mode||'def';if(C[key])return C;c
   D.bake(1.7);LQ=q0;if(!tier){build(id,'xlo');D.geo=stack(D.geo,C.xlo.geo)}return C}
 /* ---------- idle gags and win dances: each sets channels in X for this frame ---------- */
 /* X: y hop, pz pitch back(+) / forward(-), rx lean, ry turn, hy/hp/hr head, fR/fL foot target with weight fw, AR/AL arm curve with weight aw, lid, tongue, cheek, look, eye size, earL/earR kicks, bend extra ear curve */
-const X={};const clearX=()=>{X.y=X.pz=X.rx=X.ry=X.hy=X.hp=X.hr=X.fwR=X.fwL=X.awL=X.awR=X.tongue=X.cheek=X.sq=X.bendL=X.bendR=X.kL=X.kR=X.mute=X.mb=0;X.lid=null;X.look=null;X.eye=1;X.fR=X.fL=X.AR=X.AL=null;X.puff=null;X.wo=X.zz=X.ear=X.earX=X.fr=X.flut=0};
+const X={};const clearX=()=>{X.y=X.pz=X.rx=X.ry=X.hy=X.hp=X.hr=X.fwR=X.fwL=X.awL=X.awR=X.tongue=X.cheek=X.sq=X.bendL=X.bendR=X.kL=X.kR=X.mute=X.mb=0;X.lid=null;X.look=null;X.eye=1;X.fR=X.fL=X.AR=X.AL=null;X.puff=null;X.wo=X.zz=X.ear=X.earX=X.fr=X.flut=X.flap=0};
 const win=(t,a,b,c,d)=>ss(a,b,t)*(1-ss(c,d,t));
 const GAG={
  blow:{d:2.3,f(t,C,k){const i=win(t,.1,.5,.55,.68),o=win(t,.62,.68,.95,1.1)+win(t,1.5,1.56,1.75,1.9);X.cheek=i*.7+win(t,1.2,1.45,1.48,1.55)*.7-o*.25;X.hp=i*.22-o*.05;X.hr=-.12*win(t,0,.3,1.9,2.2);X.look=[-.25,.35];X.sq=i*.06-o*.05;if(k(.64)||k(1.52))X.kL=17;X.mute=1}},
@@ -601,8 +603,21 @@ const ACT={
  throw(t,C,at){const c=(at||0)%1.15,b=win(c,.0,.34,.42,.54),f=win(c,.44,.56,.70,1.05);X.awL=X.awR=max(b,f);X.AR=b>f?[-.95,.55,0,.75,0]:[2.05,.22,0,.0,.05];X.AL=b>f?[-.75,.70,0,.55,0]:[1.95,.22,0,.0,.05];X.pz=.20*b-.30*f;X.ry=.25*b-.10*f;X.hp=.12*b;X.sq=-.05*b+.05*f;X.fwL=f*.8;X.fL=[-.16,.06,-C.hz*1.15,-.8];X.tongue=b;X.lid=lerp(.8,.2,b)},
  knock(t,C){const c=t%3.4,k=c<1.35?pow(max(0,sin(c*14)),2):0,l=win(c,1.6,2,2.9,3.2);X.awR=1-.6*l;X.AR=[1.62+.16*k,.04,0,.70-.42*k,.10];X.hr=.45*l;X.hy=-.5*l;X.rx=-.10*l;X.pz=-.04-.08*l;X.hp=.06;X.lid=lerp(.8,.4,l)},
  climb(t,C){const s=sin(t*8);X.awL=X.awR=1;X.AL=[2.85+.2*s,.12,0,.2-.2*s,.1];X.AR=[2.85-.2*s,.12,0,.2+.2*s,.1];X.hp=.4;X.rx=.06*s;X.fwL=X.fwR=1;X.fL=[.05,C.ank+.02+.05*max(0,s),-C.hz,-.5];X.fR=[.05,C.ank+.02+.05*max(0,-s),C.hz,-.5]},
- stun(t,C){X.hr=.30*sin(t*4);X.hy=.30*cos(t*4);X.rx=.08*sin(t*4+1);X.look=[.35*sin(t*7),.35*cos(t*7)];X.lid=.4;X.awL=X.awR=.8;X.AL=X.AR=[.1,.25,0,0,0]}};ACT.stare=ACT.gaze;ACT.snap=ACT.photo;ACT.take=null;
-const HAS={phone:'hPh',photo:'hPh',snap:'hPh',eat:'hBu',cut:'hKn',sketch:'hPd'},HSZ={hPh:1.75,hBu:1.3,hKn:2.6,hPd:1.75,hBg:1.1},holdW={},JOB={snap:'photo',sketch:'sketch',cut:'cut'};
+ stun(t,C){X.hr=.30*sin(t*4);X.hy=.30*cos(t*4);X.rx=.08*sin(t*4+1);X.look=[.35*sin(t*7),.35*cos(t*7)];X.lid=.4;X.awL=X.awR=.8;X.AL=X.AR=[.1,.25,0,0,0]}};
+/* the bum-thumper, a four second loop: wiggle the bottom with elbows out and ears flapping, two silly kicks, a whirl on the spot, a squat and a star jump. Starts and ends in a plain stand */
+ACT.dance=(t,C,at)=>{const u=(at||0)%4,h=C.hz,A=win(u,.04,.26,1.42,1.62),w=sin(u*TAU*2.5),kR=win(u,1.62,1.78,1.88,2.08),kL=win(u,2.08,2.24,2.34,2.54),S=win(u,2.50,2.62,2.94,3.08),q=win(u,2.98,3.14,3.18,3.28),J=win(u,3.20,3.36,3.66,3.90),K=max(kR,kL),d=kR-kL;
+ X.pz=-.78*A+.16*K+.10*J;X.hp=.62*A+.12*S-.22*q+.25*J;X.rx=.34*w*A-.24*d;X.ry=.50*w*A+TAU*ss(2.50,3.06,u);X.hr=-.22*w*A+.30*d;X.hy=-.25*w*A;
+ X.sq=.035*sin(u*TAU*5)*A-.17*q+.12*J-.03*S;X.y=.030*abs(w)*A+.045*K+.05*S+.30*J;
+ const B=max(A,S,q,J,K),a=k=>{const s=k*w;return A>.01&&u<1.62?[-.45+.45*s,1.25+.75*s,0,.95,-.35]:K>.01&&u<2.54?(k*d>0?[.5,.55,0,1.5,.7]:[2.75,.35,0,.1,0]):S>.01&&u<3.02?[.25,1.75+.15*sin(u*40+k),0,.05,-.1]:J>=q?[.4,2.9,0,0,-.2]:[1.1,.15,0,1.3,.7]};
+ X.awL=X.awR=B;X.AR=a(1);X.AL=a(-1);
+ if(u>=1.62&&u<2.54){X.fwR=kR;X.fwL=kL;X.fR=[.26,C.ank+.17,h*1.25,.55];X.fL=[.26,C.ank+.17,-h*1.25,.55]}else if(J>0){X.fwR=X.fwL=J;const y=C.ank-.02+X.y*.9;X.fR=[.02,y,h*2.5,.1];X.fL=[.02,y,-h*2.5,.1]}
+ X.flap=.75*sin(u*TAU*5)*A+1.25*S+.55*d+.9*J-.2*q;X.wo=.9*max(S,J)+.5*A*abs(w);X.tongue=max(S,J,K);X.cheek=.28*q;X.eye=1+.14*max(S,J);X.lid=lerp(1,.45,A);X.look=[-.2*w*A,.1];X.mute=1};
+/* at the fuse box: both paws busy, tongue out, and now and then it bites */
+ACT.fuse=(t,C)=>{const c=t%3.1,z=win(c,2.45,2.48,2.72,2.86),w=1-z;X.awL=X.awR=1;X.AR=[1.62+.12*sin(t*7)*w+.5*z,.08+.10*sin(t*4.3)*w+.9*z,.3*sin(t*9)*w,.42,.22*w];X.AL=[1.48+.12*sin(t*5.7+2)*w+.6*z,.10+.9*z,0,.55,.30*w];X.hp=.06+.05*sin(t*2.3)-.05*z;X.hr=(.16*sin(t*1.3)+.1)*w;X.hy=.10*sin(t*4.3)*w;X.pz=-.10*w+.14*z;X.lid=lerp(.45,1.7,z);X.eye=1+.3*z;X.tongue=w;X.flap=z*(.6+.35*sin(t*70));X.sq=.05*z;X.y=.02*z;X.rx=.03*sin(t*60)*z};
+/* the snatch: stoops, a long low reach, a tweak, and back with the paw */
+ACT.snatch=(t,C,at)=>{at=at||0;const a=ss(0,.26,at),p=win(at,.30,.38,.42,.52);X.pz=-.34*a+.12*p;X.hp=.20*a;X.awR=a;X.AR=[1.22-.2*p,.02+.05*sin(t*21)*a,.5*p,.04+.55*p,.10];X.awL=a;X.AL=[1.15,.12,0,1.75,.75];X.tongue=a;X.lid=.55;X.look=[.25*sin(t*8),0];X.sq=-.06*a;X.fwR=a;X.fR=[.17,C.ank,C.hz*1.15,0];X.fwL=a;X.fL=[-.13,C.ank+.02,-C.hz*1.2,-.45];X.flap=-.15*a;X.ear=.35*a};
+ACT.stare=ACT.gaze;ACT.snap=ACT.photo;ACT.take=null;
+const HAS={phone:'hPh',photo:'hPh',snap:'hPh',eat:'hBu',cut:'hKn',sketch:'hPd'},HSZ={hPh:1.75,hBu:1.3,hKn:2.6,hPd:1.75,hBg:1.1},holdW={},JOB={snap:'photo',sketch:'sketch',cut:'cut',wires:'fuse',fuses:'fuse'},STAND={hz:.10,ank:.05};
 
 /* ---------- how each of them carries itself ----------
    Y collects body channels (as in X) and both arm curves [swing, spread, twist, elbow, elbow-in]. p: t time, s/c phase waves, wR/wL arm swing,
@@ -748,14 +763,14 @@ function makeThief(id,fig){
   const ey={L:{u:0,v:0,a:0,b:0,m:.42,k:58,c:4.5,g:1},R:{u:0,v:0,a:0,b:0,m:.40,k:36,c:3.2,g:1.35}},ez=[],exx=[];
   function sync(P,dt,t,f,threat){
     const fc=f(P.x,P.z),up=abs(P.y-fc)>.06;dt=cl(dt||0,0,.05);if(fig)t=t*fv.tm+fig.ph;
-    const first=!s.init||hypot(P.x-s.lxx,P.z-s.lzz)>1.5||abs(P.y-s.y)>1.6;if(first){fresh();s.yaw=P.a;s.y=P.y;s.cn=P.carry||0;s.car=s.cn}
+    const hi=max(0,+P.air||0),drop=s.init&&s.fly&&hi>.012&&abs(P.y-s.py+hi-s.air)<.9?P.y-s.py:0,first=!s.init||hypot(P.x-s.lxx,P.z-s.lzz)>1.5||abs(P.y-s.y-drop)>1.6;if(first){fresh();s.yaw=P.a;s.y=P.y;s.cn=P.carry||0;s.car=s.cn}
     if(!dt&&!first)return;const e=max(dt,1e-3),back=s.snap;s.snap=0;s.lxx=P.x;s.lzz=P.z;
     // ---- in the air? height comes from the state, the rest from how it changes
-    const high=max(0,+P.air||0),flying=high>.012,vup=P.vy==null||P.vy!==P.vy?(high-s.air)/e:P.vy;s.air=high;if(flying&&!s.fly){s.fly=1;s.jt=0;if(C.weeble)S.wz.v-=1.6}else if(!flying&&s.fly){s.fly=0;s.ld=0;if(C.weeble)S.wz.v+=2.4}
-    s.jt+=dt;s.ld+=dt;s.jw=damp(s.jw,flying?1:0,flying?20:15,dt);s.vn=damp(s.vn,flying?cl(vup/4.6,-1,1):0,18,dt);const jw=s.jw*(1-s.po),vn=s.vn,push=flying?win(s.jt,0,.03,.05,.13):0,ldw=s.ld<.45?win(s.ld,0,.07,.11,.42):0;
+    const high=hi,flying=high>.012,vup=P.vy==null||P.vy!==P.vy?(high-s.air+drop)/e:P.vy;s.air=high;s.y+=first?0:drop;s.py=P.y;if(flying)s.pk=max(s.fly?s.pk||0:0,high);if(flying&&!s.fly){s.fly=1;s.jt=0;if(C.weeble)S.wz.v-=1.6}else if(!flying&&s.fly){s.fly=0;s.ld=0;s.hit=ss(.6,1.9,s.pk||0);if(C.weeble)S.wz.v+=2.4}
+    s.jt+=dt;s.ld+=dt;s.jw=damp(s.jw,flying?1:0,flying?20:15,dt);s.vn=damp(s.vn,flying?cl(vup/4.6,-1,1):0,18,dt);const jw=s.jw*(1-s.po),vn=s.vn,push=flying?win(s.jt,0,.03,.05,.13):0,hit=s.hit||0,lt=s.ld/(1+.7*hit),ldw=lt<.45?win(lt,0,.07,.11,.42):0,lds=ldw*(1+1.2*hit),tuck=ss(.26,.58,high)*jw;
     // ---- smoothed inputs and one-shot moments
     const raw=P.pose?0:P.speed||0,y0=s.yaw;s.yaw+=wrap(P.a-s.yaw)*(1-exp(-15*dt));s.turn=damp(s.turn,cl((s.yaw-y0)/e,-9,9),10,dt);
-    const o0=s.sp;s.sp=damp(s.sp,raw,13,dt);s.acc=damp(s.acc,cl((s.sp-o0)/e,-24,24),10,dt);const yy=s.y;s.y=damp(s.y,P.y,15,dt);if(!first)for(const r of ribs)for(const n of r.p){n.y+=(s.y-yy)*.8;n.py+=(s.y-yy)*.8}
+    const o0=s.sp;s.sp=damp(s.sp,raw,13,dt);s.acc=damp(s.acc,cl((s.sp-o0)/e,-24,24),10,dt);const yy=s.y;s.y=damp(s.y,P.y,15,dt);if(!first&&!flying)for(const r of ribs)for(const n of r.p){n.y+=(s.y-yy)*.8;n.py+=(s.y-yy)*.8}
     if(raw<.25){s.still+=dt;if(s.still>.1)s.arm=1}else s.still=0;if(raw>.7&&s.arm){s.arm=0;if(!P.sneak)s.go=0}
     if(s.sp>2.1)s.fast=1;if(s.fast&&raw<.6){s.fast=0;if(!P.pose&&!P.caught&&!flying)s.sk=0}if(raw>1.2&&s.sk<.6)s.sk=9;
     for(const k of['go','sk','st','toss','hug'])s[k]+=dt;
@@ -778,16 +793,16 @@ function makeThief(id,fig){
     const p=p_;p.t=t;p.s=s1*fv.am;p.c=c1*fv.am;p.ph=s.ph;p.wR=c1*fv.am;p.wL=-c1*fv.am;p.i=idle*(1-sn);p.w=m*(1-run)*(1-sn);p.r=m*run*(1-s.sn);p.n=sn;p.k=reach;p.z=shock;p.b=skid;p.bt=s.sk;p.h=fig?0:(1-exp(-s.car/3))*(1-po)*(1-ct)*(1-jw);p.j=jw;p.v=vn;p.l=ldw;way(C.id,p);
     // ---- hips, squash and stretch: small, slow and heavy
     const SP=STAT[C.id],br=sin(t*2.1),jump=leap*mv.leap,sink=mv.sink?mv.sink[0]*p.w+mv.sink[1]*p.r:0;
-    let hy=C.hip-sink-c2*mv.bob*m-mv.snk[0]*sn-.012*limp+br*.003*idle+X.y+jump-.035*crouch-.018*skid*min(1,C.hip/.2)+.012*spin+(SP.y||.012)*po-.03*push-mv.land*ldw;
+    let hy=C.hip-sink-c2*mv.bob*m-mv.snk[0]*sn-.012*limp+br*.003*idle+X.y+jump-.035*crouch-.018*skid*min(1,C.hip/.2)+.012*spin+(SP.y||.012)*po-.03*push-mv.land*lds;
     hy=lerp(hy,.045+C.hip*.12,ss(0,1,ct));hy+=hug>0?abs(sin(s.hug*26))*.010*hug:0;
     const vy=cl((hy-s.hyo)/e,-4,4);s.hyo=hy;
-    const sq=S.sq.to(cl(vy*.03*mv.sq*(1-ct*.8),-.10,.10)+X.sq+Y.sq-.12*crouch+.16*leap-.05*skid+.04*spin-.02*limp-.10*push+.09*jw*max(0,vn)-1.7*mv.land*ldw-.10*(hug>0?win(s.hug,.72,.78,.8,.95):0)+(1-ct)*br*.011*(1-po)*(1-m),dt),dfl=ss(0,1,S.ct.to(ct,dt));
+    const sq=S.sq.to(cl(vy*.03*mv.sq*(1-ct*.8),-.10,.10)+X.sq+Y.sq-.12*crouch+.16*leap-.05*skid+.04*spin-.02*limp-.10*push+.09*jw*max(0,vn)-1.7*mv.land*lds-.10*(hug>0?win(s.hug,.72,.78,.8,.95):0)+(1-ct)*br*.011*(1-po)*(1-m),dt),dfl=ss(0,1,S.ct.to(ct,dt));
     const sy=max(.25,(1+sq)*lerp(1,.44,dfl)*lerp(1,SP.sq||1,po)),sxz=1/sqrt(sy)*lerp(1,.94,dfl);B.torso.scale.set(sxz,sy,sxz);
     B.hips.position.set(-.04*skid-.02*spin+.02*run*m,first?hy:S.bob.to(hy,dt),s1*.014*m+Y.sw+X.rx*-.05);if(first)S.bob.x=hy;
     const hipYaw=c1*mv.yaw*m*(1-sn*.4)*fv.am,wob=C.weeble;
     // body leads a turn, everything else follows
     const roll=S.roll.to(s1*mv.roll*m*(1-sn*.5)*fv.am+X.rx+Y.rx+limp*.13+SP.x*po+fv.rx*(1-po)*(1-ct),dt),lean=S.lean.to(cl(s.turn*.024*(1+s.sp*.7)*mv.lean,-.32,.32)*(1-po)*(1-.6*jw),dt);
-    const pit=mv.pit[1]*p.r+mv.pit[0]*p.w+cl(s.acc*.010,-.15,.15)*(1-po)*(wob?.3:1)+mv.snk[1]*sn+.08*s.tk-.16*hug+SP.p*po-.16*spin-.30*skid*mv.skp-X.pz-Y.pz-fv.pz*(1-po)-.10*shock+.20*dfl+.10*ldw+.04*(1-m)*(1-po)*(1-jw);
+    const pit=mv.pit[1]*p.r+mv.pit[0]*p.w+cl(s.acc*.010,-.15,.15)*(1-po)*(wob?.3:1)+mv.snk[1]*sn+.08*s.tk-.16*hug+SP.p*po-.16*spin-.30*skid*mv.skp-X.pz-Y.pz-fv.pz*(1-po)-.10*shock+.20*dfl+.10*lds+.16*tuck+.04*(1-m)*(1-po)*(1-jw);
     const p1=S.pit.to(pit,dt),p2=S.pit2.to(pit,dt);
     B.hips.rotation.set(roll*(wob?.2:.55),hipYaw,0);B.torso.rotation.set(0,-hipYaw*.8+Y.ry*.4-cl(s.turn*.02,-.2,.2),-p1*.45);B.mid.rotation.set(roll*(wob?.05:.25)-(wob?0:s1*mv.roll*m*.5)+dfl*.25,-hipYaw*.7+Y.ry*.6-cl(s.turn*.035,-.3,.3)+po*.12,-p2*.62-dfl*.22);
     // weebles wobble: the whole body rocks on its round base
@@ -803,7 +818,8 @@ function makeThief(id,fig){
       if(skid>0){fx=lerp(fx,lerp(-.02,.15,ss(0,.25,s.sk))*(C.hip>.4?1.5:1)+(sd>0?.03:0),skid);fy=lerp(fy,.012,skid);fp=lerp(fp,.42*mv.skp,skid);ft=lerp(ft,.25,skid);yw-=sd*.2*skid}
       if(leap){fy+=jump*1.02;fp-=leap*.6;ft-=leap*.4;fz+=sd*.03*leap}
       if(jw>.01){const q=sd>0?0:4,dn=ss(.25,1,-vn)*.75,g=1-ss(.02,.12,high); // legs stretch at take-off, tuck, then reach for the floor
-        fx=lerp(fx,lerp(AF[q],.03+sd*.02,dn),jw);fy=lerp(fy,lerp(AF[q+1],-.02,dn),jw);fp=lerp(fp,lerp(AF[q+2],.12,dn),jw);fz=lerp(fz,sd*C.hz*lerp(AF[q+3],1.25,dn),jw);ft=lerp(ft,-.3+.5*dn,jw);if(flying&&s.jt<.2)fy=lerp(fy,-high,g)}
+        fx=lerp(fx,lerp(AF[q],.03+sd*.02,dn),jw);fy=lerp(fy,lerp(AF[q+1],-.02,dn),jw);fp=lerp(fp,lerp(AF[q+2],.12,dn),jw);fz=lerp(fz,sd*C.hz*lerp(AF[q+3],1.25,dn),jw);ft=lerp(ft,-.3+.5*dn,jw);if(flying&&s.jt<.2)fy=lerp(fy,-high,g);
+        if(tuck>.01){fx=lerp(fx,.13+sd*.03,tuck);fy=lerp(fy,max(.08,C.hip*.62)+sd*.015,tuck);fp=lerp(fp,.35,tuck);fz=lerp(fz,sd*C.hz*1.15,tuck)}}
       if(ldw>0){fz+=sd*.02*ldw;fx+=.03*ldw*(sd>0?1:-.4)}
       if(shuf<.3&&idle>.5&&X.y>0&&!X.fR&&!X.fL)fy+=X.y*.9;if(s.ch>.1&&X.y>0)fy+=max(0,X.y)*.8*s.ch;
       const xw=sd>0?X.fwR:X.fwL,xf=sd>0?X.fR:X.fL;if(xw&&xf){fx=lerp(fx,xf[0],xw);fy=lerp(fy,xf[1]-C.ank+.02,xw);fz=lerp(fz,xf[2],xw);fp=lerp(fp,xf[3],xw)}
@@ -820,7 +836,7 @@ function makeThief(id,fig){
       if(m>.5&&s['w'+k]&&!swing&&run>.4&&!mv.flut){s.dust++;if(mv.crumbs){for(let i=0;i<2;i++)pf.add('crumb',P.x-cy*.18+(Math.random()-.5)*.2,s.y+C.hip+.12,P.z-sn_*.18+(Math.random()-.5)*.2,(Math.random()-.5)*.8,.9,(Math.random()-.5)*.8,.011+.009*Math.random(),1.5)}
         else if(s.dust%3==0)pf.add('dust',P.x+fz*-sn_,s.y+.03,P.z+fz*cy,-cy*.5,.25,-sn_*.5,.035,.4)}s['w'+k]=swing}
     if((spin>.5||skid>.6)&&(s.pt=(s.pt||0)+dt)>.045){s.pt=0;const d=skid>.5?1:-1;pf.add(mv.crumbs?'crumb':'dust',P.x+cy*.14*d+(Math.random()-.5)*.2,s.y+.04,P.z+sn_*.14*d+(Math.random()-.5)*.2,cy*d*1.4+(Math.random()-.5),.5+Math.random()*.5,sn_*d*1.4+(Math.random()-.5),mv.crumbs?.014:.034,.45)}
-    if(ldw>0&&!s.pf0)for(let i=0;i<6;i++){const a=i*1.05+.5;pf.add(mv.crumbs?'crumb':'dust',P.x+cos(a)*.16,s.y+.03,P.z+sin(a)*.16,cos(a)*.9,mv.crumbs?1.1:.2,sin(a)*.9,mv.crumbs?.014:.034,mv.crumbs?1.1:.4)}s.pf0=ldw>0;
+    if(ldw>0&&!s.pf0)for(let i=0,n=hit>.3?10:6;i<n;i++){const a=i*TAU/n+.5;pf.add(mv.crumbs?'crumb':'dust',P.x+cos(a)*.16,s.y+.03,P.z+sin(a)*.16,cos(a)*.9,mv.crumbs?1.1:.2,sin(a)*.9,mv.crumbs?.014:.034,mv.crumbs?1.1:.4)}s.pf0=ldw>0;
     if(X.puff)for(let i=0;i<9;i++)pf.add('crumb',P.x+cy*.25,s.y+C.hip+C.muz[0],P.z+sn_*.25,cy*(1+Math.random())+(Math.random()-.5)*1.4,.5+Math.random(),sn_*(1+Math.random())+(Math.random()-.5)*1.4,.010+.010*Math.random(),1.2);
     // ---- arms: q is swing, spread, twist, elbow, elbow-in
     const tos=s.toss<.45?sin(s.toss/.45*PI):0;
@@ -860,7 +876,7 @@ function makeThief(id,fig){
         z=lerp(z,i==0?1.15:i==1?.75:.12,esn*(E.wafer?.55:1));x=lerp(x,sd*.10,esn*.8);z=lerp(z,z*.4,flo*.8);x+=sd*(i?.04:.14)*flo;
         z=lerp(z,sin(t*46+i+sd)*.05,shock);x=lerp(x,sd*(i?0:.10),shock);
         if(C.flop==k)z+=s.fp*[.04,.10,.55,.95,.55][i];if(X.ear)z+=X.ear*(P.act?s.aw:1)*(i?.10:.22);if(s.cw){z=lerp(z,DROOP[i]+.05*sin(t*3+i),s.cw);x*=1-.6*s.cw}[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1.0:-.42,dfl);x=lerp(x,sd*(i?.15:.7),dfl);
-        if(P.listen&&sd>0){z=lerp(z,i?-.12:-.5,s.li)}z+=bd*(i==0?.6:.5);x+=(X.earX&&sd>0?X.earX*(i?.2:.6):0)+(mv.limp&&sd>0?-(roll-Y.rx)*1.3*(i?.2:1):0)+sd*fl*(i==0?1:.35);
+        if(P.listen&&sd>0){z=lerp(z,i?-.12:-.5,s.li)}z+=bd*(i==0?.6:.5);x+=(X.earX&&sd>0?X.earX*(i?.2:.6):0)+X.flap*sd*(i?.22:.62)+(mv.limp&&sd>0?-(roll-Y.rx)*1.3*(i?.2:1):0)+sd*fl*(i==0?1:.35);
         ez[i]=z;exx[i]=x}
       if(kk)EC[k].kick(kk,sd*kk*.12);EC[k].step(ez,exx,ax,ay,az+s.turn*-1.6,dt,1+2.2*shock+3*po+.6*(X.flut||0),first);
       const st=1+.10*leap+.06*shock+cl(sq*.3,-.06,.08);B[E.names[0]].scale.set(1/sqrt(st),st/lerp(1,sy,.75),1/sqrt(st))}
@@ -897,31 +913,31 @@ function makeThief(id,fig){
     setBlob(bl,up?()=>P.y:f,P.x-cy*s.lag,P.z-sn_*s.lag,(C.rB(C.belly[1])+.10)*(1+.25*dfl),1/(1+1.3*(jump+high)+6*(s.cw||0)));
     pf.step(dt,up?P.y:fc);s.init=1}
   /* what visitors do: gaze, sit, chat, inspect, whistle. Fades in and out */
-  function acting(P,dt,t){const a=ACT[P.act]?P.act:null;if(!a&&!P.food&&!P.rolls&&(s.aw||0)<.01){if(s.hd!==0){for(const n of HOLD)holdW[n]=0;tools(P);s.hd=0}s.aw=0;return}s.hd=1;if(a&&(a!=s.an||s.aw<.05)){s.an=a;s.at=0}s.at+=dt;s.aw=damp(s.aw||0,a?1:0,a?8:10,dt);const w=s.aw;for(const n of HOLD)holdW[n]=0;if(P.food)holdW.hBg=1;if(P.rolls)for(let i=0;i<min(3,P.rolls);i++)holdW['ro'+i]=1;if(w<.01||!s.an){tools(P);return}ACT[s.an](t,C,s.at);if(HAS[s.an])holdW[HAS[s.an]]=ss(.35,.8,w);tools(P);for(const n of['y','rx','ry','pz','hr','hy','hp','sq','awL','awR','fwL','fwR','cheek','tongue'])X[n]*=w;if(X.lid!=null)X.lid=lerp(1,X.lid,w)}
+  function acting(P,dt,t){const a=ACT[P.act]?P.act:null;if(!a&&!P.food&&!P.rolls&&(s.aw||0)<.01){if(s.hd!==0){for(const n of HOLD)holdW[n]=0;tools(P);s.hd=0}s.aw=0;return}s.hd=1;if(a&&(a!=s.an||s.aw<.05)){s.an=a;s.at=0}if(a||s.an!='dance')s.at+=dt;s.aw=damp(s.aw||0,a?1:0,a?8:10,dt);const w=s.aw;for(const n of HOLD)holdW[n]=0;if(P.food)holdW.hBg=1;if(P.rolls)for(let i=0;i<min(3,P.rolls);i++)holdW['ro'+i]=1;if(w<.01||!s.an){tools(P);return}ACT[s.an](t,C,s.at);if(!a)X.ry=wrap(X.ry);if(HAS[s.an])holdW[HAS[s.an]]=ss(.35,.8,w);tools(P);for(const n of['y','rx','ry','pz','hr','hy','hp','sq','awL','awR','fwL','fwR','cheek','tongue','flap','wo'])X[n]*=w;if(X.lid!=null)X.lid=lerp(1,X.lid,w)}
   function tools(P){for(const n of HOLD)B[n].scale.setScalar(max(.0001,holdW[n]*(HSZ[n]||1)));B.hPh.rotation.y=PI;B.hKn.rotation.z=PI*.92;if(fig&&P.rolls){const a=-1.72,y=C.arm[0]-.10,q=C.surf(a,y,.04);B.ro0.position.set(q[0],y-C.j[0],q[2]);B.ro0.rotation.set(-1.15,-.25,.1)}}
   // bags hang straight down whatever the arm is doing
   const hq=new T.Quaternion(),hang=(P,tilt)=>{hq.copy(B.armL.quaternion).multiply(B.faL.quaternion);if(hq.invert)hq.invert();else hq.inverse();B.hang.quaternion.copy(hq);B.hang.rotateZ(tilt);B.hBg.quaternion.copy(B.hang.quaternion)};
   function parcel(P,dt){const b=B.giF,on=cl(s.car);B.giV.scale.setScalar(.0001);if(on<.02){b.scale.setScalar(.0001);return}
     const w=ss(.55,.85,s.hug),a=-1.72,y=C.arm[0]-.15,q=C.surf(a,y,.05),r0=C.surf(0,y)[0]+.07;b.scale.setScalar(ss(0,.4,on));b.position.set(lerp(r0,q[0],w),y-C.j[0]+sin(w*PI)*.05,lerp(0,q[2],w));b.rotation.set(0,-a*w,.06)}
   /* the cheap version: the same rig, posed straight from the state. No springs, ribbons, gags or rattling */
-  function far(P,dt,t){dt=cl(dt||0,0,.1);t=t*fv.tm+fig.ph;const f=(x,z)=>s.y;if(!s.init||hypot(P.x-s.lxx,P.z-s.lzz)>1.5||abs(P.y-s.y)>1.6){if(!s.init){fresh();s.ph=Math.random()}s.yaw=P.a;s.y=P.y;s.cn=P.carry||0;s.car=s.cn;s.init=1}
-    s.lxx=P.x;s.lzz=P.z;s.yaw+=wrap(P.a-s.yaw)*(1-exp(-12*dt));s.y=damp(s.y,P.y,15,dt);s.sp=damp(s.sp,P.pose?0:P.speed||0,11,dt);s.cn=P.carry||0;s.car=damp(s.car,s.cn,6,dt);s.hug=9;
-    const high=max(0,+P.air||0),fly=high>.012;if(!fly&&s.fly)s.ld=0;s.fly=fly;s.ld+=dt;s.jw=damp(s.jw,fly?1:0,fly?20:15,dt);s.vn=damp(s.vn,fly?cl((P.vy==null||P.vy!==P.vy?(high-s.air)/max(dt,1e-3):P.vy)/4.6,-1,1):0,18,dt);s.air=high;
+  function far(P,dt,t){dt=cl(dt||0,0,.1);t=t*fv.tm+fig.ph;const f=(x,z)=>s.y,hi=max(0,+P.air||0),drop=s.init&&s.fly&&hi>.012&&abs(P.y-s.py+hi-s.air)<.9?P.y-s.py:0;if(!s.init||hypot(P.x-s.lxx,P.z-s.lzz)>1.5||abs(P.y-s.y-drop)>1.6){if(!s.init){fresh();s.ph=Math.random()}s.yaw=P.a;s.y=P.y;s.cn=P.carry||0;s.car=s.cn;s.init=1}
+    s.lxx=P.x;s.lzz=P.z;s.yaw+=wrap(P.a-s.yaw)*(1-exp(-12*dt));s.y=damp(s.y+drop,P.y,15,dt);s.py=P.y;s.sp=damp(s.sp,P.pose?0:P.speed||0,11,dt);s.cn=P.carry||0;s.car=damp(s.car,s.cn,6,dt);s.hug=9;
+    const high=hi,fly=high>.012;if(fly)s.pk=max(s.fly?s.pk||0:0,high);if(!fly&&s.fly){s.ld=0;s.hit=ss(.6,1.9,s.pk||0)}s.fly=fly;s.ld+=dt;s.jw=damp(s.jw,fly?1:0,fly?20:15,dt);s.vn=damp(s.vn,fly?cl((P.vy==null||P.vy!==P.vy?(high-s.air+drop)/max(dt,1e-3):P.vy)/4.6,-1,1):0,18,dt);s.air=high;
     const D=(n,on,k)=>s[n]=damp(s[n],on?1:0,k,dt);D('sn',P.sneak&&!P.pose,9);D('po',P.pose,11);D('ct',P.caught,8);D('ch',P.cheer,8);D('tk',P.taking>0,10);
     clearX();if(P.cheer){s.win+=dt;DANCE[C.dance](s.win*2.5,C);for(const n of['y','rx','pz','hr','hy','hp','sq','awL','awR','fwL','fwR'])X[n]*=s.ch}else s.win=0;acting(P,dt,t);
-    const{po,ct}=s,jw=s.jw*(1-po),ldw=s.ld<.45?win(s.ld,0,.07,.11,.42):0,m=ss(.05,.7,s.sp)*(1-po)*(1-ct)*(1-jw),run=ss(1,2.9,s.sp)*(1-s.sn*.9),sn=s.sn*(1-po)*(1-ct),L=(mv.L[0]+mv.L[1]*s.sp)*fv.st*fv.sz,du=lerp(mv.duty[0],mv.duty[1],run);s.ph=fr(s.ph+s.sp/L*(1-jw*.85)*dt);
+    const{po,ct}=s,jw=s.jw*(1-po),hit=s.hit||0,lt=s.ld/(1+.7*hit),ldw=lt<.45?win(lt,0,.07,.11,.42):0,lds=ldw*(1+1.2*hit),tuck=ss(.26,.58,high)*jw,m=ss(.05,.7,s.sp)*(1-po)*(1-ct)*(1-jw),run=ss(1,2.9,s.sp)*(1-s.sn*.9),sn=s.sn*(1-po)*(1-ct),L=(mv.L[0]+mv.L[1]*s.sp)*fv.st*fv.sz,du=lerp(mv.duty[0],mv.duty[1],run);s.ph=fr(s.ph+s.sp/L*(1-jw*.85)*dt);
     const c1=cos(s.ph*TAU),s1=sin(s.ph*TAU),c2=cos((s.ph-du/2)*2*TAU),br=sin(t*2.1),wob=C.weeble,SP=STAT[C.id],p=p_;
     p.t=t;p.s=s1*fv.am;p.c=c1*fv.am;p.ph=s.ph;p.wR=c1*fv.am;p.wL=-c1*fv.am;p.i=(1-ss(.05,.7,s.sp))*(1-po)*(1-ct)*(1-s.ch)*(1-jw)*(1-sn);p.w=m*(1-run)*(1-sn);p.r=m*run*(1-s.sn);p.n=sn;p.k=s.tk*(1-po);p.z=p.b=p.bt=p.h=0;p.j=jw;p.v=s.vn;p.l=ldw;way(C.id,p);
-    const sy=(1+X.sq+Y.sq-1.4*mv.land*ldw)*lerp(1,.44,ct)*lerp(1,SP.sq||1,po),sx=1/sqrt(sy),sink=mv.sink?mv.sink[0]*p.w+mv.sink[1]*p.r:0,tip=(mv.tip[0]*p.w+mv.tip[1]*p.r+mv.tip[2]*sn)*(1-jw);
-    B.torso.scale.set(sx,sy,sx);B.hips.position.set(0,lerp(C.hip-sink-c2*mv.bob*m-mv.snk[0]*sn-mv.land*ldw+X.y+(SP.y||0)*po+br*.003,.045+C.hip*.12,ct),s1*.014*m+Y.sw);const roll=s1*mv.roll*m*(1-sn*.5)*fv.am+X.rx+Y.rx+SP.x*po+fv.rx*(1-po)*(1-ct),pit=mv.pit[1]*p.r+mv.pit[0]*p.w+mv.snk[1]*sn+SP.p*po-X.pz-Y.pz-fv.pz*(1-po)+.2*ct+.08*s.tk;
+    const sy=(1+X.sq+Y.sq-1.4*mv.land*lds)*lerp(1,.44,ct)*lerp(1,SP.sq||1,po),sx=1/sqrt(sy),sink=mv.sink?mv.sink[0]*p.w+mv.sink[1]*p.r:0,tip=(mv.tip[0]*p.w+mv.tip[1]*p.r+mv.tip[2]*sn)*(1-jw);
+    B.torso.scale.set(sx,sy,sx);B.hips.position.set(0,lerp(C.hip-sink-c2*mv.bob*m-mv.snk[0]*sn-mv.land*lds+X.y+(SP.y||0)*po+br*.003,.045+C.hip*.12,ct),s1*.014*m+Y.sw);const roll=s1*mv.roll*m*(1-sn*.5)*fv.am+X.rx+Y.rx+SP.x*po+fv.rx*(1-po)*(1-ct),pit=mv.pit[1]*p.r+mv.pit[0]*p.w+mv.snk[1]*sn+SP.p*po-X.pz-Y.pz-fv.pz*(1-po)+.2*ct+.08*s.tk;
     B.hips.rotation.set(roll*(wob?.2:.55),c1*mv.yaw*m*fv.am,0);B.torso.rotation.set(0,-c1*mv.yaw*.8*m*fv.am+Y.ry*.4,-pit*.45);B.mid.rotation.set(roll*.25-(wob?0:s1*mv.roll*m*.5),Y.ry*.6+(SP.sq?0:po*.12),-pit*.6);R.position.set(P.x,s.y+high,P.z);R.rotation.set(wob?roll*.75:0,-s.yaw-X.ry,0);lift(R,s,P,C,dt,t);
-    for(const k of'LR'){const sd=k=='R'?1:-1,ph=fr(s.ph-(sd>0?.5:0)),q0=sd>0?0:4,AF=AIRF[C.id];flap(ph,du,du*L*m,(lerp(mv.lift[0],mv.lift[1],run)*(1-sn)+sn*mv.lift[2])*m,m*(1-.75*min(1,tip))*(C.hip<.13?.6:.8));let fx=F.x+.01,fy=F.y+C.foot[0]*.15*tip,fp=lerp(F.p,-.55,min(1,tip)),fz=sd*C.hz*1.15*lerp(1,mv.wide,m),yw=-sd*.2;const xw=sd>0?X.fwR:X.fwL,xf=sd>0?X.fR:X.fL;if(s.ch>.1&&X.y>0)fy+=X.y*.8*s.ch;
-      if(jw>.01){const dn=ss(.25,1,-s.vn)*.75;fx=lerp(fx,lerp(AF[q0],.03,dn),jw);fy=lerp(fy,lerp(AF[q0+1],-.02,dn),jw);fp=lerp(fp,lerp(AF[q0+2],.12,dn),jw);fz=lerp(fz,sd*C.hz*AF[q0+3],jw)}
+    for(const k of'LR'){const sd=k=='R'?1:-1,ph=fr(s.ph-(sd>0?.5:0)),q0=sd>0?0:4,AF=AIRF[C.id];flap(ph,du,du*L*m,(lerp(mv.lift[0],mv.lift[1],run)*(1-sn)+sn*mv.lift[2])*m,m*(1-.75*min(1,tip))*(C.hip<.13?.6:.8));let fx=F.x+.01,fy=F.y+C.foot[0]*.15*tip,fp=lerp(F.p,-.55,min(1,tip)),fz=sd*C.hz*1.15*lerp(1,mv.wide,m),yw=-sd*.2;const xw=sd>0?X.fwR:X.fwL,xf=sd>0?X.fR:X.fL;if(s.ch>.1&&X.y>0)fy+=X.y*.8*s.ch;else if(X.y>0)fy+=X.y*.9;
+      if(jw>.01){const dn=ss(.25,1,-s.vn)*.75;fx=lerp(fx,lerp(AF[q0],.03,dn),jw);fy=lerp(fy,lerp(AF[q0+1],-.02,dn),jw);fp=lerp(fp,lerp(AF[q0+2],.12,dn),jw);fz=lerp(fz,sd*C.hz*AF[q0+3],jw);if(tuck>.01){fx=lerp(fx,.13+sd*.03,tuck);fy=lerp(fy,max(.08,C.hip*.62),tuck);fp=lerp(fp,.35,tuck)}}
       if(xw&&xf){fx=lerp(fx,xf[0],xw);fy=lerp(fy,xf[1]-C.ank+.02,xw);fz=lerp(fz,xf[2],xw);fp=lerp(fp,xf[3],xw)}if(po){const e=sd>0?SP.fR:SP.fL;fx=lerp(fx,e[0],po);fy=lerp(fy,e[1],po);fp=lerp(fp,e[3],po);fz=lerp(fz,sd*(C.hz+.02)*e[2],po)}if(ct>.01){fx=lerp(fx,.12,ct);fz=lerp(fz,sd*(C.hz+.12),ct);yw=lerp(yw,-sd*.7,ct)}
       _a.set(0,0,sd*C.hz).applyEuler(B.hips.rotation).add(B.hips.position);leg2(B,k,_a.x,_a.y,_a.z,fx,fy+C.ank,fz,fp,yw,C.la,C.lb,mv.stretch,-sd*.15);B['toe'+k].rotation.z=.4*min(1,tip);
       const A0=Y[k];for(let i=0;i<5;i++)q[i]=A0[i];if(sd<0){mix(cl(s.car)*(1-po),.10,.72,0,.2,.35);if(P.food)mix(1-po,.62,.30,0,.95,.20);if(P.rolls)mix(1-po,.10,.66,0,.2,.35)}mixA(sd>0?X.awR:X.awL,sd>0?X.AR:X.AL);mixA(po,SP[k]);mix(ct,.35,.55,0,.15,0);
       for(let i=0;i<5;i++){wg[k][i].x=q[i];wg[k][i].v=0}const A=B['arm'+k];A.scale.y=1;A.rotation.set(-sd*q[1],sd*q[2],q[0]);B['fa'+k].rotation.set(sd*q[4],0,q[3]);
-      const E=C.ears[k],n=E.names.length,esn=sn*(mv.earSn==null?1:mv.earSn);B[E.names[0]].scale.set(1,1,1);for(let i=0;i<n;i++){let z=E.rest[0][i]||0,x=E.rest[1][i]||0;z=lerp(z,z*.35+(i?.10:.30),run*m*.85)+(i?.08:.03)*sin((s.ph*2-i*.12)*TAU)*m;z=lerp(z,i==0?1.15:i==1?.75:.12,esn);if(X.ear)z+=X.ear*(s.aw||0)*(i?.10:.22);if(s.cw){z=lerp(z,DROOP[i],s.cw);x*=1-.6*s.cw}[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1:-.42,ct);EC[k].z[i]=z;EC[k].x[i]=x;EC[k].vz[i]=EC[k].vx[i]=0;B[E.names[i]].rotation.set(x,0,z)}
+      const E=C.ears[k],n=E.names.length,esn=sn*(mv.earSn==null?1:mv.earSn);B[E.names[0]].scale.set(1,1,1);for(let i=0;i<n;i++){let z=E.rest[0][i]||0,x=E.rest[1][i]||0;z=lerp(z,z*.35+(i?.10:.30),run*m*.85)+(i?.08:.03)*sin((s.ph*2-i*.12)*TAU)*m;z=lerp(z,i==0?1.15:i==1?.75:.12,esn);if(X.ear)z+=X.ear*(s.aw||0)*(i?.10:.22);x+=X.flap*sd*(i?.22:.62);if(s.cw){z=lerp(z,DROOP[i],s.cw);x*=1-.6*s.cw}[z,x]=earPose(SP,i,sd,po,z,x);z=lerp(z,i==0?-1:-.42,ct);EC[k].z[i]=z;EC[k].x[i]=x;EC[k].vz[i]=EC[k].vx[i]=0;B[E.names[i]].rotation.set(x,0,z)}
       B['eye'+k].scale.set(1,1,1);B['lid'+k].rotation.set(0,0,lerp(1,-.35,ct)+(C.lidO||0)-(SP.sq?1.2*po:0));B['pup'+k].rotation.set(0,sd*.12,0);B['ch'+k].scale.setScalar(1+Y.ck*.8)}
     hang(P,.12*s1*m);if(B.zed)zed(B.zed,0);
     if(B.wgL)for(const k of'LR')wing(B['wg'+k],k=='R'?1:-1,lerp(lerp(cl(Y.wo+(X.wo||0)),SP.wo||0,po),.12,ct),Y.wf*(1-po)*sin(t*31));
@@ -937,23 +953,23 @@ const C_PAT=new T.Color('#ffe88a'),C_SUS=new T.Color('#ff8412'),C_CH=new T.Color
 
 
 /* ================= THE SERGEANTS: elderly hares ================= */
-const HH=.42,HA=.19,HB=.19,HK=.05;const hares=[];
+const HH=.42,HA=.19,HB=.19,HK=.05,KA=PI-.62;const hares=[];
 const FUR=[['#a98f78','#e9dac4','#fbf6ea'],['#8f949f','#d9dde2','#ffffff'],['#c29a6a','#f0d9b4','#fff6e0']];
 function hareDef(n){if(hares[n])return hares[n];const D=hares[n]=hareCut(n,null),a=hareCut(n,LO),b=hareCut(n,XLO);D.geo=stack(D.geo,stack(a.geo,b.geo));return D}
 function hareCut(n,tier){const q0=LQ;LQ=tier?tier[0]:FULL;
   const D=new Def(),[F1,F2,WH]=FUR[n],NV='#24407c',NV2='#182c5c',BR='#e5b04a',SL=['#a8324a','#7d4a86','#b8562c'][n],FT={k:{c:9,R:9,s:-1}},CT={k:{c:22,R:20,s:-.75}},WD=[y=>.88,y=>1.06+.30*exp(-(((y-.02)/.20)**2)),y=>1-.08*ss(.1,.4,y)][n],AZ=[.142,.178,.150][n]; // tall and thin, stout, small and bent
   D.lo=tier?tier[1]:0;
+  // tall egg of a coat with two tails behind
+  const prof=[[.001,-.12],[.19,-.12],[.262,-.10],[.272,-.02],[.276,.07],[.255,.19],[.212,.31],[.158,.41],[.105,.465],[.001,.475]],belly=v=>{if(v.x>0)v.x*=1+.14*max(0,1-abs(v.y-.05)/.22)},pts=new T.SplineCurve(prof.map(p=>new T.Vector2(...p))).getPoints(60);for(const q of pts)q.x*=WD(q.y);
+  const rad=y=>{for(let i=12;i<pts.length;i++)if(y<=pts[i].y){const a=pts[i-1],b=pts[i];return lerp(a.x,b.x,cl((y-a.y)/((b.y-a.y)||1)))}return .1},at=(y,a,o=0)=>{const v={x:cos(a)*(rad(y)+o),y,z:sin(a)*(rad(y)+o)};belly(v);return[v.x,v.y,v.z]};
   D.bone('hips',0,0,HH,0).bone('torso','hips').bone('head','torso',.045,.49,0).bone('cap','head',-.01,.265,0).bone('nose','head',.225,.085,0).bone('tail','torso',-.24,-.02,0);
   for(const k of'LR'){const s=k=='R'?1:-1;let p='head';for(let i=0;i<4;i++){i?D.bone('e'+k+i,p,0,.165,0):D.bone('e'+k+i,p,-.025,.225,s*.085);p='e'+k+i}
     D.bone('eye'+k,'head',.112,.176,s*.060).bone('pup'+k,'eye'+k).bone('lid'+k,'eye'+k).bone('brow'+k,'head',.112,.238,s*.026).bone('mou'+k,'head',.205,.055,s*.012)
      .bone('arm'+k,'torso',.0,.375,s*AZ).bone('fa'+k,'arm'+k,0,-.17,0).bone('th'+k,0,0,HH,s*.09).bone('sh'+k,0,0,HH-HA,s*.09).bone('ft'+k,0,0,HK,s*.09).bone('sl'+k,'ft'+k,.13,-.03,0)}
-  D.bone('lamp',0,.6,.6,.2).bone('whis','head',.262,.040,0).bone('lens','faL',.03,-.235,0).bone('fone','faL',.050,-.215,0).bone('don','faL',.045,-.235,0);
+  D.bone('lamp',0,.6,.6,.2).bone('whis','head',.262,.040,0).bone('lens','faL',.03,-.235,0).bone('fone','faL',.050,-.215,0).bone('don','faL',.045,-.235,0).bone('tor',0,.6,.6,.2).bone('ckey','torso',...at(.165,KA,.040));
   D.add('don',def(new T.TorusGeometry(1,.48,7,14,PI*1.5),v=>v.set(v.z*.045,v.y*.042,v.x*.042)),'#d99a55',M.felt).add('don',def(new T.TorusGeometry(1,.44,6,14,PI*1.5),v=>v.set(.010+v.z*.040,v.y*.043,v.x*.043)),'#ff9fbd',M.felt);
   D.add('fone',box(.007,.050,.028,.3),'#1a1730',M.shine,[0,.012,0],[0,0,-.35]).add('fone',box(.003,.043,.023,.25),'#a9e4ff',[.4,0,1.5,-1],[-.0065,.010,0],[0,0,-.35]).add('fone',ball(6,5),'#e2705c',M.shine,[.011,.046,.012],[0,0,0],.006);
   D.add('whis',cyl(.013,.013,.05,8),BR,M.brass,[.02,0,0],[0,0,PI/2]).add('whis',ball(12,9),BR,M.brass,[.052,-.008,0],[0,0,0],[.026,.024,.020]).add('lens',cyl(.010,.012,.10,8),'#8a5130',M.felt,[0,-.03,0]).add('lens',ring(.058,.010,22),BR,M.brass,[0,-.135,0],[0,PI/2,0]).add('lens',ball(16,10),'#cfeaf2',[.05,0,.2,0],[0,-.135,0],[0,0,0],[.006,.052,.052]);
-  // tall egg of a coat with two tails behind
-  const prof=[[.001,-.12],[.19,-.12],[.262,-.10],[.272,-.02],[.276,.07],[.255,.19],[.212,.31],[.158,.41],[.105,.465],[.001,.475]],belly=v=>{if(v.x>0)v.x*=1+.14*max(0,1-abs(v.y-.05)/.22)},pts=new T.SplineCurve(prof.map(p=>new T.Vector2(...p))).getPoints(60);for(const q of pts)q.x*=WD(q.y);
-  const rad=y=>{for(let i=12;i<pts.length;i++)if(y<=pts[i].y){const a=pts[i-1],b=pts[i];return lerp(a.x,b.x,cl((y-a.y)/((b.y-a.y)||1)))}return .1},at=(y,a,o=0)=>{const v={x:cos(a)*(rad(y)+o),y,z:sin(a)*(rad(y)+o)};belly(v);return[v.x,v.y,v.z]};
   D.add('torso',def(gL(pts,44),belly),NV,M.felt,[0,0,0],[0,0,0],1,CT);
   D.add('torso',sheet((x,y)=>at(.31+y*.14,x*.55*(.35+.65*(y+1)/2),.006),12,0),F2,M.felt,[0,0,0],[0,0,0],1,FT);
   for(const s of[1,-1]){D.add('torso',sheet((x,y)=>at(.31+y*.145,s*(.56*(.35+.65*(y+1)/2)+.13+x*.13),.014),8),NV2,M.felt,[0,0,0],[0,0,0],1,CT);
@@ -964,6 +980,10 @@ function hareCut(n,tier){const q0=LQ;LQ=tier?tier[0]:FULL;
   D.add('torso',def(ring(1,.045,40),v=>{v.set(v.x*.262*WD(-.098),-.098+v.z*.35,v.y*.262*WD(-.098));belly(v)}),BR,M.brass).add('torso',def(ring(1,.2,28),v=>v.set(v.x*.118+.01,.455+v.z*.20,v.y*.115)),NV2,M.felt).add('torso',new T.BoxGeometry(.018,.04,.20),NV2,M.felt,at(.02,PI,.004));
   // three medals, all for punctuality
   for(let i=0;i<3;i++){const p=at(.235,-.62-i*.17,.018);D.add('torso',new T.BoxGeometry(.012,.032,.02),['#e2705c','#2fa7a0','#ffd36b'][i],M.felt,p,[0,.62+i*.17,0]).add('torso',ball(10,7),BR,M.brass,[p[0]+.004,p[1]-.030,p[2]],[0,.62+i*.17,0],[.007,.016,.016])}
+  // the key of the cell on his belt, big enough to be seen (and wished for) from behind; and the torch for when the lights are out
+  {const lo=D.lo;D.lo=0;const K=(g,c,m,p,r,s)=>D.add('ckey',g,c,m,p,r,s),G1='#ffc52e',bx=(x,y,z)=>new T.BoxGeometry(x,y,z);K(ring(.026,.007,16),'#e8edf2',M.brass,[0,-.012,0],[0,PI/2,0]);for(const a of[0,1,2]){const q=a*TAU/3+PI/2;K(ring(.027,.012,18),G1,M.brass,[0,-.080+sin(q)*.027,cos(q)*.027],[0,PI/2,0])}
+   K(cyl(.0125,.0125,.15,10),G1,M.brass,[0,-.185,0]);K(bx(.016,.020,.050),G1,M.brass,[0,-.250,.028]);K(bx(.016,.020,.038),G1,M.brass,[0,-.215,.022]);K(ball(12,9),G1,M.brass,[0,-.118,0],[0,0,0],[.018,.014,.018]);K(bx(.010,.050,.034),'#e2564a',M.felt,[.012,-.050,-.040],[.5,0,0]);D.lo=lo}
+  D.add('tor',cyl(.020,.020,.15,14),'#2b2f3a',M.shine,[.015,0,0],[0,0,-PI/2]).add('tor',cyl(.040,.022,.05,16),BR,M.brass,[.110,0,0],[0,0,-PI/2]).add('tor',cyl(.035,.035,.008,16),'#fff6cf',[.4,0,1.8,0],[.137,0,0],[0,0,-PI/2]).add('tor',ball(8,6),'#e2705c',M.shine,[.03,.021,0],[0,0,0],.008);
   D.add('tail',ball(16,12),WH,M.felt,[-.02,0,0],[0,0,0],[.055,.058,.058],FT);for(let i=0;i<16;i++){const a=i*2.4,y=1-2*(i+.5)/16,q=sqrt(1-y*y);D.sew('tail',[-.02-abs(cos(a)*q)*.045,y*.045,sin(a)*q*.045],[-.02-abs(cos(a)*q)*.08,y*.078,sin(a)*q*.078],.009,WH)}
   // long solemn head
   D.add('head',def(ball(30,22),v=>v.set(v.x*.142,.135+v.y*.155,v.z*.128*(1-.12*v.y))),F1,M.felt,[0,0,0],[0,0,0],1,{k:{c:22,R:16,s:-1}}).add('head',ball(24,16),F2,M.felt,[.135,.065,0],[0,0,-.12],[.098,.070,.082],{k:{c:16,R:10,s:-1}}).add('head',ball(16,12),F1,M.felt,[0,.0,0],[0,0,0],[.085,.09,.085],FT);
@@ -998,22 +1018,25 @@ function hareCut(n,tier){const q0=LQ;LQ=tier?tier[0]:FULL;
   }else if(n==1){const S2={c2:'#fff6e6',k:{c:18,R:9,n:3,s:-.8}};D.add('cap',def(ball(26,22),v=>{const t=(v.y+1)/2,r=lerp(.112,.018,pow(t,1.15))*min(1,sqrt(max(0,1-v.y*v.y))*1.7+.0),q=max(0,t-.45)/.55;v.set(v.x*r/max(.05,sqrt(1-v.y*v.y)+1e-3)*.98-.13*q*q,-.02+t*.24-.17*q*q*q,v.z*r/max(.05,sqrt(1-v.y*v.y)+1e-3)+.15*q*q)}),NV,M.cloth,[0,0,0],[0,0,0],1,S2)
     .add('cap',def(ring(1,.20,30),v=>v.set(v.x*.108,.0+v.z*.16,v.y*.108)),'#fff6e6',M.cloth,[0,0,0],[0,0,0],1,{k:{c:30,R:5}}).add('cap',ball(14,10),'#fff6e6',M.cloth,[-.135,.040,.155],[0,0,0],.036,{k:{c:9,R:7}}).add('cap',ball(12,9),BR,M.brass,[.112,.034,0],[0,0,-.2],[.010,.022,.022])}
   else{const HB_='#8a6a45',H2='#d8b98a',K2={c2:H2,k:{c:8,R:5,n:-2,s:-.8}};D.add('cap',def(ball(24,14),v=>v.set(v.x*.112,max(-.1,v.y)*.095+.004,v.z*.108)),HB_,M.felt,[0,0,0],[0,0,0],1,K2);for(const e of[1,-1])D.add('cap',def(ball(18,8),v=>v.set(e*.095+v.x*.070,.002+v.y*.008-.022*max(0,e*v.x),v.z*.080)),HB_,M.felt,[0,0,0],[0,0,0],1,K2);
-    for(const e of[1,-1])D.add('cap',def(ball(12,9),v=>v.set(v.x*.012,.108+v.y*lerp(.010,.026,(v.z*e+1)/2),v.z*.030+e*.030)),'#e2705c',M.felt).add('cap',def(ball(14,10),v=>v.set(v.x*.060,.050+v.y*.042,e*(.100+.012*v.y)+v.z*.010)),H2,M.felt);D.add('cap',ball(8,6),'#e2705c',M.felt,[0,.108,0],[0,0,0],.012).add('cap',ball(12,9),BR,M.brass,[.100,.045,0],[0,0,-.4],[.010,.020,.020]);
-    const kr=at(-.06,-1.25,.030);D.add('torso',ring(.034,.005,20),BR,M.brass,kr,[0,1.2,0]);for(let i=0;i<4;i++)D.add('torso',box(.004,.030,.008,.5),i%2?BR:'#c9ccd4',M.brass,[kr[0],kr[1]-.055,kr[2]+(i-1.5)*.008],[(i-1.5)*.25,.3*i,0])}
+    for(const e of[1,-1])D.add('cap',def(ball(12,9),v=>v.set(v.x*.012,.108+v.y*lerp(.010,.026,(v.z*e+1)/2),v.z*.030+e*.030)),'#e2705c',M.felt).add('cap',def(ball(14,10),v=>v.set(v.x*.060,.050+v.y*.042,e*(.100+.012*v.y)+v.z*.010)),H2,M.felt);D.add('cap',ball(8,6),'#e2705c',M.felt,[0,.108,0],[0,0,0],.012).add('cap',ball(12,9),BR,M.brass,[.100,.045,0],[0,0,-.4],[.010,.020,.020]);}
   // lantern, hung by its handle
   D.add('lamp',ring(.05,.008,18,PI),BR,M.brass,[0,-.06,0]).add('lamp',lathe([[.001,-.062],[.03,-.064],[.07,-.09],[.074,-.1],[.001,-.1]],18),BR,M.brass).add('lamp',cyl(.048,.056,.115,16),'#ffe7a0',[.5,0,1.7,0],[0,-.157,0]).add('lamp',cyl(.07,.074,.03,18),BR,M.brass,[0,-.228,0]);
   for(let i=0;i<4;i++)D.add('lamp',cyl(.006,.006,.125,6),BR,M.brass,[cos(i*PI/2+.78)*.062,-.157,sin(i*PI/2+.78)*.062]);
   D.bake(1.7);LQ=q0;return D}
 
+// the beam of a torch: a short soft cone of light in the air, one shape for everybody; the pool on the floor is a vision fan
+let _beam,_beamM;const beam=()=>{if(!_beam){_beam=new T.ConeGeometry(.52,1,20,1,true).translate(0,-.5,0).rotateZ(PI/2);_beamM=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,vertexShader:'varying float r;varying vec3 n,v;void main(){r=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);v=-p.xyz;n=normalMatrix*normal;gl_Position=projectionMatrix*p;}',fragmentShader:'varying float r;varying vec3 n,v;void main(){float e=abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(vec3(1.,.86,.55)*.30*r*r*smoothstep(0.,.7,e),1.);}'})}const m=new T.Mesh(_beam,_beamM);m.renderOrder=4;m.frustumCulled=false;return m};
 const DESK={go:.10,h:.22},LOO={go:-1.16,h:.34};
 function makeHare(g,i){
-  const rig=hareDef(i%3).make(gm().skin),B=rig.b,G=new T.Group(),R=rig.root;G.add(R);R.rotation.order='YXZ';B.head.rotation.order='YZX';for(const k of'LR')B['arm'+k].rotation.order='ZXY';
-  const bl=blob(.5),gl=glowSprite(L_WARM.clone(),.8,.55),pf=puffs(G,10);G.add(bl,gl);const VN=i%3,GT=[{L:1.14,roll:.45,pit:.03,lift:.055,pk:.5,sw:.012,sp:.9},{L:.84,roll:1.55,pit:-.03,lift:.022,pk:.3,sw:.050,sp:.8},{L:.72,roll:.7,pit:.25,lift:.010,pk:1.35,sw:.020,sp:1.25}][VN];R.scale.setScalar([1.09,1.0,.95][VN]);let glo=null;const me=rig.mesh;me.userData.hook=()=>{const d=away(R.position.x,R.position.y+.8,R.position.z);me.userData.k=d<5?0:d<9?1:2;me.castShadow=d<14};
-  const s={init:0,yaw:0,y:0,sp:0,acc:0,turn:0,ph:i*.37%1,ch:0,lk:0,sus:0,lid:.3,blink:1+i,scan:0,pop:9,was:'',lx:0,lz:0,fL:0,fR:0,px:0,pz:0,pvx:0,pvz:0,hx:0,hy:0,hz:0,vx:0,vy:0,vz:0,ck:0,peri:0};
+  const rig=hareDef(i%3).make(gm().skin),B=rig.b,G=new T.Group(),R=rig.root;G.add(R);R.rotation.order='YXZ';B.head.rotation.order='YZX';for(const k of'LR')B['arm'+k].rotation.order='ZXY';B.ckey.rotation.order='YXZ';
+  const bl=blob(.5),gl=glowSprite(L_WARM.clone(),.8,.55),pf=puffs(G,10);G.add(bl,gl);const VN=i%3,GT=[{L:1.14,roll:.45,pit:.03,lift:.055,pk:.5,sw:.012,sp:.9},{L:.84,roll:1.55,pit:-.03,lift:.022,pk:.3,sw:.050,sp:.8},{L:.72,roll:.7,pit:.25,lift:.010,pk:1.35,sw:.020,sp:1.25}][VN];R.scale.setScalar([1.09,1.0,.95][VN]);let glo=null;const me=rig.mesh;me.userData.hook=()=>{const d=away(R.position.x,R.position.y+.8,R.position.z);me.userData.k=d<(FAR?8:5)?0:d<(FAR?14:9)?1:2;me.castShadow=FAR||d<14};
+  const FO={half:.40},s={init:0,yaw:0,y:0,sp:0,acc:0,turn:0,ph:i*.37%1,ch:0,lk:0,sus:0,lid:.3,blink:1+i,scan:0,pop:9,was:'',lx:0,lz:0,fL:0,fR:0,px:0,pz:0,pvx:0,pvz:0,hx:0,hy:0,hz:0,vx:0,vy:0,vz:0,ck:0,peri:0};
   const S={lx:new Sp(60,3.2),lz:new Sp(60,3.2),cap:new Sp(200,20),capr:new Sp(110,13),lean:new Sp(80,12),pit:new Sp(80,9),roll:new Sp(110,10),sq:new Sp(220,22),bob:new Sp(400,38),hy:new Sp(90,13),hp:new Sp(120,11),hr:new Sp(80,10),mL:new Sp(190,13),mR:new Sp(170,12),bL:new Sp(210,15),bR:new Sp(190,14),sL:new Sp(300,18),sR:new Sp(300,18),ta:new Sp(200,13),ck:new Sp(300,12)};
   const E={L:new Chain([0,1,2,3].map(i=>B['eL'+i]),80,34,8.5,.7),R:new Chain([0,1,2,3].map(i=>B['eR'+i]),80,34,8.5,.7)},wg={L:[0,0,0,0,0].map(()=>new Sp(150,15)),R:[0,0,0,0,0].map(()=>new Sp(150,15))},q=[0,0,0,0,0],v=new T.Vector3(),m4=new T.Matrix4(),mh=new T.Matrix4(),tz=[0,0,0,0],tx=[0,0,0,0],HANG=[1.72,.85,.30,.08];
   const mix=(w,...a)=>{if(w>0)for(let i=0;i<5;i++)q[i]=lerp(q[i],a[i],w)};
-  function sync(g,dt,t,f,p,soft){dt=cl(dt||0,0,.05);const first=!s.init||hypot(g.x-s.lx,g.z-s.lz)>1.5,high=max(0,+g.air||0);
+  function sync(g,dt,t,f,p,soft){dt=cl(dt||0,0,.05);const first=!s.init||hypot(g.x-s.lx,g.z-s.lz)>1.5,high=max(0,+g.air||0),drop=!first&&s.fly&&high>.012&&abs(g.y-s.py+high-s.air)<.9?g.y-s.py:0;
+    // in the air and down again
+    const fly=high>.012;s.py=g.y;if(fly)s.pk=max(s.fly?s.pk||0:0,high);if(!fly&&s.fly){s.ld=0;s.hit=ss(.6,1.9,s.pk||0)}s.fly=fly;s.air=high;s.ja=damp(s.ja||0,fly?1:0,fly?18:13,dt);s.ld=(s.ld==null?9:s.ld)+dt;const ja=s.ja,lt=s.ld/(1+.7*(s.hit||0)),land=(lt<.45?win(lt,0,.07,.11,.42):0)*(1+1.2*(s.hit||0));
     if(first){s.yaw=g.a;s.y=g.y;s.was=g.st}else if(!dt)return;s.lx=g.x;s.lz=g.z;
     // the seat: at the desk of the security room, or on the toilet of a cubicle (g.seat={x,z} if it is not where LOO says). He slides on and off it, feet first
     const st=g.act=='sit'?DESK:g.act=='stall'?LOO:null,gx=st?st==LOO&&g.seat?g.seat.x:g.x+cos(g.a)*st.go:g.x,gz=st?st==LOO&&g.seat?g.seat.z:g.z+sin(g.a)*st.go:g.z;
@@ -1021,30 +1044,32 @@ function makeHare(g,i){
     // what he does there: watches one screen, then the next, has a bite, nods off and wakes with a start
     const sc0=sd0?(t+i*5)%24:0,bite=sd0*win(sc0,8,8.5,11.2,11.8),doze=sd0*win(sc0,15.5,18.5,20.2,20.3);if(sd0>.9&&sc0>20.25&&(s.jo||0)<=20.25&&s.jo>15)s.pop=0;s.jo=sc0;
     const e=max(dt,1e-3),y0=s.yaw;s.yaw+=wrap(g.a-s.yaw)*(1-exp(-14*dt));s.turn=damp(s.turn,cl((s.yaw-y0)/e,-7,7),9,dt);
-    const o0=s.sp;s.sp=damp(s.sp,g.speed||0,10,dt);s.acc=damp(s.acc,cl((s.sp-o0)/e,-14,14),8,dt);s.y=damp(s.y,g.y,14,dt);
+    const o0=s.sp;s.sp=damp(s.sp,g.speed||0,10,dt);s.acc=damp(s.acc,cl((s.sp-o0)/e,-14,14),8,dt);s.y=damp(s.y+drop,g.y,14,dt);
+    // dancing, at the fuse box, torch in hand
+    const don=g.act=='dance';if(don&&(s.dn||0)<.05)s.dt=0;s.dn=damp(s.dn||0,don?1:0,don?9:11,dt);if(s.dn<.004)s.dn=0;if(don)s.dt=(s.dt||0)+dt;clearX();if(s.dn){ACT.dance(t,STAND,s.dt);if(!don)X.ry=wrap(X.ry)}const dn=s.dn;s.fz=damp(s.fz||0,g.act=='fuse'?1:0,9,dt);s.to=damp(s.to||0,g.torch?1:0,9,dt);const fz=s.fz<.004?0:s.fz,to=s.to<.01?0:s.to,zap=fz*win(t%3.1,2.45,2.48,2.72,2.86);
     // somebody over his shoulder, and the throw: a step back with the load, then both arms go
     const tw=g.toss||g.act=='throw';if(tw&&!s.tw)s.tt=0;s.tw=tw;s.tt=(s.tt==null?9:s.tt)+dt;s.cr=damp(s.cr||0,g.carry&&!(tw&&s.tt>.16)?1:0,tw?22:9,dt);if(s.cr<.002)s.cr=0;const cr=s.cr,back=win(s.tt,0,.10,.12,.20),out=win(s.tt,.12,.26,.42,.80);
     s.wh=damp(s.wh||0,g.act=='whistle'?1:0,13,dt);s.ins=damp(s.ins||0,g.act=='inspect'?1:0,8,dt);s.wn=damp(s.wn||0,g.act=='win'?1:0,8,dt);s.tl=damp(s.tl||0,g.act=='chat'?1:0,8,dt);s.fo=damp(s.fo||0,g.phone||g.act=='phone'?1:0,7,dt);s.kn=damp(s.kn||0,g.knock||g.act=='knock'?1:0,10,dt);s.et=damp(s.et||0,g.act=='eat'?1:0,8,dt);const fo=s.fo,kn=s.kn;const wh=s.wh,ins=s.ins,wn=s.wn;
     s.ch=damp(s.ch,g.st=='chase'?1:0,8,dt);s.lk=damp(s.lk,g.st=='look'?1:0,6,dt);s.sus=damp(s.sus,g.sus||0,8,dt);s.pop+=dt;s.scan+=dt;
     if(g.st!=s.was){if(g.st=='chase')s.pop=0;if(g.st=='look')s.scan=0;s.was=g.st}
-    const m=ss(.05,.6,s.sp),ch=s.ch,lk=s.lk,idle=1-m,pop=s.pop<.5?sin(s.pop/.5*PI):0,alert=max(lk,ss(.08,.4,s.sus),ins*.9)*(1-ch);
+    const m=ss(.05,.6,s.sp),ch=s.ch,lk=s.lk,idle=1-m,pop=max(s.pop<.5?sin(s.pop/.5*PI):0,zap*.6),alert=max(lk,ss(.08,.4,s.sus),ins*.9)*(1-ch);
     const L=lerp(.36+.10*s.sp,.55+.17*s.sp,ch)*lerp(GT.L,1,ch*.6),shuf=(1-m)*min(1,abs(s.turn)*.4);s.ph=fr(s.ph+(s.sp/L+shuf*2)*dt);
     const duty=lerp(.68,.46,ch),c1=cos(s.ph*TAU),s1=sin(s.ph*TAU),c2=cos((s.ph-duty/2)*2*TAU),w=max(m,shuf*.6);
     // creaks: a small hitch at the same point of every step
-    s.ck=S.ck.to(0,dt,(sin(s.ph*2*TAU)>.92?26:0)*m*(1-ch));const br=sin(t*1.5+i),hop=pop*.06+wh*.015*abs(sin(t*11))+wn*.05*abs(sin(t*7));
-    const roll=S.roll.to(s1*lerp(.13,.10,ch)*GT.roll*w+wn*.16*sin(t*7),dt),hy=HH-.012-c2*lerp(.005,.012,ch)*w+br*.004*idle+hop-.03*ch*m-.02*alert,hs=lerp(hy,s.sh/R.scale.y+.112+br*.006+pop*.03,se);
+    s.ck=S.ck.to(0,dt,(sin(s.ph*2*TAU)>.92?26:0)*m*(1-ch));const br=sin(t*1.5+i),hop=pop*.06+wh*.015*abs(sin(t*11))+wn*.05*abs(sin(t*7))+X.y*dn+.03*zap;
+    const roll=S.roll.to(X.rx*dn+s1*lerp(.13,.10,ch)*GT.roll*w+wn*.16*sin(t*7),dt),hy=HH-.012-c2*lerp(.005,.012,ch)*w+br*.004*idle+hop-.03*ch*m-.02*alert-.085*land,hs=lerp(hy,s.sh/R.scale.y+.112+br*.006+pop*.03,se);
     B.hips.position.set(0,first?hs:S.bob.to(hs,dt),s1*(.014+GT.sw)*w);if(first)S.bob.x=hs;B.hips.rotation.set(roll*.6,c1*lerp(.10,.22,ch)*w,0);
-    const pit=S.pit.to(.05+GT.pit*(1-ch*.5)+.24*fo-.10*kn+.04*m+.24*ch*m+.06*ch+cl(s.acc*.02,-.2,.2)+.12*alert+.20*ins-.26*wh-.12*wn-.34*pop+s.ck*.15+sd0*(.13+.03*sin(t*.5)+.10*doze)+(se-sd0)*.10+.09*cr-.16*back+.42*out,dt),sq=S.sq.to(br*.010+.12*pop-c2*.03*ch*w,dt),lean=S.lean.to(cl(s.turn*.03*(1+s.sp*.4),-.22,.22)-.07*cr,dt);
+    const pit=S.pit.to(.05+GT.pit*(1-ch*.5)+.24*fo-.10*kn+.04*m+.24*ch*m+.06*ch+cl(s.acc*.02,-.2,.2)+.12*alert+.20*ins-.26*wh-.12*wn-.34*pop+s.ck*.15+sd0*(.13+.03*sin(t*.5)+.10*doze)+(se-sd0)*.10+.09*cr-.16*back+.42*out-X.pz*dn+.06*fz-.2*zap+.16*ja+.16*land,dt),sq=S.sq.to(X.sq*dn-.16*land+.05*ja+br*.010+.12*pop-c2*.03*ch*w,dt),lean=S.lean.to(cl(s.turn*.03*(1+s.sp*.4),-.22,.22)-.07*cr,dt);
     B.torso.rotation.set(-roll*.2,-c1*lerp(.12,.28,ch)*w,-pit);B.torso.scale.set(1/sqrt(1+sq),1+sq,1/sqrt(1+sq));
-    R.position.set(X0,s.y+high,Z0);R.rotation.set(lean,-s.yaw,0);const cy=cos(s.yaw),sy=sin(s.yaw);
-    for(const k of'LR'){const sd=k=='R'?1:-1,ph=fr(s.ph+(sd>0?.5:0));flap(ph,duty,duty*L*m,lerp(GT.lift,.13,ch)*m+shuf*.03,cl(w)*lerp(.35,.8,ch));const sw=ph>duty,kick=st==LOO?.022*sin(t*2.1+sd*1.3):.008*sin(t*1.3+sd),fx=lerp(F.x+.01,(st==LOO?.35:.37)+kick,se),fy=lerp(F.y+hop*.9,s.sh*.42-.085+abs(kick),se),fz=sd*lerp(lerp(.105,.12,ch),.125,se),fp=lerp(F.p,.30+kick*4,se),wf=cl(f(X0+fx*cy-fz*sy,Z0+fx*sy+fz*cy)-s.y,-.18,.22);s['f'+k]=first?wf:damp(s['f'+k],wf,22,dt);
-      _a.set(0,0,sd*.085).applyEuler(B.hips.rotation).add(B.hips.position);leg2(B,k,_a.x,_a.y,_a.z,fx,fy+HK+s['f'+k],fz,fp,-sd*.26,HA,HB,1.5,-sd*(.22+.25*ch));
+    R.position.set(X0,s.y+high,Z0);R.rotation.set(lean,-s.yaw-X.ry*dn,0);const cy=cos(s.yaw),sy=sin(s.yaw);
+    for(const k of'LR'){const sd=k=='R'?1:-1,ph=fr(s.ph+(sd>0?.5:0));flap(ph,duty,duty*L*m,lerp(GT.lift,.13,ch)*m+shuf*.03,cl(w)*lerp(.35,.8,ch));const sw=ph>duty,kick=st==LOO?.022*sin(t*2.1+sd*1.3):.008*sin(t*1.3+sd),tk=ss(.05,.5,high)*ja,xw=dn*(sd>0?X.fwR:X.fwL),xf=(sd>0?X.fR:X.fL)||[0,HK,0,0],fx=lerp(lerp(lerp(F.x+.01,.12+sd*.09,tk),xf[0],xw),(st==LOO?.35:.37)+kick,se),fy=lerp(lerp(lerp(F.y+hop*.9,.21+sd*.03,tk),xf[1]-HK,xw),s.sh*.42-.085+abs(kick),se),Fz=lerp(sd*lerp(lerp(.105,.12,ch),.125,se),xf[2],xw),fp=lerp(lerp(lerp(F.p,.25,tk),xf[3],xw),.30+kick*4,se),wf=cl(f(X0+fx*cy-Fz*sy,Z0+fx*sy+Fz*cy)-s.y,-.18,.22);s['f'+k]=first?wf:damp(s['f'+k],wf,22,dt);
+      _a.set(0,0,sd*.085).applyEuler(B.hips.rotation).add(B.hips.position);leg2(B,k,_a.x,_a.y,_a.z,fx,fy+HK+s['f'+k],Fz,fp,-sd*.26,HA,HB,1.5,-sd*(.22+.25*ch));
       const o=S['s'+k].to((sw?lerp(.22,.85,ch):0)*m+.5*pop,dt);if(!sw&&o<0){S['s'+k].x=0;S['s'+k].v*=-.35}B['sl'+k].rotation.z=max(0,S['s'+k].x);
-      if(s['w'+k]&&!sw&&ch>.5&&m>.5)pf.add('dust',X0-fz*sy,s.y+.03,Z0+fz*cy,-cy*.6,.3,-sy*.6,.03,.35);s['w'+k]=sw}
+      if(s['w'+k]&&!sw&&ch>.5&&m>.5)pf.add('dust',X0-Fz*sy,s.y+.03,Z0+Fz*cy,-cy*.6,.3,-sy*.6,.03,.35);s['w'+k]=sw}
     // ---- head: pecks forward on patrol, squints and scans when suspicious
     const sc=sin(s.scan*1.55),hold=sc*(1.5-.5*sc*sc),near=p?wrap(atan2(p.z-g.z,p.x-g.x)-s.yaw):0;
     let gy=sin(t*.8+i*2)*.20*idle*(1-lk)+hold*.80*lk+c1*.04*w,gr=lk*.26*sin(s.scan*1.05+.6)+sin(t*.5+i)*.05;gy=lerp(gy,cl(near,-.5,.5),max(ch,ss(.15,.6,s.sus)*(1-lk*.6)))+cl(s.turn*.12,-.5,.5);
-    if(sd0){const n=floor(t/2.3+i*.4),tg=[-.55,.1,.5,-.2,.35,0][n%6];gy=lerp(gy,tg*(1-doze),sd0)}gy*=1-.85*fo;gr=lerp(gr,.32*kn,kn)-.16*cr;gy-=.22*cr;const HY=S.hy.to(gy,dt),HR=S.hr.to(gr*(1-ch),dt),HP=S.hp.to(.03+.22*wh+.1*wn-.08*ins+s.tl*.07*sin(t*7)-.42*fo+.10*sin(t*6)*s.et+.12*kn+.10*pop+sd0*(.10-.62*doze+.05*sin(t*1.1)*doze)+bite*.05*sin(t*13)-.02*ch+s.ck*-.3,dt);
+    if(sd0){const n=floor(t/2.3+i*.4),tg=[-.55,.1,.5,-.2,.35,0][n%6];gy=lerp(gy,tg*(1-doze),sd0)}gy*=1-.85*max(fo,fz);gy+=X.hy*dn+.10*sin(t*4.3)*fz;gr+=X.hr*dn+.16*sin(t*1.3)*fz;gr=lerp(gr,.32*kn,kn)-.16*cr;gy-=.22*cr;const HY=S.hy.to(gy,dt),HR=S.hr.to(gr*(1-ch),dt),HP=S.hp.to(.03+.22*wh+.1*wn-.08*ins+s.tl*.07*sin(t*7)-.42*fo+.10*sin(t*6)*s.et+.12*kn+.10*pop+sd0*(.10-.62*doze+.05*sin(t*1.1)*doze)+bite*.05*sin(t*13)+X.hp*dn+.06*fz-.02*ch+s.ck*-.3,dt);
     B.head.rotation.set(HR-roll*.7-lean*.5,-HY,HP+pit*.85);B.head.position.set(.045+.024*GT.pk*sin(s.ph*2*TAU)*m*(1-ch)+.055*alert+.02*ch+.03*fo,.49+.02*pop,0);
     const nod=max(-.004,S.cap.to(pop*.22+c2*.010*ch*w,dt));B.cap.position.y=.265+nod;B.cap.rotation.set(.12+S.capr.to(-roll*.5+pop*.35,dt),0,.05-nod*2);
     // ---- head acceleration for everything that dangles
@@ -1052,27 +1077,33 @@ function makeHare(g,i){
     const nx=damp(s.vx,(v.x-s.hx)/e,25,dt),ny=damp(s.vy,(v.y-s.hy)/e,25,dt),nz=damp(s.vz,(v.z-s.hz)/e,25,dt),wx=cl((nx-s.vx)/e,-60,60),ay=cl((ny-s.vy)/e,-60,60),wz=cl((nz-s.vz)/e,-60,60);s.vx=nx;s.vy=ny;s.vz=nz;s.hx=v.x;s.hy=v.y;s.hz=v.z;const ax=wx*cy+wz*sy,az=-wx*sy+wz*cy;
     // ---- ears hang; the right one goes up like a periscope and looks about
     s.peri=damp(s.peri,alert>.25?1:0,alert>.25?7:4,dt);
-    for(const k of'LR'){const sd=k=='R'?1:-1,up=(sd>0?s.peri:0)*(1-pop);for(let j=0;j<4;j++){let x=HANG[j]*sd,z=[.05,.05,.02,-.08][j];z=lerp(z,[-.55,-.35,-.1,.1][j]*-1,ch*m);x=lerp(x,sd*[1.05,.55,.15,.05][j],ch*m);x=lerp(x,[.10,0,0,0][j]+(j==2?.35*sin(s.scan*2.2):0),up);z=lerp(z,[.0,.0,-.55,-.85][j],up);x=lerp(x,sd*(j?.05:.25),max(pop,wh));z=lerp(z,wh*.05*sin(t*40+j),max(pop,wh));x+=wn*sd*.3*sin(t*14-j);tx[j]=x;tz[j]=z}
+    for(const k of'LR'){const sd=k=='R'?1:-1,up=(sd>0?s.peri:0)*(1-pop);for(let j=0;j<4;j++){let x=HANG[j]*sd,z=[.05,.05,.02,-.08][j];z=lerp(z,[-.55,-.35,-.1,.1][j]*-1,ch*m);x=lerp(x,sd*[1.05,.55,.15,.05][j],ch*m);x=lerp(x,[.10,0,0,0][j]+(j==2?.35*sin(s.scan*2.2):0),up);z=lerp(z,[.0,.0,-.55,-.85][j],up);x=lerp(x,sd*(j?.05:.25),max(pop,wh));z=lerp(z,wh*.05*sin(t*40+j),max(pop,wh));x+=wn*sd*.3*sin(t*14-j)+sd*(X.flap*dn*(j?.35:.9)+zap*(j?.2:.8)+ja*(j?.1:.35));tx[j]=x;tz[j]=z}
       E[k].step(tz,tx,ax,ay*.6,az,dt,1+1.5*pop+.7*up,first)}
     // ---- brows, moustache, lids, nose
     const huff=max(0,sin(t*1.5+i))**6;s.blink-=dt;if(s.blink<-.15)s.blink=1.8+Math.random()*3;s.lid=damp(s.lid,(s.blink<0||doze>.35)&&!pop?-1.4:lerp(lerp(.42,.12,alert),.70,ch)+pop*.6,s.blink<0?36:16,dt);
     for(const k of'LR'){const sd=k=='R'?1:-1,mo=S['m'+k].to(.05*huff+.35*ch*m,dt,ax*.7+ay*.7+az*sd*.6);B['mou'+k].rotation.set(-sd*(mo*.8+.05*sin(t*22+sd)*huff),0,mo*.6);
       const bw=S['b'+k].to(lerp(.0,.05,alert)+.07*pop-.012*ch,dt,ay*.02);B['brow'+k].position.y=.240+bw+(alert*(sd>0?.022:-.006));B['brow'+k].rotation.set(sd*lerp(.10-.25*alert*(sd>0?1:-.6),.50,ch),0,cl(S['b'+k].v*.05,-.4,.4));
-      B['lid'+k].rotation.set(sd*-.42*ch,0,s.lid+(alert>.3&&sd>0?.35:0));B['pup'+k].rotation.set(0,-cl(gy-HY,-.35,.35),-.10*(1-ch));const ps=1-.25*pop;B['pup'+k].scale.set(1,ps,ps);B['eye'+k].scale.setScalar(1+.35*pop+.08*ch+.18*wh+(sd<0?.55*ins:0))}B.whis.scale.setScalar(max(.0001,wh));B.lens.scale.setScalar(max(.0001,ins));B.fone.scale.setScalar(max(.0001,ss(.2,.8,fo)*2));B.fone.rotation.y=PI;B.don.scale.setScalar(max(.0001,bite*1.5));B.lamp.scale.setScalar(max(.0001,(1-se)*(1-cr)*(1-out)));
+      B['lid'+k].rotation.set(sd*-.42*ch,0,s.lid+(alert>.3&&sd>0?.35:0));B['pup'+k].rotation.set(0,-cl(gy-HY,-.35,.35),-.10*(1-ch));const ps=1-.25*pop;B['pup'+k].scale.set(1,ps,ps);B['eye'+k].scale.setScalar(1+.35*pop+.08*ch+.18*wh+(sd<0?.55*ins:0))}B.whis.scale.setScalar(max(.0001,wh));B.lens.scale.setScalar(max(.0001,ins));B.fone.scale.setScalar(max(.0001,ss(.2,.8,fo)*2));B.fone.rotation.y=PI;B.don.scale.setScalar(max(.0001,bite*1.5));B.lamp.scale.setScalar(max(.0001,(1-se)*(1-cr)*(1-out)*(1-fz)*(1-to)));
     B.nose.rotation.x=sin(t*19)*.12*alert;B.nose.position.y=.085+.004*sin(t*21)*alert;B.tail.rotation.set(0,S.ta.to(s1*.3*w,dt),.2*ch+s.ck);
     // ---- arms: one paw behind the back on patrol, both reaching in a chase, one held to the brow when looking
     const fl=sin(t*13+i),fl2=cos(t*17+i);
     for(const k of'LR'){const sd=k=='R'?1:-1,W=wg[k];
       if(sd>0){q[0]=1.02+c1*.05*w;q[1]=.20;q[2]=0;q[3]=.42;q[4]=.10;mix(alert,1.3,.12,0,.35,.1);mix(ch,2.02+fl*.12,.16,0,.05,-.05)}
       else{q[0]=-.62;q[1]=.34;q[2]=0;q[3]=-.12;q[4]=1.15;mix(lk*(1-m*.7),1.75,.62,0,1.15,.55);mix(ch,2.10+fl2*.20,.18+.10*fl,0,.08+.2*max(0,fl),-.05)}
-      if(se){mix(sd0*(1-pop),1.20+.02*sin(t*1.5+sd),.16,0,.30,.35);mix(se-sd0,.80,.12,0,.62,.45);if(sd<0)mix(bite,lerp(1.05,1.72,.5+.5*sin(t*2.4)),.02,0,1.15,.62)}if(sd>0){mix(cr,1.78+.03*c1*w,.34,0,1.30,.02)}else mix(cr,1.52,.02,0,1.02,.72);mix(back,1.2,.5,0,1.2,0);mix(out,1.95,.20,0,.05,.05);if(sd<0){mix(ins,1.62,.02,0,.75,.30);mix(fo,1.18+.03*sin(t*3),.02,0,1.02,.42);mix(kn,1.75,.10,0,.62+.45*pow(max(0,sin(t*13))*(sin(t*1.9)>-.2?1:0),2),.10);mix(s.et,1.35+.35*sin(t*2),.08,0,1.3,.6);mix(wh,2.02,.10,0,1.20,.58);mix(s.tl,1.2+.3*sin(t*6),.4,0,.8+.3*sin(t*6+1),0);mix(wn,2.6+.3*sin(t*14),.55,0,.15,0)}else{mix(wn,1.9+.3*sin(t*14+1),.7,0,.1,0);mix(fo,.42,.16,0,.25,.05)}mix(pop,1.0,1.4,0,0,-.2);if(sd>0&&pop)q[0]=lerp(q[0],1.1,.8);for(let j=0;j<5;j++)W[j].to(q[j],dt);B['arm'+k].rotation.set(-sd*W[1].x,0,W[0].x);B['fa'+k].rotation.set(sd*W[4].x,0,W[3].x)}
+      if(sd>0)mix(to*(1-ch*.5),1.18+c1*.03*w,.16,0,.34,0);if(ja>.01)mix(ja,1.1+.35*sin(t*19+sd),1.35,0,.2,-.1);if(se){mix(sd0*(1-pop),1.20+.02*sin(t*1.5+sd),.16,0,.30,.35);mix(se-sd0,.80,.12,0,.62,.45);if(sd<0)mix(bite,lerp(1.05,1.72,.5+.5*sin(t*2.4)),.02,0,1.15,.62)}if(sd>0){mix(cr,1.78+.03*c1*w,.34,0,1.30,.02)}else mix(cr,1.52,.02,0,1.02,.72);mix(back,1.2,.5,0,1.2,0);mix(out,1.95,.20,0,.05,.05);if(sd<0){mix(ins,1.62,.02,0,.75,.30);mix(fo,1.18+.03*sin(t*3),.02,0,1.02,.42);mix(kn,1.75,.10,0,.62+.45*pow(max(0,sin(t*13))*(sin(t*1.9)>-.2?1:0),2),.10);mix(s.et,1.35+.35*sin(t*2),.08,0,1.3,.6);mix(wh,2.02,.10,0,1.20,.58);mix(s.tl,1.2+.3*sin(t*6),.4,0,.8+.3*sin(t*6+1),0);mix(wn,2.6+.3*sin(t*14),.55,0,.15,0)}else{mix(wn,1.9+.3*sin(t*14+1),.7,0,.1,0);mix(fo,.42,.16,0,.25,.05)}if(fz)sd<0||to<.5?mix(fz,1.62+.14*sin(t*(sd>0?7:5.7)+sd),.08+.08*sin(t*4.3),0,.55+.12*sin(t*9+sd),.28):mix(fz,1.35,.34,0,.45,.10);if(dn)mix(dn*(sd>0?X.awR:X.awL),...(sd>0?X.AR:X.AL));mix(pop,1.0,1.4,0,0,-.2);if(sd>0&&pop)q[0]=lerp(q[0],1.1,.8);for(let j=0;j<5;j++)W[j].to(q[j],dt);B['arm'+k].rotation.set(-sd*W[1].x,0,W[0].x);B['fa'+k].rotation.set(sd*W[4].x,0,W[3].x)}
     // ---- lantern pendulum hangs from the paw
     B.armR.updateMatrix();B.faR.updateMatrix();m4.multiply(B.armR.matrix).multiply(B.faR.matrix);v.set(.01,-.215,0).applyMatrix4(m4);const vx=first?0:(v.x-s.px)/e,vz=first?0:(v.z-s.pz)/e;s.px=v.x;s.pz=v.z;
     const bx=cl(s.acc-(s.pvx-vx)*8,-20,20),bz=cl(s.turn*s.sp-(s.pvz-vz)*8,-20,20);s.pvx=vx;s.pvz=vz;B.lamp.position.copy(v);B.lamp.rotation.set(cl(S.lx.to(cl(bz*.06+s.turn*.06,-.7,.7)-lean+roll*.7,dt),-1,1),0,cl(S.lz.to(cl(-bx*.05,-.7,.7)-ch*.25*m+sin(t*1.9+i)*.03,dt),-1,1));
-    B.lamp.updateMatrix();v.set(0,-.157,0).applyMatrix4(B.lamp.matrix).applyMatrix4(R.matrix);gl.position.copy(v);const k=.8+.05*sin(t*11+i)+.03*sin(t*23);gl.scale.setScalar(k*(1+.25*ch));gl.material.opacity=.55*(1-se)*(1-cr)*(1-out)*(soft==null?1:soft);if(fo>.05&&!glo){glo=glowSprite(new T.Color('#7fd0ff'),.55,.5);G.add(glo)}if(glo){glo.visible=fo>.05;if(glo.visible){B.fone.updateWorldMatrix(true,false);v.set(-.02,.015,0).applyMatrix4(B.fone.matrixWorld);G.worldToLocal(v);glo.position.copy(v);glo.material.opacity=fo*(.42+.08*sin(floor(t*1.4)*7.3));glo.scale.setScalar(.62)}}
+    // ---- the key swings against the belt; the torch points where he looks
+    {const has=g.key==null||g.key?1:0;s.kk=first?has:damp(s.kk,has,has?9:26,dt);B.ckey.scale.setScalar(s.kk>.02?s.kk*1.35:.0001);B.ckey.rotation.set(c1*.30*w+cl(s.turn*.08,-.5,.5)+X.rx*dn,-KA,[.24,.50,.24][VN]+.10*abs(s1)*w+.22*ja+.2*dn+max(0,sq)*.5)}
+    const tv=to*(1-se)*(1-cr)*(1-out);B.tor.scale.setScalar(max(.0001,tv));if(tv>.02){B.tor.position.copy(v);B.tor.rotation.order='YXZ';B.tor.rotation.set(0,cl(-HY*.6,-.6,.6)+.10*sin(t*1.3+i)*(1-ch),-.16+.05*sin(t*1.9+i)-roll*.2)}
+    B.lamp.updateMatrix();v.set(0,-.157,0).applyMatrix4(B.lamp.matrix).applyMatrix4(R.matrix);
+    if(tv>.02){B.tor.updateMatrix();v.set(.16,0,0).applyMatrix4(B.tor.matrix).applyMatrix4(R.matrix);const al=s.yaw-B.tor.rotation.y;if(!s.bm)G.add(s.bm=beam());const D=g.W?min(2.3,rayAt(g.W,v.x,v.z,al,2.3)):2.3;s.bm.visible=true;s.bm.position.copy(v);s.bm.rotation.order='YXZ';s.bm.rotation.set(0,-al,B.tor.rotation.z);s.bm.scale.set(max(.2,D)*tv,1.25*tv,1.25*tv);
+      if(g.W){if(!s.fan){s.fan=makeFan();G.add(s.fan.mesh)}FO.x=v.x;FO.z=v.z;FO.y=s.y;FO.a=al;FO.range=g.range||3.4;s.fan.set(g.W,FO,dt,t,0,C_PAT,0,.85*tv)}}else{if(s.bm)s.bm.visible=false;if(s.fan)s.fan.mesh.visible=false}
+    gl.position.copy(v);const k=.8+.05*sin(t*11+i)+.03*sin(t*23);gl.scale.setScalar(k*(1+.25*ch));gl.material.opacity=.55*(1-se)*(1-cr)*(1-out)*max(to,1-fz)*(soft==null?1:soft);if(fo>.05&&!glo){glo=glowSprite(new T.Color('#7fd0ff'),.55,.5);G.add(glo)}if(glo){glo.visible=fo>.05;if(glo.visible){B.fone.updateWorldMatrix(true,false);v.set(-.02,.015,0).applyMatrix4(B.fone.matrixWorld);G.worldToLocal(v);glo.position.copy(v);glo.material.opacity=fo*(.42+.08*sin(floor(t*1.4)*7.3));glo.scale.setScalar(.62)}}
     gl.material.color.copy(L_WARM).lerp(C_SUS,.6*lk).lerp(C_CH,ch*.75);
     setBlob(bl,f,X0,Z0,[.46,.56,.48][VN],(1-hop*2)/(1+1.3*high));pf.step(dt,s.y);s.init=1}
-  return{group:G,b:B,sync,dispose(){rig.free();pf.dispose();gl.material.dispose();glo&&glo.material.dispose()}}}
+  return{group:G,b:B,sync,dispose(){rig.free();pf.dispose();if(s.fan)s.fan.dispose();gl.material.dispose();glo&&glo.material.dispose()}}}
 
 /* ================= CLOCKWORK BEETLE ================= */
 let btDef;
@@ -1161,11 +1192,11 @@ function create(W,who){
   return{group,mag,sync(W,dt,time){
     const p=W.p;let hot=0,near=null,nd=5.5;
     W.gs.forEach((g,i)=>{const a=A[i];if(g.st=='chase'&&a.st!='chase')hot=1;a.st=g.st;const d=hypot(g.x-p.x,g.z-p.z);if(d<nd&&abs(g.y-p.y)<2){nd=d;near=g}
-      a.sync(g,dt,time,f,p,soft);if(a.fan)a.fan.set(W,g,dt,time,0,g.st=='chase'?C_CH:g.st=='look'||g.sus>.15?C_SUS:C_PAT,g.st=='chase'?1:g.st=='look'||g.sus>.15?.85:0,g.st=='chase'?lerp(soft,1,.6):soft*(g.phone?.45:1))});
+      g.torch=!!(W.elec&&W.elec.on===false);a.sync(g,dt,time,f,p,soft);if(a.fan)a.fan.set(W,g,dt,time,0,g.st=='chase'?C_CH:g.st=='look'||g.sus>.15?C_SUS:C_PAT,g.st=='chase'?1:g.st=='look'||g.sus>.15?.85:0,g.st=='chase'?lerp(soft,1,.6):soft*(g.phone?.45:1))});
     (W.cams||[]).forEach((c,i)=>{const a=E[i];if(c.cool>0&&!a.cd&&dt)hot=1;a.cd=c.cool>0;a.vis=damp(a.vis==null?1:a.vis,a.cd?0:1,8,dt);a.sync(c,dt,time,f);a.fan.set(W,c,dt,time,1,c.sus>.05?C_CH:C_EYE,c.sus>.05?1:.75,a.vis*soft)});
     if(hot&&!p.pose)mag.startle();const n=(W.thrown||[]).length;if(n>nt)mag.toss();nt=n;
     if(p.carry!=seen){seen=p.carry;for(const l of W.loot||[])if(l.got&&!had.has(l.id)){had.add(l.id);Q.kind=l.k}}
-    Q.x=p.x;Q.z=p.z;Q.y=p.y;Q.a=p.a;Q.speed=p.speed;Q.air=p.air||0;Q.vy=p.vy;Q.sneak=p.sneak;Q.pose=p.pose;const jb=W.job&&JOB[W.job.game],bg=p.bag?p.bag.length:0;if(bg<(Q.bag||0)&&W.status=='play'&&(W.vanN||0)>(Q.van||0))Q.thr=.85;Q.bag=bg;Q.van=W.vanN||0;Q.thr=max(0,(Q.thr||0)-dt);Q.act=W.status!='play'?null:Q.thr>0?'throw':jb||null;Q.rolls=bg;
+    Q.x=p.x;Q.z=p.z;Q.y=p.y;Q.a=p.a;Q.speed=p.speed;Q.air=p.air||0;Q.vy=p.vy;Q.sneak=p.sneak;Q.pose=p.pose;const jb=W.job&&JOB[W.job.game],bg=p.bag?p.bag.length:0;if(bg<(Q.bag||0)&&W.status=='play'&&(W.vanN||0)>(Q.van||0))Q.thr=.85;Q.bag=bg;Q.van=W.vanN||0;Q.thr=max(0,(Q.thr||0)-dt);Q.act=W.status!='play'?null:Q.thr>0?'throw':jb||(p.dance?'dance':p.snatch?'snatch':null);Q.rolls=bg;
     if(p.held&&W.status=='play'){Q.act=p.held=='cell'?'jailed':p.held;Q.speed=Q.air=0;Q.k=W.arrest?W.arrest.k:0;Q.bag=Q.rolls=0}
     Q.taking=p.taking||(W.job&&!jb&&!p.held?.6:0);Q.carry=max(p.carry||0,bg);Q.reach=Q.listen=!!W.crack;Q.cheer=W.status=='won';Q.caught=W.status=='caught';
     mag.sync(Q,dt,time,f,near)},
@@ -1181,6 +1212,8 @@ function hero(who){
     dispose(){mag.dispose();fr1.geometry.dispose();fr1.material.dispose();art.geometry.dispose();mt.map&&mt.map.dispose();mt.dispose()}}}
 /* one character for the team mode. kind 'bunny' or 'sergeant'; state={x,z,y,a,speed,sneak,pose,act,carry}.
    opts: outfit (any seed, or {hat,neck,bag,hatColor,scarf,bagColor}; see MH.actors.OUTFIT), floor(x,z) -> height for feet on stairs, detail 'full' | 'far' to force one.
+   dance (a loop, for guards too), fuse (busy at the power box, guards too), snatch (the reach for a guard's key). A Sergeant also takes key (0 = gone from the belt; nothing given = he has it) and torch (lights out: a torch instead of
+   the lantern; give W in the options so that its light stops at walls). air may be metres: when he falls to a lower floor, y drops and air grows by the same amount in the same step.
    act also takes party.js's lean, laugh, stare, photo, climb and stun; a name it does not know just means standing about.
    Nothing here knows a role: a thief in disguise and a computer visitor with the same state look the same. carry shows a big wrapped parcel (true), a paper bag from the food truck ('food') or a rolled canvas ('canvas'), so pass it only when others may see it.
    own:true marks the viewer's own bunny, which then always gets full detail. air is the height of a jump (vy optional). Also: phone, eat, photo, cut, sketch, throw, knock. A Sergeant takes phone, knock, eat, whistle, inspect, win and chat,
@@ -1191,13 +1224,13 @@ function hero(who){
 const FIG=[],NEAR=5.5,MANY=2,MID=8,SHADE=10; // metres from the camera: full detail (and how many), plain, plainest; and how far shadows reach
 function figure(kind,who,opts){const o=opts||{},flat={y:0},f=typeof o.floor=='function'?o.floor:()=>flat.y;
   if(kind=='sergeant'){let n=typeof who=='number'&&isFinite(who)?abs(who|0):0;if(typeof who=='string')for(const c of who)n+=c.charCodeAt(0);const a=makeHare({},n),g={};
-    return{group:a.group,sync(q,dt,t){const v=q.speed||0;flat.y=q.y||0;g.x=q.x;g.z=q.z;g.y=q.y||0;g.a=q.a||0;g.speed=v;g.act=q.act;g.phone=!!q.phone;g.seat=q.seat;g.carry=typeof q.carry=='number'||!!q.carry;g.air=+q.air||0;g.sus=0;g.st=v>2.4?'chase':q.act=='inspect'||q.act=='gaze'?'look':'patrol';a.sync(g,dt,t,f,null)},dispose(){a.dispose()}}}
+    return{group:a.group,sync(q,dt,t){const v=q.speed||0;flat.y=q.y||0;g.x=q.x;g.z=q.z;g.y=q.y||0;g.a=q.a||0;g.speed=v;g.act=q.act;g.phone=!!q.phone;g.seat=q.seat;g.key=q.key;g.torch=!!q.torch;g.W=o.W;g.carry=typeof q.carry=='number'||!!q.carry;g.air=+q.air||0;g.sus=0;g.st=v>2.4?'chase':q.act=='inspect'||q.act=='gaze'?'look':'patrol';a.sync(g,dt,t,f,null)},dispose(){a.dispose()}}}
   const out=outfit(o.outfit==null?String(who):o.outfit);let h=0;for(const c of JSON.stringify(out))h=(h*31+c.charCodeAt(0))%997;
   const a=makeThief(who,{out,ph:h*.37,sd:h}),me={d:0,seen:0,near:true},P={kind:'f'};let now=0;FIG.push(me);
-  a.mesh.userData.hook=()=>{me.seen=now;a.mesh.userData.k=me.near||me.d<MID?0:1};
+  a.mesh.userData.hook=()=>{me.seen=now;a.mesh.userData.k=me.near||me.d<(FAR?14:MID)?0:1};
   return{group:a.group,sync(q,dt,t){now=t;if(me.seen>t)me.seen=t;P.x=q.x;P.z=q.z;P.y=flat.y=q.y||0;P.a=q.a||0;P.speed=q.speed||0;P.air=+q.air||0;P.vy=q.vy;P.sneak=!!q.sneak;P.pose=!!q.pose||q.act=='pose';P.food=q.carry=='food'||q.food?1:0;P.rolls=q.carry=='canvas'||q.roll?1:0;P.carry=q.carry&&!P.food&&!P.rolls?1:0;const act=P.pose?null:q.act||null;P.taking=act=='take'?1:0;P.caught=act=='caught';P.cheer=act=='win';P.act=act;P.k=q.k;if(act=='carried'||act=='thrown')P.speed=0;
-      me.d=q.own?0:away(P.x,P.y+.6,P.z);const live=t-me.seen<.6;a.shade(me.d<(live?SHADE:5));let n=0;for(const e of FIG)if(e!=me&&e.near&&e.d<me.d)n++;const near=o.detail?o.detail!='far':me.d<(n?4:NEAR)+(me.near?1:0)&&n<MANY&&live;if(near!=me.near){me.near=near;a.detail(near)}
+      me.d=q.own?0:away(P.x,P.y+.6,P.z);const live=FAR||t-me.seen<.6,edge=me.near?.5:0;a.shade(me.d<(FAR?14:live?SHADE:5));let n=0;for(const e of FIG)if(e!=me&&e.near&&e.d<me.d-edge)n++;const near=o.detail?o.detail!='far':me.d<(FAR?8:n?4:NEAR)+(me.near?FAR?2:1:0)&&n<(FAR?4:MANY)&&live;if(near!=me.near){me.near=near;a.detail(near)}
       near?a.sync(P,dt,t,f,null):a.far(P,dt,t)},
     dispose(){const i=FIG.indexOf(me);if(i>=0)FIG.splice(i,1);a.dispose()}}}
-MH.actors={create,hero,figure,outfit,OUTFIT};
+MH.actors={create,hero,figure,outfit,OUTFIT,eye};
 })();

@@ -90,9 +90,9 @@ window.MH = window.MH || {};
     const w = W, copy = /^(copycat|snap|sketch|cut)$/.test(job.game) && MH.art.copyShapes ? MH.art.copyShapes(job.seed) : null;
     freshKeys(); gameJob = job;
     game = MH.games.start(job.game, {
-      seed: job.seed, ease: job.step === 'jail' ? 0 : Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), level: job.level, tries: job.tries, // kinder after each miss, but not in jail
+      seed: job.seed, ease: job.step === 'jail' ? 0 : Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), level: job.level, tries: job.tries, kind: W.loot[job.id]?.k, prize: !!W.loot[job.id]?.prize, // kinder after each miss, but not in jail
        touch: isTouch(), ...(copy ? { shapes: copy.shapes, palette: copy } : {}), photo: job.photo, picks: job.picks, tilt: job.tilt, draw: job.draw,
-      onNoise: r => { if (w === W) rules().jobNoise(W, r); },
+      onNoise: r => { if (w === W && job.step === 'wires') MH.audio.play('spark'); if (w === W) rules().jobNoise(W, r); },
       onDone: (score, extra) => { if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) rules().finishJob(W, score, extra); }
     });
     if (!game) return rules().cancelJob(W);
@@ -124,7 +124,10 @@ window.MH = window.MH || {};
     ptr.x = e.clientX; ptr.y = e.clientY;
   }, true);
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (e.pointerId === ptr.id) { trace(t === 'pointerup' ? e : { clientX: ptr.x, clientY: ptr.y }, 0); ptr.id = null; ptr.down = false; } }, true);
-  for (const t of ['touchmove', 'gesturestart', 'dblclick']) addEventListener(t, e => { if (board() && e.cancelable) e.preventDefault(); }, { passive: false }); // no scrolling or zooming while you draw
+  addEventListener('touchmove', e => { if ((board() || e.touches.length > 1) && e.cancelable) e.preventDefault(); }, { passive: false }); // no scrolling while you draw, no pinching at all
+  for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  let tapT = 0; // a second quick tap must not zoom. Buttons keep every tap, touch-action in index.html looks after them
+  document.addEventListener('touchend', e => { const fast = e.timeStamp - tapT < 400; tapT = e.timeStamp; if (fast && e.cancelable && !e.target.closest?.('button,a,input,select,textarea,label')) e.preventDefault(); }, { passive: false });
 
   // ---------- flow ----------
   // The mouse. We ask the browser to catch it whenever you are free to walk about. It may say no (after Escape, or without a fresh
@@ -166,7 +169,7 @@ window.MH = window.MH || {};
     starting = setTimeout(() => { starting = 0; if (guard(i)) MH.team.solo(i, save.time); else start(i); tick(.001); }, 90);
   }
   function start(i) {
-    fill(); MH.audio.unlock(); build(i); resetInput(); sneakT = false;
+    fill(); MH.audio.unlock(); build(i); resetInput(); sneakT = false; W.reel = MH.replay?.watch ? MH.replay.watch(W, { who: save.who }) : null;
     mode = 'play'; MH.ui.play(W); document.activeElement?.blur?.(); lock();
   }
   function pause() {
@@ -215,10 +218,11 @@ window.MH = window.MH || {};
     yaw = a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0; look.set(W.p.x, W.p.y + .9, W.p.z);
     MH.audio.unlock(); resetInput(); sneakT = false; mode = 'team'; lock();
   }
+  const playFilm = (res, me, done) => !!MH.replay && !document.hidden && MH.replay.play({ scene, cam, W, world, figures: actors.group, me, draws: MH.team?.view?.draws, size: () => [vw, vh], touch: isTouch(), calm }, res, done); // the replay after a round (replay.js)
   const teamHost = {
-    film: (res, done) => inTeam() && !!MH.replay && !document.hidden && MH.replay.play({ scene, cam, W, world, figures: actors.group, me: MH.net.me, draws: MH.team.view?.draws, size: () => [vw, vh], touch: isTouch(), calm }, res, done), // the replay after a round (replay.js)
+    film: (res, done) => inTeam() && playFilm(res, MH.net.me, done),
     enter: enterTeam, menu, resume, pick, fill, start: begin, reward, rehearse, hands: () => unlock(), grab: () => lock(), who: () => save.who, menuShown: () => mode === 'menu', live: () => mode === 'team' || mode === 'teampause',
-    shake: () => { shake = .4; }, face: a => { yaw = a; pitch = .3; }, wait: () => { unlock(); loading(); }, freeze: () => { if (inTeam()) { mode = 'teamend'; resetInput(); unlock(); MH.ui.kit.card(false); } }, over: () => { if (inTeam()) mode = 'teamend'; }
+    shake: () => { shake = .4; }, face: a => { yaw = a; pitch = .3; }, wait: () => { unlock(); loading(); }, freeze: () => { if (inTeam()) { mode = 'teamend'; shown = tv = null; cam.near = nearZ; size(); resetInput(); unlock(); endGame(false); MH.ui.curtain(); } }, over: () => { if (inTeam()) mode = 'teamend'; }
   };
   function menu() {
     if (MH.team && inTeam()) MH.team.quit();
@@ -233,7 +237,7 @@ window.MH = window.MH || {};
     store();
   }
   function finish(won) {
-    mode = 'end'; resetInput(); endT = 0;
+    mode = 'end'; resetInput(); endT = 0; MH.ui.curtain();
     if (!won) { shake = .5; return; }
     const r = MH.core.result(W), b = save.best[W.i];
     r.dares = (W.dares || []).filter(d => d.done).reduce((n, d) => n + (d.coins || 0), 0); r.sum += r.dares; r.rank = MH.fun?.rank?.(r); save.cash += r.sum;
@@ -263,6 +267,11 @@ window.MH = window.MH || {};
     else if (!p.air && !p.vy && MH.core.jump?.(W)) { hop.t = 0; return; }
     hop.t -= dt;
   }
+  const dance = () => { if (!live() || W.job) return; if (mode === 'team') MH.team.dance(); else if (!MH.core.dance?.(W)) MH.ui.say('Not now. Your paws are busy.'); };
+  function dancing() { // how loud the silly tune is here
+    if (mode === 'play') return W.p.dance ? .8 : 0; if (mode !== 'team' || !MH.team.view) return 0;
+    let v = 0; for (const e of MH.team.view.ents) if (e.st === 'dance') v = Math.max(v, .8 - Math.hypot(e.x - W.p.x, e.z - W.p.z) / 14); return v;
+  }
   const phone = () => { if (mode === 'team') MH.team.togglePhone(); };
   const nextCam = d => { if (mode === 'team') MH.team.nextCam(d); };
   const tap = () => { if (mode === 'team') { act(true); act(false); } else toss(); }; // a click in the 3D view
@@ -281,7 +290,7 @@ window.MH = window.MH || {};
     if (W.job && (c === 'KeyX' || c === 'Escape' && W.job.step !== 'jail')) return leaveGame(); // in jail leaving costs a try, so Escape only pauses
     if (c === 'Escape' || c === 'KeyP') return pause();
     lock(); // a key is as good as a click for asking
-    if (/^(Space|Arrow|Shift|Digit[1-9]|Key[WASDEFQRC])/.test(c)) e.preventDefault();
+    if (/^(Space|Arrow|Shift|Digit[1-9]|Key[WASDEFQRCB])/.test(c)) e.preventDefault();
     if (board() && /^(Backspace|Enter|Bracket)/.test(c)) { e.preventDefault(); if (c === 'Backspace') tools.undo = true; else if (e.repeat) return; else if (c[0] === 'E') tools.done = true; else tools.brush = c === 'BracketLeft' ? -1 : 1; return; }
     if (e.repeat) return;
     keys[c] = 1;
@@ -289,8 +298,10 @@ window.MH = window.MH || {};
     if (c === 'Space') jump(true);
     if (W.job && /^Digit[1-9]$/.test(c)) ptr.num = +c[5];
     if (c === 'KeyC') phone();
-    if (mode === 'team' && MH.team.phone?.() && /^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(c)) nextCam(/Left|A$/.test(c) ? -1 : 1);
-    if (mode === 'team' && MH.team.phone?.()?.desk && /^(KeyW|KeyS|ArrowUp|ArrowDown|KeyX)$/.test(c)) phone(); // get up
+    if (shown !== null && MH.cctv?.key(c)) return;
+    if (mode === 'team' && MH.team.phone?.()?.desk && /^(KeyW|KeyS|KeyX)$/.test(c)) phone(); // get up
+    if (mode === 'team' && MH.team.watching && /^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(c)) MH.team.watch(/Left|A$/.test(c) ? -1 : 1);
+    if (c === 'KeyB') dance();
     if (c === 'KeyF') toss();
     if (c === 'KeyQ') smoke();
     if (c === 'KeyR' && !W.job && (mode === 'play' || mode === 'team' && solo())) begin(mode === 'play' ? W.i : MH.team.level);
@@ -348,13 +359,19 @@ window.MH = window.MH || {};
     const c = MH.ui.card?.(), up = c && c.big && vh > vw ? Math.round((vh - c.y) / 2) : 0;
     if (up === aside) return; aside = up; if (up) cam.setViewOffset(vw, vh, 0, up, vw, vh); else cam.clearViewOffset();
   }
-  function cellCam(j) { // in jail: from outside, through the bars
+  let cellK = 0; const cellP = new THREE.Vector3(), cellL = new THREE.Vector3(), cellAt = ['thrown', 'cell', 'jailed']; // the way from behind the guard to the front of the bars
+  function cellCam(j, dt) { // in jail: from outside, through the bars
     const p = W.p, fx = j.x + j.dx * (j.d / 2 + .4), fz = j.z + j.dz * (j.d / 2 + .4), y = j.y + 1.75, d = clearDist(fx, y, fz, j.dx, .05, j.dz, 2.4), a = calm ? 0 : Math.sin(time * .3) * .5;
-    cam.position.set(fx + j.dx * d - j.dz * a, y, fz + j.dz * d + j.dx * a); look.set((p.x + j.x) / 2, j.y + .75, (p.z + j.z) / 2); cam.lookAt(look); beside();
+    want.set(fx + j.dx * d - j.dz * a, y, fz + j.dz * d + j.dx * a);
+    if (!cellK) { cellP.copy(cam.position); cellL.copy(look); const far = calm || cellP.distanceTo(want) > 5 || (cellP.x - j.x) * j.dx + (cellP.z - j.z) * j.dz < j.d / 2 + .3; cellK = far ? 1 : .001; } // from far away, or from behind the wall, it is a cut
+    cellK = Math.min(1, cellK + dt / .45); const u = cellK * cellK * (3 - 2 * cellK);
+    cam.position.copy(cellP).lerp(want, u); look.set((p.x + j.x) / 2, j.y + .75, (p.z + j.z) / 2).lerp(cellL, 1 - u); cam.lookAt(look); beside();
     yaw = Math.atan2(-j.dz, -j.dx); pitch = .3; camD = 2.5; camY = p.y; const fov = vw < vh ? 72 : 60; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
   function chaseCam(dt) {
-    if (W.jail && (W.p.held === 'cell' || W.p.held === 'jailed')) return cellCam(W.jail);
+    if (W.jail && cellAt.includes(W.p.held)) return cellCam(W.jail, dt);
+    cellK = 0;
+    if (W.p.held === 'carried' && W.arrest) { const f = MH.core.jailFront(W); if (Math.hypot(f.x - W.p.x, f.z - W.p.z) < 4) { const k = Math.min(1, dt * 5); yaw += MH.core.adiff(yaw, Math.atan2(-W.jail.dz, -W.jail.dx)) * k; pitch += (.3 - pitch) * k; } }
     const p = W.p, chased = W.gs.some(g => g.st === 'chase');
     camY += (p.y - camY) * Math.min(1, dt * 9);
     // Door shut: look in from outside, over your shoulder and a little from above (world.js makes your own door see-through). With the door open the camera is all yours.
@@ -363,34 +380,32 @@ window.MH = window.MH || {};
     const cp = Math.cos(pitch), dx = -Math.cos(yaw) * cp, dy = Math.sin(pitch), dz = -Math.sin(yaw) * cp;
     const free = clearDist(p.x, hy, p.z, dx, dy, dz, max);
     camD += (free - camD) * Math.min(1, dt * (free < camD ? 22 : 4)); // pull in fast, ease out slowly
-    want.set(p.x + dx * camD, hy + dy * camD + (max - camD) * .12, p.z + dz * camD);
+    const lift = Math.max(0, 1.5 - camD) * .75; // right behind you there is a wall or the bars: look over your head, not at your back
+    want.set(p.x + dx * camD, hy + dy * camD + (max - camD) * .12 + lift, p.z + dz * camD);
     if (shake > 0 && !calm) { shake -= dt; want.y += Math.sin(time * 70) * shake * .06; }
     cam.position.copy(want);
     const near = camD / max; // aim closer to the bird when a wall pushes the camera in
-    look.set(p.x - dx / cp * (.3 + .5 * near), hy - .42 + .1 * near, p.z - dz / cp * (.3 + .5 * near));
+    look.set(p.x - dx / cp * (.3 + .5 * near + lift * .5), hy - .42 + .1 * near, p.z - dz / cp * (.3 + .5 * near + lift * .5));
     cam.lookAt(look); beside();
     kick += ((chased && !calm ? 5 : 0) - kick) * Math.min(1, dt * 3);
     const fov = (vw < vh ? 72 : 60) + kick;
     if (Math.abs(fov - cam.fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
-  // The Sergeant's phone: team.js says which camera, the whole view is drawn from there and the phone frame goes round it.
-  let shown = null, desk = false, miniT = 0, miniN = 0;
-  const miniCam = new THREE.PerspectiveCamera(70, 1.6, .05, 60);
-  function cctv(cm, c, a) { const top = W.L.tall || MH.WALL, y = Math.min(c.y + 3.1, top - .5 > c.y + 1.8 ? top - .5 : c.y + 3.1); cm.position.set(c.x, y, c.z); cm.lookAt(c.x + Math.cos(a) * 3, y - 1.7, c.z + Math.sin(a) * 3); }
-  function minis(dt) { // the small pictures at the Security desk: one of them is drawn anew every now and then
-    MH.ui.quick?.(scale >= 1); const list = MH.ui.minis?.(); if (!list || !list.length || (miniT -= dt) > 0) return; miniT = .22;
-    const m = list[miniN++ % list.length], c = W.cctv[m.i], w = m.canvas.width, h = m.canvas.height, r = ren.getPixelRatio(), was = ren.shadowMap.needsUpdate; if (!c) return;
-    cctv(miniCam, c, c.a); miniCam.aspect = w / h; miniCam.updateProjectionMatrix();
-    ren.shadowMap.needsUpdate = false; ren.setViewport(0, 0, w / r, h / r); ren.setScissor(0, 0, w / r, h / r); ren.setScissorTest(true);
-    ren.render(scene, miniCam); m.canvas.getContext('2d').drawImage(cv, 0, cv.height - h, w, h, 0, 0, w, h);
-    ren.setScissorTest(false); ren.setViewport(0, 0, vw, vh); ren.render(scene, cam); ren.shadowMap.needsUpdate = was; // the big picture goes back on top before anybody sees it
-  }
+  // The cameras, by phone or at the Security desk: team.js says which one, cctv.js draws the frame and the floor plan, and the museum is drawn into its window only.
+  let shown = null, tv = null; const nearZ = cam.near;
+  function cctv(cm, c, a) { const top = W.L.tall || MH.WALL, h = (W.L.roof || []).some(r => r[4] === 'low' && c.x >= r[0] && c.x < r[2] + 1 && c.z >= r[1] && c.z < r[3] + 1) ? 2.75 : 3.1, y = Math.min(c.y + h, top - .5 > c.y + 1.8 ? top - .5 : c.y + h); const x = c.x + Math.cos(c.a) * .5, z = c.z + Math.sin(c.a) * .5; cm.position.set(x, y, z); cm.lookAt(x + Math.cos(a) * 3, y - 1.7, z + Math.sin(a) * 3); }
   function phoneCam() {
-    const c = mode.startsWith('team') && MH.team.phone ? MH.team.phone() : null, key = c ? c.i + (c.desk ? 'd' : '') : null;
-    if (key !== shown) { const was = shown; shown = key; desk = !!(c && c.desk); MH.ui.phone?.(!!c, c ? { list: c.list, i: c.i, live: true, desk } : null); if (c) MH.audio.play(was === null ? 'phone' : 'click'); else { cam.fov = vw < vh ? 72 : 60; cam.updateProjectionMatrix(); } }
-    if (!c) return false;
+    const c = (mode === 'team' || mode === 'teampause') && MH.team.phone ? MH.team.phone() : null, T = MH.cctv, key = c ? c.i + (c.desk ? 'd' : '') : null;
+    if (key !== shown) {
+      const was = shown; shown = key; MH.ui.phone(!!c);
+      if (!c) T?.shut(); else if (was === null || !T.on) T?.open(document.getElementById('phone'), { W, cam: c.i, desk: c.desk, touch: isTouch(), alerts: c.alerts, power: c.power, battery: c.battery, pick: i => nextCam(100 + i), close: phone });
+      MH.audio.play(c ? was === null ? 'phone' : 'click' : 'click');
+    }
+    if (!c) { if (tv) { tv = null; cam.near = nearZ; cam.aspect = vw / vh; cam.fov = vw < vh ? 72 : 60; cam.updateProjectionMatrix(); } return false; }
+    T?.update({ cam: c.i, alerts: c.alerts, power: c.power, battery: c.battery, me: W.p, touch: isTouch() });
+    tv = T?.rect() || { x: 0, y: 0, w: vw, h: vh }; tv.dark = !c.power; MH.ui.phoneAt?.(tv);
+    cam.near = .12; cam.aspect = tv.w / tv.h; cam.fov = tv.w < tv.h ? 88 : 72; cam.updateProjectionMatrix();
     cctv(cam, c, c.a + (calm ? 0 : Math.sin(time * .5) * .35));
-    if (cam.fov !== 78) { cam.fov = 78; cam.updateProjectionMatrix(); }
     return true;
   }
   function menuCam() {
@@ -438,6 +453,9 @@ window.MH = window.MH || {};
       else if (e.type === 'cut') MH.ui.fade?.();
       else if (e.type === 'jailed') { shake = .3; MH.ui.pop('', 'Clonk!', 'You are in jail'); }
       else if (e.type === 'jailfail') { if (e.left) MH.ui.pop('bad', 'Nope!', e.left === 1 ? 'One last try' : `${e.left} tries left`); }
+      else if (e.type === 'snatch') MH.ui.pop('good', 'Swipe!', 'He did not notice');
+      else if (e.type === 'left') MH.ui.pop('', 'Oops!', 'A carrot will do');
+      else if (e.type === 'power') MH.ui.pop(e.on ? '' : 'good', e.on ? 'Ding!' : 'Zap!', e.on ? 'The lights are back' : 'Lights out');
       else if (e.type === 'jailout') MH.ui.pop('good', 'Free!', MH.fun?.line?.('jailout', loadN++) || 'Hop away');
       else if (e.type === 'won' || e.type === 'caught') { if (mode === 'play') finish(e.type === 'won'); }
     }
@@ -455,9 +473,9 @@ window.MH = window.MH || {};
     if (live()) sway(dt);
     if (mode === 'play') {
       readInput(dt);
-      for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { hopping(Math.min(left, 1 / 60)); MH.core.step(W, Math.min(left, 1 / 60), input); MH.fun?.tick?.(W, Math.min(left, 1 / 60)); drain(); }
+      for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { hopping(Math.min(left, 1 / 60)); MH.core.step(W, Math.min(left, 1 / 60), input); if (W.reel) MH.replay.rec.step(W.reel, Math.min(left, 1 / 60)); MH.fun?.tick?.(W, Math.min(left, 1 / 60)); drain(); }
     }
-    const film = mode === 'teamend' && !!MH.replay?.on; // then replay.js moves the camera, the bunnies and the art
+    const film = (mode === 'teamend' || mode === 'end') && !!MH.replay?.on; // then replay.js moves the camera, the bunnies and the art
     const stopped = mode === 'pause' || mode === 'teampause' && solo(); // time has really stopped
     if (mode === 'team' || mode === 'teampause' && !stopped) {
       if (mode === 'team') { readInput(dt); hopping(dt); } else { input.mx = input.mz = 0; input.sneak = false; }
@@ -466,25 +484,34 @@ window.MH = window.MH || {};
     syncGame();
     if (mode === 'end') {
       endT += dt;
-      if (endT > .7 && !W.shown) { W.shown = true; unlock(); W.res ? MH.ui.win(W, W.res) : MH.ui.lose(W); }
+      if (endT > .7 && !W.shown) { // first the film, if there is one
+        W.shown = true; unlock(); const w = W, show = () => { if (w === W && mode === 'end') W.res ? MH.ui.win(W, W.res) : MH.ui.lose(W); };
+        let r = null; try { r = W.reel && MH.replay.solo?.(W.reel, !!W.res); } catch (e) { console.error(e); }
+        if (!r || !playFilm(r, 'me', show)) show();
+      }
     }
     if (film) MH.replay.tick(dt, time);
-    else if (!stopped) { world.sync(W, dt, time); if (hero) hero.sync(hero.hi === undefined ? time : time - hero.hi + .85); else actors.sync(W, dt, time); }
+    const pc = !film && (mode === 'team' || mode === 'teampause') && MH.team.phone ? MH.team.phone() : null, eye = pc ? { x: pc.x, z: pc.z, a: pc.a } : undefined; // on a camera the museum is shown as that camera sees it
+    if (!film) MH.actors.eye?.(pc ? pc.x : cam.position.x, pc ? pc.y + 3 : cam.position.y, pc ? pc.z : cam.position.z, !!pc);
+    if (film); else if (stopped) { if (eye) world.sync(W, 0, time, eye); }
+    else { world.sync(W, dt, time, eye); if (hero) hero.sync(hero.hi === undefined ? time : time - hero.hi + .85); else actors.sync(W, dt, time); }
     if (film) shown = null; else if (hero) menuCam(); else if (!phoneCam()) chaseCam(stopped ? 0 : dt);
     MH.audio.music(stopped ? null : inTeam() ? MH.team.mood() : mode !== 'play' ? (mode === 'menu' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
     ren.shadowMap.needsUpdate = (tickN++ & 1) === 0; // shadows every other frame
-    ren.render(scene, cam);
+    if (tv && !film && shown !== null) {
+      if (!tv.dark) { ren.setScissorTest(true); ren.setViewport(tv.x, vh - tv.y - tv.h, tv.w, tv.h); ren.setScissor(tv.x, vh - tv.y - tv.h, tv.w, tv.h); ren.render(scene, cam); ren.setScissorTest(false); ren.setViewport(0, 0, vw, vh); }
+    } else ren.render(scene, cam);
+    MH.audio.dance?.(dancing());
     view.yaw = yaw; view.w = vw; view.h = vh; view.touch = isTouch(); view.locked = locked;
     view.near = mode === 'play' ? MH.core.near(W) : null;
     view.game = game && !game.over ? game : null; view.team = inTeam() ? MH.team : null;
     if (!film) MH.ui.frame(mode === 'menu' ? null : W, view);
-    if (shown !== null && desk) minis(dt);
     if (view.game) game.frame(MH.ui.ctx, MH.ui.card(), live() ? dt : 0, live() ? readGame() : null);
   }
   function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
 
   MH.ui.init({
-    start: begin, time: setTime, role: setRole, tab: t => { standIn(t !== 'cast'); if (t === 'cast') rehearse(); }, resume, menu, pick, buy, pause, mute, act, jump, phone, cam: nextCam, toss, smoke, leave: leaveGame, full,
+    start: begin, time: setTime, role: setRole, tab: t => { standIn(t !== 'cast'); if (t === 'cast') rehearse(); }, resume, menu, pick, buy, pause, mute, act, jump, phone, dance, watch: d => MH.team.watch(d), cam: nextCam, toss, smoke, leave: leaveGame, full,
     sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: touchLook
   });
   menu();
