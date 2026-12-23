@@ -1,10 +1,10 @@
-// BunnyHeist: what everybody shouts about after a team round: a short film of the best moments, then who was who. Two halves.
+// BunnyHeist: what everybody shouts about after a team round: a short film of the best moments, then who was who. Two parts.
 //
 // MH.replay.rec, pure logic, for the server and for the round alone (party.js calls it). All it knows lives in G.rec and must never
 // be put into a view or an event: it knows who the thieves are.
 //   start(G)  step(G,dt) once after every rule step  finish(G) -> {looks,clips}, only when the round is over; the answer is kept
 //   looks: [{pid,name,role,looks:[{who,hue,t}],jail: seconds behind bars}]  who is a number in MH.party.WHO, t the second of the round; the last look is the main one
-//   clips: first EVERY steal of the round in order, then up to 3 other moments, the best first: {kind:'steal'|'cross'|'close'|'caught'|'knock'|'escape'|'power'|'snatch', how, thief:pid, guard:pid|null, art:loot id|null, t, near: metres,
+//   clips: up to 10 moments in the order they happened, see choose(): {kind:'steal'|'cross'|'close'|'caught'|'knock'|'escape'|'power'|'snatch', how, thief:pid, guard:pid|null, art:loot id|null, t, near: metres,
 //     len, key: seconds into the clip of the big moment, dt: between frames, n: how many, frames: see pack(), ents:[{id,who,hue,sgt,pid|null}],
 //     wrong: place in ents of the bunny that was blamed, was: first letter of each loot's state when the clip starts, fk: {loot id: how that copy looked},
 //     arts: [[second,id,'e'mpty|'f'ake|'r'eal again|'v'an,copy]], doors: [[second,bits of the shut cubicles, bit 30: the cell door is open, bit 29: lights out]],
@@ -31,7 +31,7 @@ const mark=l=>{const c=l.left?'n':l.state[0];return l.tape?c.toUpperCase():c};
 const daub=f=>Math.round(f.score*10)+(typeof f.picks=='string'?f.picks:'')+(f.clay?'k':'')+':'+(f.tilt|0)+(f.n?'#'+f.n:'');
 function start(G){
   const E=G.ents.length,R=G.rec={all:!!G.solo,E,list:G.ents.slice(),buf:new Int16Array(SLOTS*E*F),tm:new Float64Array(SLOTS),sh:new Int32Array(SLOTS),n:0,acc:0,ix:G.players.map(p=>G.ents.indexOf(p.e)),looks:G.players.map(()=>[]),
-    was:G.players.map(()=>null),pend:[],kept:[],steals:[],dark:false,enc:new Map(),cool:new Map(),jail:G.players.map(()=>0),art:G.loot.map(mark),fk:G.loot.map(()=>''),arts:[],out:null};
+    was:G.players.map(()=>null),pend:[],kept:[],first:{},steals:[],dark:false,enc:new Map(),cool:new Map(),jail:G.players.map(()=>0),art:G.loot.map(mark),fk:G.loot.map(()=>''),arts:[],out:null};
   R.own=new Int8Array(E).fill(-1);R.ix.forEach((i,k)=>{R.own[i]=k});sample(G,R)}
 function step(G,dt){const R=G.rec;if(!R||!R.buf)return;R.acc+=dt;if(R.acc<EVERY-1e-6&&G.status=='play')return;if(G.look)G.look();G.players.forEach((p,i)=>{if(p.locked&&!p.carrier)R.jail[i]+=R.acc});R.acc=0;sample(G,R);watch(G,R)}
 function sample(G,R){
@@ -80,7 +80,7 @@ function meet(R,ti,gi,Q){const at=STOLE[Q.how]||Q.how=='van';if(Q.d<(at?6:Q.how=
 function cut(G,R,m){
   const a=R.ix[m.ti],b=R.buf,T=k=>R.tm[k%SLOTS],O=(k,i)=>((k%SLOTS)*R.E+i)*F;let k0=Math.max(0,R.n-SLOTS),k1=R.n-1;while(k0<k1&&T(k0)<m.from-.01)k0++;while(k1>k0&&T(k1)>m.to+.01)k1--;const steal=m.kind=='steal';if(k1-k0<(steal?1:8)){if(!steal)return;k0=Math.max(0,R.n-SLOTS,k1-3);if(k1==k0)return}
   const at=(k,i)=>{const o=O(k,i);return{x:b[o]/GRID,z:b[o+1]/GRID,a:b[o+2]/64*TAU,gone:!!(b[o+4]&8),st:b[o+3]&31}},near=t=>{let k=k0;while(k<k1&&T(k)<t-.001)k++;return k},t0=T(k0),t1=T(k1);
-  if(m.kind=='throw'){const q=R.kept.filter(q=>q.clip.kind=='caught'&&q.ti==m.ti&&q.gi==m.gi&&q.b<m.t+1.5).sort((p,q)=>q.b-p.b)[0];if(!q||q.clip.end||m.t-q.b>45)return; // the end of the film of that catch, without the walk
+  if(m.kind=='throw'){const q=[...new Set([...R.kept,...Object.values(R.first)])].filter(q=>q.clip.kind=='caught'&&q.ti==m.ti&&q.gi==m.gi&&q.b<m.t+1.5).sort((p,q)=>q.b-p.b)[0];if(!q||q.clip.end||m.t-q.b>45)return; // the end of the film of that catch, without the walk
     const c=q.clip.end={len:r2(t1-t0),key:r2(m.t-t0),walk:Math.max(1,Math.round(m.t-q.clip.t))};pack(G,R,{k0,k1,t0,t1,T,O,b,kk:near(m.t),a,g:R.ix[m.gi]},c);q.s+=.05;return}
   // how near did a Sergeant come, and did they look that way?
   let best=null;for(let g=0;g<G.players.length;g++){const s=G.players[g];if(s.role!='sergeant'||(m.gi>=0?g!=m.gi:isBot(R,s)))continue;
@@ -94,12 +94,12 @@ function cut(G,R,m){
   if(m.kind=='knock'){key=Math.min(m.t,t1);s=m.how=='sketch'?.95:m.how=='loot'?.55:.3}
   if(m.kind=='power')s=.6+c*.2;if(m.kind=='snatch')s=.8;
   if(m.kind=='escape')s=(m.how=='broke'?1.05:m.how=='wriggle'?.62:.5)+c*.2; // hardly anybody ever gets out of there
-  const g=m.gi>=0?m.gi:see&&best.d<8?best.g:-1,K=R.kept;if(!steal&&K.length>9&&s<=K[K.length-1].s)return;
+  const g=m.gi>=0?m.gi:see&&best.d<8?best.g:-1,K=R.kept,fk=m.kind=='caught'?'caught'+m.ti:m.kind=='cross'&&m.how=='none'?'meet':m.kind,FI=R.first,isFirst=!steal&&!(FI[fk]&&FI[fk].clip.t<=Math.round(key));if(!steal&&!isFirst&&K.length>9&&s<=K[K.length-1].s)return;
   const C={kind:m.kind,how:m.how,thief:G.players[m.ti].pid,guard:g<0?null:G.players[g].pid,art:m.id,t:Math.round(key),near:best?r1(best.d):null,len:r2(t1-t0),key:r2(clamp(key,t0,t1)-t0)};
   if(m.pal!==undefined)C.pal=G.players[m.pal].pid;
   pack(G,R,{k0,k1,t0,t1,T,O,b,kk:near(m.kind=='caught'||m.kind=='escape'?m.t-.3:key),a,g:g<0?-1:R.ix[g],wrong:m.wrong,pal:m.pal===undefined?-1:R.ix[m.pal],few:steal?R.steals.length>14?5:7:0},C);
   if(steal){R.steals.push({ti:m.ti,a:t0,b:t1,clip:C});return} // none of them is ever left out
-  K.push({s,ti:m.ti,gi:g,a:t0,b:t1,clip:C});K.sort((p,q)=>q.s-p.s);
+  const q={s,ti:m.ti,gi:g,a:t0,b:t1,clip:C};if(isFirst)FI[fk]=q;K.push(q);K.sort((p,q)=>q.s-p.s);
   if(K.length>10){let i=K.length-1;while(i>2&&K.filter(q=>q.clip.kind==K[i].clip.kind).length<2)i--;K.splice(i,1)}}
 // Films are kept as letters. For each bunny, parted by dots: a letter saying what is new in this frame, 0 to 31, a sum of 1 moved (two letters, 32 is
 // not at all), 2 turned, 4 does something else (what, flags), 8 height of a jump, 16 a new place (four letters); from 32 on: nothing new for that many frames less 31.
@@ -125,18 +125,24 @@ function unpack(c){ // -> one track for each of c.ents: x z a st f air, each c.n
     while(o.x.length<c.n){let op=i<s.length?g():63,k=1;if(op>31)k=op-31;else{if(op&1){x+=g()-32;z+=g()-32}if(op&16){x=g()<<6;x|=g();z=g()<<6;z|=g()}if(op&2)a=g();if(op&4){st=g();f=g()}if(op&8)h=g()}
       while(k--&&o.x.length<c.n){o.x.push(x/GRID);o.z.push(z/GRID);o.a.push(a/64*TAU);o.st.push(st);o.f.push(f);o.air.push(h/AIR)}}
     return o})}
-function choose(R){ // the best first, not three times the same joke, and nothing that a film of a steal shows already
-  const left=R.kept.filter(q=>q.clip.kind!='cross'||!R.steals.some(o=>o.ti==q.ti&&q.a<o.b-1&&o.a<q.b-1)),out=[],most=R.steals.length>20?1:R.steals.length>14?2:3;
-  while(out.length<most&&left.length){let bi=-1,bs=0;left.forEach((q,i)=>{let v=q.s;for(const o of out){if(q.a<o.b-.8&&o.a<q.b-.8&&(q.ti==o.ti||(q.gi>=0&&q.gi==o.gi)))v=0;if(q.clip.kind==o.clip.kind)v*=out.length>1&&out[0].clip.kind==out[1].clip.kind?0:.5;if(q.ti==o.ti)v*=.8;if(q.clip.art!==null&&q.clip.art===o.clip.art)v*=.6}if(v>bs){bs=v;bi=i}});
-    if(bi<0||(out.length&&bs<.3))break;out.push(left.splice(bi,1)[0])}
-  return out.map(q=>q.clip)}
+// The film in the order it happened: the first crossing, the first wrong whistle, the first catch of each thief, what players drew
+// themselves, and one or two funny ones. The other steals are left out; only a round with hardly anything else shows its first.
+function choose(R){
+  const out=[],F=R.first,all=[...new Set([...R.kept,...Object.values(F)])].sort((p,q)=>p.a-q.a),caught=all.filter(q=>q.clip.kind=='caught'&&F['caught'+q.ti]===q);
+  const clash=q=>out.some(o=>q.a<o.b-.8&&o.a<q.b-.8&&(q.ti==o.ti||(q.gi>=0&&q.gi==o.gi))),put=q=>{if(!q||out.includes(q)||clash(q))return false;out.push(q);return true};
+  caught.slice(0,3).forEach(put);put(F.close);if(!put(F.cross))put(F.meet);
+  const drawn=R.steals.filter(q=>q.clip.how=='cut').sort((p,q)=>p.a-q.a),by=new Set();for(const q of drawn)if(by.size<3&&!by.has(q.ti)&&put(q))by.add(q.ti);
+  let n=0;for(const q of all.filter(q=>q.s>=.5&&/^(knock|escape|snatch|power|close)$/.test(q.clip.kind)).sort((p,q)=>q.s-p.s))if(n<2&&!out.some(o=>o.clip.kind==q.clip.kind&&o.clip.how==q.clip.how)&&put(q))n++;
+  if(out.length<2)put(R.steals.slice().sort((p,q)=>p.a-q.a)[0]);
+  return out.sort((p,q)=>p.clip.t-q.clip.t).map(q=>q.clip)}
 function finish(G){
   const R=G.rec;if(!R||(!R.out&&G.status=='play'))return{looks:[],clips:[]};if(R.out)return R.out; // not a moment too early
   for(const [key,Q] of R.enc)if(!G.players[key>>6].locked)meet(R,key>>6,key&63,Q);
   for(const m of R.pend.splice(0))cut(G,R,m);
-  const out={looks:G.players.map((p,i)=>({pid:p.pid,name:p.name,role:p.role,looks:R.looks[i],...(R.jail[i]>=1?{jail:Math.round(R.jail[i])}:{})})),clips:R.steals.sort((p,q)=>p.clip.t-q.clip.t).map(q=>q.clip).concat(choose(R))};const N=R.steals.length,big=()=>JSON.stringify(out).length>MAX;
-  for(let i=out.clips.length;i--&&big();)delete out.clips[i].end;while(out.clips.length>N&&big())out.clips.pop();
-  for(let n=6;n>1&&big();n--)for(const c of out.clips)if(c.ents.length>n){c.ents.length=n;c.frames=c.frames.split('.').slice(0,n).join('.')} // rather without bystanders than without a steal
+  const out={looks:G.players.map((p,i)=>({pid:p.pid,name:p.name,role:p.role,looks:R.looks[i],...(R.jail[i]>=1?{jail:Math.round(R.jail[i])}:{})})),clips:choose(R)},big=()=>JSON.stringify(out).length>MAX;
+  for(let i=out.clips.length;i--&&big();)delete out.clips[i].end;
+  for(let n=6;n>1&&big();n--)for(const c of out.clips)if(c.ents.length>n){c.ents.length=n;c.frames=c.frames.split('.').slice(0,n).join('.')} // rather without bystanders than without a moment
+  while(out.clips.length&&big())out.clips.pop();
   // a player's own drawing that is hung in a film travels with it, as not everybody has seen it
   if(G.hung)for(const c of out.clips)for(const q of c.arts){const n=q[3]?+(q[3].split('#')[1]||0):0,d=n&&G.hung.get(n);if(!d||(out.draws&&out.draws[n]))continue;out.draws=out.draws||{};out.draws[n]=d;if(JSON.stringify(out).length>MAX)delete out.draws[n]}
   G.rec={out};return out}
@@ -210,8 +216,8 @@ function play(host,results,done){
   if(!thieves.length&&!clips.length)return false;
   const W=host.W,s=S={host,W,results,rv,done,clips,people,thieves,names:new Map(people.map(l=>[l.pid,l.name])),at:-1,clock:0,real:0,figs:[],props:[],off:[],pool:new Map(),lit:null,dark:!!(W.elec&&W.elec.on===false||MH.team&&MH.team.view&&MH.team.view.power&&MH.team.view.power.on===false),cam:{yaw:0,pitch:0,fov:50,snap:true},wipe:null,
     keep:{p:{...W.p},fov:host.cam.fov,figures:!host.figures||host.figures.visible,clouds:W.clouds,rings:W.rings,cell:!!(W.jail&&W.jail.open),shut:(W.stalls||[]).map(c=>c.shut),loot:W.loot.map(l=>({state:l.state,look:l.look,got:l.got,fake:l.fake,tilt:l.tilt,left:l.left,tape:l.tape}))}};
-  s.steals=clips.filter(q=>q.c.kind==='steal').length;s.len=clamp(58/Math.max(1,s.steals)-1,2,3.3);s.who=thieves.length>0&&!rv.solo; // the more steals, the shorter the films of them; all of it takes about 75 s
-  try{W.clouds=[];W.rings=[];if(host.figures)host.figures.visible=false;screen(s);MH.replay.on=true;if(!s.who&&!clips.length)throw 0;go(s,s.who?'who':0)}catch(e){if(e)console.error('replay',e);stop();return false}
+  s.steals=clips.filter(q=>q.c.kind==='steal').length;s.len=4;s.who=thieves.length>0&&!rv.solo;
+  try{W.clouds=[];W.rings=[];if(host.figures)host.figures.visible=false;screen(s);MH.replay.on=true;if(!s.who&&!clips.length)throw 0;go(s,clips.length?0:'who')}catch(e){if(e)console.error('replay',e);stop();return false}
   return true}
 
 function screen(s){
@@ -222,11 +228,11 @@ function screen(s){
   const keys=el('div','keys');s.next=el('button','next go','Next');s.skip=el('button','skip','Skip');s.next.type=s.skip.type='button';keys.append(s.next,s.skip);s.say=el('p','sr');s.say.setAttribute('role','status');s.wiper=mute(el('div','wipe'));s.wiper.append(el('b'));
   r.append(el('div','bar up'),el('div','bar dn'),mute(svg),s.tags,s.gap,s.cap,s.rec,s.wiper,keys,s.say);veil(s.gap,true);veil(svg,true);veil(s.cap,true);
   const on=(t,e,f,o)=>{t.addEventListener(e,f,o);s.off.push(()=>t.removeEventListener(e,f,o))};let last=0;
-  const press=all=>{const t=performance.now();if(S!==s||t-last<250)return;last=t;all?end(s):forth(s)};on(s.next,'click',()=>press(false));on(s.skip,'click',()=>press(true));
+  const press=all=>{const t=performance.now();if(S!==s||t-last<250)return;last=t;all&&s.who&&s.at!=='who'&&!(s.wipe&&s.wipe.to==='who')?go(s,'who'):all?end(s):forth(s)};on(s.next,'click',()=>press(false));on(s.skip,'click',()=>press(true));
   on(window,'keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!/^(Enter|NumpadEnter|Space|Escape|KeyX|KeyN|ArrowRight)$/.test(e.code))return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)press(/^(Escape|KeyX)$/.test(e.code)||/Enter|Space/.test(e.code)&&document.activeElement===s.skip)},true); // a key still held from play skips nothing
   on(document,'visibilitychange',()=>{if(document.hidden)end(s)});
   document.body.classList.add('film');document.body.append(r);s.next.focus({preventScroll:true})}
-function forth(s){if(s.wipe&&!s.wipe.built)return;const i=s.at==='who'?0:s.at+1;if(i<s.clips.length)go(s,i);else end(s)} // the reveal, every steal, the other moments, the results
+function forth(s){if(s.wipe&&!s.wipe.built)return;if(s.at==='who')return end(s);if(s.at+1<s.clips.length)go(s,s.at+1);else if(s.who)go(s,'who');else end(s)} // what happened, first things first, then who was who, then the results
 function end(s){if(S!==s)return;const d=s.done;stop();if(d)d()}
 function stop(){
   const s=S;MH.replay.on=false;if(!s)return;S=null;
@@ -238,8 +244,8 @@ function clean(s){for(const f of s.figs){if(f.f.group.parent)f.f.group.parent.re
 
 // A striped curtain sweeps over the picture; what is new gets built behind it.
 function go(s,to){
-  const c=to==='who'?null:s.clips[to].c,n=c&&c.kind==='steal'?s.clips.slice(0,to+1).filter(q=>q.c.kind==='steal').length:0;s.wipe={to,t:0,built:false,n,hold:n>1?.06:to===0||!c?.6:.3};
-  put(s.wiper.firstChild,!c?s.thieves.length>1?'Who were the thieves?':'Who was the thief?':n===1&&s.steals>1?s.steals+' steals! Watch closely.':n?n>1?n+' of '+s.steals:'The big grab':TITLE[c.kind]);sfx(!c?'stamp':'throw');veil(s.wiper,false);sweep(s,0)}
+  const c=to==='who'?null:s.clips[to].c,first=!!c&&to===0;s.wipe={to,t:0,built:false,hold:first||!c?.6:.3};
+  put(s.wiper.firstChild,!c?s.thieves.length>1?'Who were the thieves?':'Who was the thief?':c.kind==='steal'?c.how==='cut'?'Home-made art!':'The first grab':TITLE[c.kind]);sfx(!c?'stamp':'throw');veil(s.wiper,false);sweep(s,0)}
 function sweep(s,dt){const w=s.wipe,IN=.2;if(!w)return;w.t+=dt;let x=0;
   if(w.t<IN)x=-1+smooth(0,IN,w.t);else if(!w.built){w.built=true;w.t=IN;clean(s);veil(s.gap,true);veil(s.svg,true);s.at=w.to;if(w.to==='who')stage(s);else scene(s,w.to)}else if(w.t>IN+w.hold)x=smooth(IN+w.hold,IN*2+w.hold,w.t);
   s.wiper.style.transform=s.host.calm?'none':`translateX(${(x*112).toFixed(1)}%)`;s.wiper.style.opacity=s.host.calm?1-Math.abs(x):1;if(w.built&&x>=1){s.wipe=null;veil(s.wiper,true)}}
@@ -263,7 +269,7 @@ function dress(s,id,st,copy){ // one piece of art as it was then
     st=n?'r':'e'} // a drawing that did not come along is never made up
   if(st==='e')Object.assign(l,{state:'empty',look:'empty',got:true,fake:null,tilt:0});else Object.assign(l,{state:'real',look:'real',got:false,fake:null,tilt:k.look==='real'?k.tilt:0})}
 function scene(s,i){
-  const {c,tr}=s.clips[i],W=s.W,floor=(x,z)=>MH.core.floorY(W,x,z),want=Math.min(c.len,c.kind==='throw'?9:c.kind==='steal'?s.len:4);s.root.classList.remove('who');veil(s.rec,false);const nth=s.clips.slice(0,i+1).filter(q=>q.c.kind==='steal').length;put(s.what,c.kind==='steal'?`Steal ${nth} of ${s.steals}`:'Replay');
+  const {c,tr}=s.clips[i],W=s.W,floor=(x,z)=>MH.core.floorY(W,x,z),want=Math.min(c.len,c.kind==='throw'?9:c.kind==='steal'?s.len:4);s.root.classList.remove('who');veil(s.rec,false);put(s.what,'Replay');
   let a=clamp(c.key-want*.62,0,c.len-want),b=a+want;
   if(c.kind==='caught')b=Math.min(c.len,Math.max(b,c.key+1.5));
   const o=s.clip={c,tr,a,b,u:a,arts:c.arts.slice(),doors:c.doors.slice(),said:0,hold:0,floor,cast:[],shots:[],shot:-1,words:words(s,c)};
