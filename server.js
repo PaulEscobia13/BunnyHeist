@@ -1,5 +1,5 @@
 'use strict';
-// Dibs After Dark: web server and match server in one file. Node 18 or newer, no dependencies.
+// BunnyHeist: web server and match server in one file. Node 18 or newer, no dependencies.
 //   node server.js          then open http://localhost:8080
 // The settings (all optional) are listed in HOSTING.md. Everything a client sends is untrusted.
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
@@ -16,7 +16,8 @@ const isObj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 // ---------- game rules, run here so that players cannot cheat ----------
 function loadGame(root, partyFile) {
   const MH = {}, win = { MH };
-  for (const f of [path.join(root, 'js', 'core.js'), partyFile || path.join(root, 'js', 'party.js')])
+  const js = f => path.join(root, 'js', f), maps = js('maps.js'); // the big museums come first, core.js adds them to its list
+  for (const f of [...(fs.existsSync(maps) ? [maps] : []), js('core.js'), partyFile || js('party.js')])
     new Function('window', 'MH', fs.readFileSync(f, 'utf8') + '\n//# sourceURL=' + path.basename(f))(win, MH);
   if (!MH.party || typeof MH.party.create !== 'function') throw new Error('party.js did not define MH.party');
   return MH;
@@ -37,7 +38,7 @@ function cleanAction(a) { // a flat object of short strings, finite numbers and 
   for (const k of Object.keys(a)) {
     if (k === 'type') continue;
     if (++n > 8 || !/^[a-zA-Z][a-zA-Z0-9]{0,11}$/.test(k) || k in {}) return null;
-    const v = a[k];
+    const v = a[k]; if (v === null) continue; // the same as leaving it out
     if (typeof v === 'number') { if (!Number.isFinite(v) || Math.abs(v) > 1e6) return null; o[k] = v; }
     else if (typeof v === 'boolean') o[k] = v;
     else if (typeof v === 'string') { if (!/^[\w -]{0,24}$/.test(v) || v in {}) return null; o[k] = v; }
@@ -299,7 +300,7 @@ async function start(opt) {
         if (rooms.size >= cfg.maxRooms) return fail(c, 'busy', 'The museum is full right now. Try again in a few minutes.');
         if (c.host.rooms.take() < 0) return fail(c, 'slow', 'Too many new rooms from here. Wait a little.');
         let code; do { code = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(code));
-        r = { code, pub: m.t === 'quick', state: 'lobby', players: new Map(), G: null, round: 0, level: crypto.randomInt(1 << 16), startAt: 0, mode: 0, phase: Math.random(), born: now() };
+        r = { code, pub: m.t === 'quick', state: 'lobby', players: new Map(), G: null, round: 0, turn: crypto.randomInt(4), startAt: 0, mode: 0, phase: Math.random(), born: now() };
         rooms.set(code, r);
       }
     }
@@ -347,13 +348,14 @@ async function start(opt) {
 
   // ----- rounds -----
   function bot(r, p, on) { if (!r.G || p.bot === on) return; p.bot = on; P.setBot(r.G, p.pid, on); }
-  function begin(r, p, again) { p.conn.ws.send({ t: 'start', r: r.round, level: r.G.level, pid: p.pid, seq: p.seq, act: p.lastAct, again: !!again }); }
+  function begin(r, p, again) { p.conn.ws.send({ t: 'start', r: r.round, level: r.G.level, time: r.G.time, pid: p.pid, seq: p.seq, act: p.lastAct, again: !!again }); }
   function startRound(r) {
     const go = [...r.players.values()].filter(p => p.conn && p.ready); if (!go.length) return;
-    r.level = r.level % (MH.LEVELS.length - 1) + 1; // every museum but the small first one, in turn
-    r.G = P.create({ level: r.level, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who })) });
+    // Two museums, each by day and by night. Rounds change museum every time, and go through all four before one comes back.
+    const maps = P.MAPS || [1, 2], k = r.turn++, level = maps[k % maps.length], time = k % 4 === 1 || k % 4 === 2 ? 'day' : 'night';
+    r.G = P.create({ level, time, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who })) });
     r.seats = new Set(go.map(p => p.pid)); r.state = 'play'; r.round++; r.startAt = 0; r.mode = 0; r.errs = 0; r.began = now();
-    for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.bot = false; p.queue = []; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false }; }
+    for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.bot = false; p.queue = []; p.hop = false; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false, jump: false }; }
     for (const p of go) begin(r, p);
     lobby(r); log('round started', 'rooms=' + rooms.size, 'players=' + conns.size);
   }
@@ -367,13 +369,13 @@ async function start(opt) {
     const p = c.me, r = c.room; if (r.state !== 'play' || !p.playing || m.r !== r.round) return;
     if (!Number.isInteger(m.s) || m.s < 1 || m.s > 1e8) return;
     let mx = num(m.x, -1, 1), mz = num(m.z, -1, 1); const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
-    const i = { mx, mz, a: num(m.a, -10, 10), sneak: m.k === 1, seq: m.s };
+    const i = { mx, mz, a: num(m.a, -10, 10), sneak: m.k === 1 || m.k === 3, jump: m.k === 2 || m.k === 3, seq: m.s };
     if (mx || mz) c.active = now();
     if (p.bot) bot(r, p, false);
     p.starve = Math.min(p.starve, JUMP);
-    if (m.s <= p.seq) { p.last = i; return; } // we already filled this tick in, but keep its direction
+    if (m.s <= p.seq) { p.last = i; if (i.jump) p.hop = true; return; } // we already filled this tick in, but keep its direction and its jump
     const q = p.queue; if (q.length && m.s <= q[q.length - 1].seq) return;
-    q.push(i); if (q.length > 10) q.splice(0, q.length - 4); // never let anyone bank up time
+    q.push(i); if (q.length > 10 && q.splice(0, q.length - 4).some(o => o.jump)) p.hop = true; // never let anyone bank up time
   }
   function act(c, m) {
     const p = c.me, r = c.room, id = m.id; if (!Number.isInteger(id) || id < 1 || id > 1e8) return strike(c);
@@ -392,19 +394,20 @@ async function start(opt) {
     for (const p of r.players.values()) {
       if (!p.playing || p.bot) continue;
       const i = p.queue.shift();
+      if (p.hop || (i && i.jump)) { p.hop = false; P.action(G, p.pid, { type: 'jump' }); }
       if (i) { p.last = i; p.seq = i.seq; p.starve = 0; P.input(G, p.pid, i); }
       else { // nothing arrived in time: carry on with the last input for a moment, then stand still
         p.starve++;
-        if (p.starve <= JUMP && p.seq) { p.seq++; P.input(G, p.pid, { ...p.last, seq: p.seq }); }
+        if (p.starve <= JUMP && p.seq) { p.seq++; P.input(G, p.pid, { ...p.last, jump: false, seq: p.seq }); }
         else P.input(G, p.pid, { mx: 0, mz: 0, a: p.last.a, sneak: p.last.sneak, seq: p.seq });
         if (p.starve > TICK * 10) bot(r, p, true); // a hidden tab: let the computer mind the bunny
       }
     }
     P.step(G, DT);
-    const k = SNAPS / TICK, over = P.over ? P.over(G) : G.status !== 'play';
+    let c; const k = SNAPS / TICK, over = P.over ? P.over(G) : G.status !== 'play';
     if (over || Math.floor((tick + r.phase) * k) !== Math.floor((tick - 1 + r.phase) * k))
       for (const p of r.players.values()) if (p.conn && p.playing && p.conn.ws.sock.writableLength < 24576)
-        p.conn.ws.send({ t: 'v', r: r.round, n: tick, a: p.seq, q: p.queue.length, v: P.viewFor(G, p.pid) });
+        p.conn.ws.send({ t: 'v', r: r.round, n: tick, a: p.seq, q: p.queue.length, v: P.viewFor(G, p.pid, c || (c = P.common && P.common(G))) });
     if (over) endRound(r); else if (now() - r.began > 20 * 60e3) endRound(r, true);
   }
   let last = now(), owed = 0;
@@ -438,7 +441,7 @@ async function start(opt) {
   }
   return new Promise((ok, bad) => {
     web.once('error', bad);
-    web.listen(cfg.port, cfg.host, () => { web.off('error', bad); web.on('error', e => log('server error', e.code)); const port = web.address().port; log('Dibs After Dark is open at http://localhost:' + port); ok({ port, stop, rooms, conns, hosts, tokens, web }); });
+    web.listen(cfg.port, cfg.host, () => { web.off('error', bad); web.on('error', e => log('server error', e.code)); const port = web.address().port; log('BunnyHeist is open at http://localhost:' + port); ok({ port, stop, rooms, conns, hosts, tokens, web }); });
   });
 }
 module.exports = { start, WS, cleanName, cleanAction, loadGame };

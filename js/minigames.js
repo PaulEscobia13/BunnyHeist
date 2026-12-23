@@ -1,11 +1,13 @@
-// Dibs After Dark: nine little stealing games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
+// BunnyHeist: twelve little stealing games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
 // MH.games.start(id,{seed,ease,onNoise,onDone,touch,calm,shapes,palette}) -> run. Call run.frame(ctx,rect,dt,input) every frame, run.cancel() to walk away.
 // run.result is null until the game is decided, then the score (or -1); a short flourish follows and onDone(score,extra) fires once at its end.
-// copycat's extra is {picks:[5 colours or null], tilt (radians, + is clockwise)}. input.num (1 to 4, pressed this frame) is optional and picks a pot directly.
+// copycat's and sketch's extra is {picks:[5 colours or null], tilt (radians, + is clockwise)}; snap's is {photo: its score}; cut passes on the sketch's picks and tilt. opts.photo (0..1) blurs the sketch's reference.
+// 'snap', 'sketch' and 'cut' are started by id only, with the painting's seed; cut then hangs the drawing just made for that seed (or one from opts.picks).
+// input.num (1 to 4, pressed this frame) is optional and picks a pot directly.
 window.MH=window.MH||{};
 (()=>{
 const TAU=Math.PI*2,INK='#2b0a16',CREAM='#fbeee3',CORAL='#e2705c',TEAL='#2fd0c4',GLASS='#2fa7a0',BRASS='#d9a441',WOOD='#d9a066',RED='#ff4d5e',PLUM='#2b0a26',PINK='#f4a9a0';
-const CARD={w:320,h:276},INTRO=.35,OUTRO=.65; // every game is over within 8 seconds, intro and flourish included
+const CARD={w:320,h:276},INTRO=.35,OUTRO=.65; // every game is over within 8 seconds (the sketch 9), intro and flourish included
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,adiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
 const num=v=>Number.isFinite(v)?v:0,smooth=t=>t*t*(3-2*t);
 const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>13;h=Math.imul(h,0x5bd1e995);return(h^h>>>15)>>>0};
@@ -254,7 +256,7 @@ G.dial={T:7,ctl:'lrspin',lines:['The safe never noticed','Click, click, close en
 const STUB=seed=>{const r=rng(hash('copy'+seed)),J=v=>v+(r()-.5)*.08,pots=['#2fa7a0','#e2705c','#f3c44f','#5b3a78'];for(let i=3;i;i--){const j=r()*(i+1)|0;[pots[i],pots[j]]=[pots[j],pots[i]]}
  const blob=(x,y,a,b,n)=>Array.from({length:n},(_,i)=>[x+Math.cos(i*TAU/n)*a,y+Math.sin(i*TAU/n)*b]),h=J(.58),x=J(.68);
  return{shapes:[[[0,0],[1,0],[1,h],[0,h]],[[0,h],[1,h],[1,1],[0,1]],blob(J(.27),J(.25),.13,.17,18),[[x-.24,h+.1],[x,.18],[x+.24,h+.1]],blob(J(.32),J(.78),.2,.13,18)],colors:[0,1,2,3,2].map((k,i)=>pots[i==4?r()*2|0?2:3:k]),pots}};
-function copyOf(opt){let o=null;const p=opt.palette;try{o=opt.shapes&&!Array.isArray(opt.shapes)?opt.shapes:opt.shapes?{shapes:opt.shapes,colors:opt.colors||p&&p.colors,pots:opt.pots||p&&(p.pots||p)}:MH.art&&MH.art.copyShapes&&MH.art.copyShapes(opt.seed??0)}catch(e){}
+function copyOf(opt){let o=null;const p=opt.palette;try{o=opt.shapes&&!Array.isArray(opt.shapes)?opt.shapes:opt.shapes?{shapes:opt.shapes,colors:opt.colors||p&&p.colors,pots:opt.pots||p&&(p.pots||p),bg:p&&p.bg}:MH.art&&MH.art.copyShapes&&MH.art.copyShapes(opt.seed??0)}catch(e){}
  const ok=o&&[[o.shapes,5],[o.colors,5],[o.pots,4]].every(([a,n])=>Array.isArray(a)&&a.length>=n)&&o.colors.slice(0,5).every(c=>o.pots.slice(0,4).includes(c));return ok?o:STUB(opt.seed??0)}
 const CX=160,CY=113,CW=146,CH=132;
 function shapeAt(sh){ // tolerant of points, flat numbers, {pts} or an SVG path string, all in 0..1 space
@@ -308,14 +310,152 @@ G.copycat={T:7,ctl:'pots',lines:['Better than the original','They will never kno
    s.bx=s.bx===undefined?286:mix(s.bx,tx,s.calm?1:.45);s.by=s.by===undefined?142:mix(s.by,ty,s.calm?1:.45);at(g,s.bx,s.by,-.75,()=>{rr(g,-3.5,-26,7,30,3);fill(g,WOOD);rr(g,-7,-42,14,18,6);fill(g,INK);rr(g,-5,-40,10,14,5);fill(g,s.pots[s.sel]);paw(g,0,8,0,.72)})}}};
 const shapeAt0=sh=>{const S=typeof sh=='string'||sh&&!Array.isArray(sh)&&typeof(sh.path||sh.d)=='string';return S?{x:0,y:0}:shapeAt(sh)}; // positions only, safe without a browser
 
+// ---------- the photo, the sketch and the swap: started by id, never chosen by pick() ----------
+const DRIP=s=>s.src.map(shapeAt);
+const ghosts=(g,b,dx,dy,f)=>{for(let i=0;i<6;i++){const a=i*2.4;g.save();g.globalAlpha=i?.3:.55;g.translate(Math.cos(a)*b*8+dx*(i-2.5)/2.5,Math.sin(a)*b*8+dy*(i-2.5)/2.5);f();g.restore()}}; // out of focus without canvas filters: a few see-through copies
+function picture(g,P,cols,bg,b,dx,dy){ // the painting itself, CW by CH around 0,0
+ g.save();g.beginPath();g.rect(-CW/2,-CH/2,CW,CH);g.clip();g.fillStyle=bg;g.fillRect(-CW/2,-CH/2,CW,CH);
+ P.forEach((p,k)=>{const f=()=>{let q=p.p;if(!q){g.beginPath();for(const a of p.a)g.lineTo(a[0],a[1]);g.closePath()}g.fillStyle=cols[k];q?g.fill(q):g.fill();if(!b){g.strokeStyle='#2b0a1655';g.lineWidth=1.5;q?g.stroke(q):g.stroke()}};b?ghosts(g,b,dx,dy,f):f()});g.restore()}
+function framed(g,P,cols,bg,b,dx,dy){b=b>.04?b:0;dx=dx||0;dy=dy||0;const box=(m,r,c)=>{rr(g,-CW/2-m-2,-CH/2-m,CW+m*2+4,CH+m*2,r);fill(g,c)};
+ if(b)ghosts(g,b,dx,dy,()=>box(8,6,BRASS));else{box(9,6,INK);box(7,5,BRASS);box(2,2,'#8a5d18')}picture(g,P,cols,bg,b,dx,dy)}
+// Things that rarely change (key says when) are painted once into a spare canvas. Without a page they are simply drawn again.
+function still(s,g,id,key,x,y,w,h,f){if(typeof document=='undefined'||!g.getTransform)return f(g);const m=g.getTransform(),k=Math.min(3,Math.max(.5,Math.hypot(m.a,m.b)));const all=s.still||(s.still={});let c=all[id];if(!c||c.key!==key||c.k<k*.7||c.k>k*1.5){c=c||(all[id]=document.createElement('canvas'));c.key=key;c.k=k;c.width=Math.ceil(w*k);c.height=Math.ceil(h*k);const q=c.getContext('2d');q.scale(k,k);q.translate(-x,-y);q.lineJoin=q.lineCap='round';f(q)}g.drawImage(c,x,y,w,h)}
+const load=s=>{let o=copyOf(s.opt);if(o.shapes.slice(0,5).some(q=>typeof q=='string'||!Array.isArray(q)&&typeof(q.path||q.d)=='string'))o=STUB(s.opt.seed??0);s.bg=o.bg||'#f4ead9';s.src=o.shapes.slice(0,5);s.colors=o.colors.slice(0,5);s.pots=o.pots.slice(0,4)};
+
+G.snap={thumb(s,g){at(g,310-(s.calm?1:smooth(cl(s.ot*5,0,1)))*105,122,-.35,()=>{oval(g,30,0,130,64,0,INK);oval(g,30,0,127,61,0,'#f0b3a6');for(let i=0;i<4;i++){g.beginPath();g.ellipse(-24,0,62-i*15,44-i*11,0,.5,TAU-.5);line(g,'#d98f84',4)}})},
+ T:2.7,ctl:'tap',outro:.8,lines:['One for the album','Good enough to copy','Very artistic. Very blurry.','A lovely photo of your thumb'],
+ init(s){load(s);const r=s.rnd,e=1-.35*s.ease;s.P=.8+.2*s.ease;s.t1=.45+r()*.14;s.sx=(r()<.5?-1:1)*114*e;s.sy=(r()<.5?-1:1)*64*e;s.ph=r()*TAU;s.ux=s.uy=0;s.aim=null;s.shot=null;s.vx=s.vy=0;const q=this.pose(s);s.x=q.x;s.y=q.y;s.r=q.r},
+ pose(s){const a=Math.PI*(s.t-s.t1)/s.P,q=Math.sin(a),f=Math.sign(q)*Math.abs(q)**2.2;return{x:s.sx*f+Math.sin(s.t*13+s.ph)*1.6+s.ux,y:s.sy*f*Math.cos(a*.5+.4)+Math.sin(s.t*11)*1.6+s.uy,r:f*.13}}, // sweeps past, hovers, sweeps past again
+ step(s,dt,i){
+  if(i.down){if(i.tap)s.aim={x:s.x,y:s.y,r:s.r,vx:s.vx,vy:s.vy,t:0,px:i.p.x,py:i.p.y,lx:i.p.x,ly:i.p.y,far:0};const a=s.aim;if(a){a.t+=dt;s.ux=cl(s.ux+i.p.x-a.lx,-110,110);s.uy=cl(s.uy+i.p.y-a.ly,-80,80);a.lx=i.p.x;a.ly=i.p.y;a.far=Math.max(a.far,Math.hypot(a.lx-a.px,a.ly-a.py))}}
+  s.ux=cl(s.ux+i.ax*95*dt,-110,110);s.uy=cl(s.uy+i.ay*95*dt,-80,80);
+  const q=this.pose(s),k=1-Math.exp(-dt*30);s.vx+=((q.x-s.x)/dt-s.vx)*k;s.vy+=((q.y-s.y)/dt-s.vy)*k;s.x=q.x;s.y=q.y;s.r=q.r;s.mood=1-Math.hypot(s.x,s.y)/90;
+  if(i.act)this.shoot(s,s);else if(s.aim&&!i.down)this.shoot(s,s.aim.t<.22&&s.aim.far<7?s.aim:s)}, // a tap counts from the touch, a drag from letting go
+ shoot(s,q){const e=Math.hypot(q.x,q.y),blur=cl((Math.hypot(q.vx,q.vy)-70)/(260+120*s.ease),0,1),crop=cl((e-5-7*s.ease)/38,0,1);s.shot={x:q.x,y:q.y,r:q.r,vx:q.vx,vy:q.vy,blur};
+  if(e>62+10*s.ease)return s.fail();const v=.68*(1-crop)+.32*(1-blur)*(1-.6*crop);s.extra={photo:cl(v,.05,1)};s.end(v)},
+ late(s){s.aim?this.shoot(s,s):s.fail()},
+ draw(s,g){
+  const q=s.shot||s,P=s.shp||(s.shp=DRIP(s)),e=Math.hypot(s.x,s.y),on=!s.shot&&e<13+6*s.ease,scene=()=>{
+   at(g,160+q.x,138+q.y,q.r,()=>{g.fillStyle=CORAL;g.fillRect(-330,-250,660,500);g.fillStyle='#e87d68';for(let x=-322;x<330;x+=28)g.fillRect(x,-250,12,500);g.fillStyle='#8f4f45';g.fillRect(-330,112,660,150);g.fillStyle=CREAM;g.fillRect(-330,108,660,7);
+    for(const x of[-205,205]){rr(g,x-44,-50,88,96,5);fill(g,INK);rr(g,x-41,-47,82,90,4);fill(g,BRASS);rr(g,x-32,-38,64,72,2);fill(g,x<0?TEAL:'#8b5a86');eye(g,x-9,-8,7,-x/200,0);eye(g,x+9,-8,7,-x/200,0)}
+    g.save();g.scale(.82,.82);framed(g,P,s.colors,s.bg,q.blur,q.blur?q.vx*.05:0,q.blur?q.vy*.05:0);g.restore();rr(g,-20,76,40,14,3);fill(g,CREAM);seg(g,-13,81,13,81,INK,1.5);seg(g,-13,85,6,85,INK,1.5)});
+   for(const[x,c]of[[66,'#8d5f73'],[262,'#5b6f8c']]){const X=x+q.x*1.35;for(const k of[-1,1])at(g,X+k*9,246+q.y*1.2,k*.16,()=>{oval(g,0,-22,6.5,22,0,c)});dot(g,X,250+q.y*1.2,20,c)}}; // other visitors' ears
+  scene();
+  if(s.shot){g.strokeStyle=CREAM;g.lineWidth=18;g.strokeRect(14,44,292,192);
+   if(s.out==='fail')this.thumb(s,g)
+   const f=1-s.ot*4;if(f>0){g.globalAlpha=f*(s.calm?.35:.9);g.fillStyle='#fff';g.fillRect(10,40,300,200);g.globalAlpha=1}return}
+  if(s.out==='fail')return this.thumb(s,g)
+  const c=on?TEAL:CREAM,w=78,h=70;for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]])for(const[k,wd]of[[INK,10],[c,6]]){g.beginPath();g.moveTo(160+a*w,138+b*(h-24));g.lineTo(160+a*w,138+b*h);g.lineTo(160+a*(w-24),138+b*h);line(g,k,wd)}
+  dot(g,160,138,3,c);rr(g,18,48,34,16,4);fill(g,INK);rr(g,20.5,50.5,29*.3,11,2);fill(g,RED);rr(g,52,53,3,6,1);fill(g,INK); // the battery is nearly flat, of course
+  const p=s.aim?16:19;dot(g,286,138,24,INK);dot(g,286,138,21,CREAM);dot(g,286,138,p,on?TEAL:RED)}};
+
+// sketch: the outlines on the paper come from the photo, the pencil line and the crayon patches are the player's own
+const HIT=.55,PX=109,PY=137,PK=1.25,PW=CW*PK/2,PH=CH*PK/2;let LAST=null; // LAST: the newest drawing, so that 'cut' can hang the very same one
+const onSeg=(x,y,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=cl(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),0,1),X=a[0]+dx*t,Y=a[1]+dy*t;return[X,Y,Math.hypot(x-X,y-Y)]};
+const thin=(a,tol)=>{let m=0,k=0;for(let i=1;i<a.length-1;i++){const d=onSeg(a[i][0],a[i][1],a[0],a[a.length-1])[2];if(d>m){m=d;k=i}}return m>tol?thin(a.slice(0,k+1),tol).slice(0,-1).concat(thin(a.slice(k),tol)):[a[0],a[a.length-1]]};
+function outline(sh){ // even steps round a slightly simplified shape, starting at its top
+ let a=shapeAt(sh).a.map(q=>[cl(q[0]*PK,7-PW,PW-7),cl(q[1]*PK,7-PH,PH-7)]);a=thin(a.concat([a[0]]),3);let o=[];
+ for(let i=0;i+1<a.length;i++){const[p,q]=[a[i],a[i+1]],n=Math.max(1,Math.round(Math.hypot(q[0]-p[0],q[1]-p[1])/5));for(let k=0;k<n;k++)o.push([mix(p[0],q[0],k/n),mix(p[1],q[1],k/n)])}
+ o=o.map((q,i)=>{const a=o[(i+o.length-1)%o.length],b=o[(i+1)%o.length];return[(a[0]+2*q[0]+b[0])/4,(a[1]+2*q[1]+b[1])/4]}); // corners a paw can follow
+ let t=0;o.forEach((q,i)=>{if(q[1]<o[t][1]-.5)t=i});return o.slice(t).concat(o.slice(0,t))}
+function drawing(g,D,now){ // D={fills:[{k,pts,c,t}],lines}
+ g.save();g.beginPath();g.rect(-PW,-PH,PW*2,PH*2);g.clip();g.fillStyle='#fbf4e6';g.fillRect(-PW,-PH,PW*2,PH*2);
+ for(const f of D.fills){const path=()=>{g.beginPath();for(const q of f.pts)g.lineTo(q[0],q[1]);g.closePath()},u=now===undefined?1:cl((now-f.t)/.25,0,1);g.save();path();g.clip();if(f.c){g.globalAlpha=.86*u;g.fillStyle=f.c;g.fillRect(-PW,-PH,PW*2,PH*2);g.globalAlpha=.3*u;g.beginPath();for(let x=-PW-PH*2;x<PW;x+=9){g.moveTo(x,PH);g.lineTo(x+PH*2+(x*7%5),-PH)}line(g,'#fff7e6',2.2)}g.restore()}
+ for(const l of D.lines){if(l.length<2)continue;g.beginPath();g.moveTo(l[0][0],l[0][1]);for(let i=1;i<l.length-1;i++)g.quadraticCurveTo(l[i][0],l[i][1],(l[i][0]+l[i+1][0])/2,(l[i][1]+l[i+1][1])/2);const e=l[l.length-1];g.lineTo(e[0],e[1]);line(g,INK,3.4)}
+ g.restore()}
+G.sketch={T:7.6,ctl:'grid',outro:.95,lines:['Frankly, an improvement','It has a certain something','Bold use of wobble','A very white painting'],
+ init(s){load(s);s.b=Number.isFinite(s.opt.photo)?1-cl(s.opt.photo,0,1):0;
+  const all=s.src.map((q,k)=>{const o=outline(q),xs=o.map(a=>a[0]);return{k,o,len:o.length*5,wide:Math.max(...xs)-Math.min(...xs)>PW*1.8}});
+  const c=[];let L=0;for(const q of all.filter(q=>q.len>60).sort((a,b)=>a.wide-b.wide||b.len-a.len))if(!c.length||c.length<4&&L<650&&L+q.len<=1000){c.push(q);L+=q.len}if(!c.length)c.push(all[0]); // two to four outlines, enough for about five seconds of drawing
+  s.tr=c.sort((a,b)=>a.k-b.k).map(q=>({k:q.k,o:q.o,q:q.o.map(()=>0),ink:q.o.map(()=>null),got:0,done:false}));s.total=s.tr.reduce((a,q)=>a+q.o.length*5,0);
+  s.lines=[];s.fills=[];s.pen=null;s.ink=0;s.stray=0;s.cur=0;s.j=0;s.lock=false;s.way=0;s.ph=s.rnd()*TAU;s.sg=s.rnd()<.5?-1:1;s.pace=cl(s.total/4.3,100,215);s.w=1-.15*s.b;s.keys=false;const a=s.tr[0].o[0];s.x=a[0];s.y=a[1];s.extra={picks:[null,null,null,null,null],tilt:0}},
+ lift(s){s.pen=null},
+ to(s,x,y){x=cl(x,-PW+2,PW-2);y=cl(y,-PH+2,PH-2);if(!s.pen){s.pen=[x,y];s.lines.push([[x,y]])}const a=s.pen,b=[x,y],L=Math.hypot(x-a[0],y-a[1]);s.x=x;s.y=y;if(L<1.2&&s.ink)return;
+  s.pen=b;s.lines[s.lines.length-1].push(b);s.ink+=L;let best=99;
+  for(const t of s.tr)for(let j=0;j<t.o.length;j++){const n=onSeg(t.o[j][0],t.o[j][1],a,b),d=n[2];if(d<best)best=d;if(t.done)continue;const q=1-cl((d-(4.5+3*s.ease)*s.w)/((16+4*s.ease)*s.w),0,1);if(q>t.q[j]){if(t.q[j]<=HIT&&q>HIT)t.got++;t.q[j]=q;t.ink[j]=[n[0],n[1]]}}
+  s.mood+=((best<9?1:best<18?.6:.15)-s.mood)*.2;if(best>17)s.stray+=L;
+  s.tr.forEach((t,i)=>{if(!t.done&&t.got>=t.o.length*(.94-.06*s.ease)){t.done=true;this.colour(s,t,s.colors[t.k]);s.yay(PX+s.x,PY+s.y);if(s.keys)this.lift(s)}});
+  while(s.cur<s.tr.length&&s.tr[s.cur].done){s.cur++;s.j=0;s.lock=false;if(s.keys&&s.cur<s.tr.length)this.hop(s)}
+  if(s.cur>=s.tr.length)this.late(s)},
+ colour(s,t,c){const pts=t.done?t.ink.map((q,j)=>q||t.o[j]):t.ink.filter(Boolean);if(pts.length>2){s.fills.push({k:t.k,pts,c,t:s.now});s.fills.sort((a,b)=>a.k-b.k)}},
+ hop(s){const t=s.tr[s.cur],n=t.o.length;let j=0;while(j<n-1&&t.q[j]>HIT)j++;this.lift(s);s.j=j;s.lock=true;s.way=0;s.x=t.o[j][0];s.y=t.o[j][1]}, // to the first bit still missing
+ step(s,dt,i){
+  if(i.down){s.keys=false;if(i.tap)this.lift(s);const x=i.p.x-PX,y=i.p.y-PY;if(s.pen||Math.abs(x)<PW+12&&Math.abs(y)<PH+12)this.to(s,x,y);return}
+  if(!s.keys)this.lift(s);if(i.act&&s.cur<s.tr.length){s.keys=true;return this.hop(s)}
+  let dx=i.ax,dy=i.ay,L=Math.hypot(dx,dy);if(L<.35)return;dx/=L;dy/=L;if(!s.keys){s.keys=true;this.hop(s)}
+  // keys: push roughly the way the line runs and the pencil follows it; miss a corner and it wanders off
+  const o=s.tr[s.cur].o,n=o.length,W=j=>{const q=o[(j+n)%n],k=s.b*5*Math.sin(j/n*TAU*Math.max(1,Math.round(n/18))+s.ph);return[q[0]+k,q[1]+k*.6]};let bj=s.j,bd=1e9;
+  for(let k=s.lock?s.way>0?0:-5:0;k<(s.lock?s.way<0?1:6:n);k++){const j=((s.lock?s.j+k:k)+n)%n,q=W(j),d=Math.hypot(q[0]-s.x,q[1]-s.y);if(d<bd){bd=d;bj=j}}
+  s.j=bj;s.lock=bd<24;const v=s.pace*dt*Math.min(1,L);
+  if(bd<24){const a=W(bj-1),b=W(bj+1),l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,tx=(b[0]-a[0])/l,ty=(b[1]-a[1])/l,d=tx*dx+ty*dy;
+   const f=W(bj+4),fx=f[0]-s.x,fy=f[1]-s.y,ah=(fx*dx+fy*dy)/(Math.hypot(fx,fy)||1); // ahead wins over back, or a sharp tip would be a trap
+   if(Math.abs(d)>.3||ah>.3){const g=s.way=ah>.3?1:Math.sign(d),q=W(bj+g),ex=q[0]-s.x,ey=q[1]-s.y,el=Math.hypot(ex,ey)||1,k=Math.min(1,v/el);return this.to(s,s.x+ex*k+(el<v?tx*g*(v-el):0),s.y+ey*k+(el<v?ty*g*(v-el):0))}
+   s.way=0;return this.to(s,s.x+dx*v*.35,s.y+dy*v*.35)}
+  this.to(s,s.x+dx*v,s.y+dy*v)},
+ late(s){if(s.ink<25)return s.fail();let sum=0;for(const t of s.tr){const c=t.q.filter(q=>q>HIT),m=c.reduce((a,q)=>a+q,0)/(c.length||1),f=c.length/t.q.length;t.v=t.done?m*(.85+.15*f):m*f*(.6+.4*f);sum+=t.v;if(!t.done)this.colour(s,t,s.extra.picks[t.k]=f<.2?null:f>.6?s.colors[t.k]:s.pots[(s.pots.indexOf(s.colors[t.k])+1)%4]);else s.extra.picks[t.k]=s.colors[t.k]}
+  const v=cl(sum/s.tr.length-.65*cl(s.stray/s.total-.06,0,1)-.35*cl(s.ink/s.total-1.35,0,1),.05,1);
+  s.src.forEach((q,k)=>{if(s.tr.some(t=>t.k==k))return;const c=v>.4?s.colors[k]:v>.2?s.pots[(s.pots.indexOf(s.colors[k])+2)%4]:null,w=(1-v)*9+1.5;s.extra.picks[k]=c;if(c)s.fills.push({k,c,t:s.now,pts:shapeAt(q).a.map((a,i,A)=>[a[0]*PK+Math.sin(i/A.length*TAU*2+s.ph)*w,a[1]*PK+Math.cos(i/A.length*TAU*3+s.ph)*w])})});s.fills.sort((a,b)=>a.k-b.k);
+  s.extra.tilt=+(s.sg*(1-v)*.32).toFixed(3);LAST={seed:s.opt.seed??0,picks:s.extra.picks,tilt:s.extra.tilt,fills:s.fills,lines:s.lines};s.end(v)},
+ draw(s,g){
+  const P=s.shp||(s.shp=DRIP(s)),n=s.now,k=s.calm?0:1;
+  still(s,g,'room',0,10,40,300,200,g=>{
+  g.fillStyle='#bfe3dc';g.fillRect(10,40,300,200);for(let y=40;y<240;y+=25)seg(g,10,y,310,y,'#a5d3cb',2);for(let x=10;x<210;x+=25)seg(g,x,40,x,240,'#a5d3cb',2); // tiles, and the door with a gap under it
+  g.fillStyle='#4a2436';g.fillRect(210,218,100,22);
+  g.fillStyle=INK;g.fillRect(207,40,3,200);g.fillStyle=WOOD;g.fillRect(210,40,100,177);g.fillStyle='#b9804b';g.fillRect(210,213,100,5);seg(g,243,140,243,212,'#c98f56',2);seg(g,277,140,277,212,'#c98f56',2);
+  // the photo, taped to the door
+  at(g,260,90,.04,()=>{rr(g,-46,-42,92,86,9);fill(g,INK);g.save();rr(g,-41,-37,82,74,4);g.clip();g.fillStyle=CORAL;g.fillRect(-42,-38,84,76);g.scale(.5,.5);framed(g,P,s.colors,s.bg,s.b*1.3);g.restore();g.globalAlpha=.8;for(const q of[-1,1])at(g,q*36,-40,q*.7,()=>{g.fillStyle='#f7e7a8';g.fillRect(-13,-5,26,10)});g.globalAlpha=1});});
+  g.save();g.beginPath();g.rect(210,218,100,22);g.clip();const bx=k?(n*34)%190+190:236;for(const q of[0,24]){const l=k?Math.max(0,Math.sin(n*5+q))*4:0;rr(g,bx+q,216-l,13,18,2);fill(g,'#17324a');rr(g,bx+q,227-l,20,9,4);fill(g,INK)}g.restore();
+  // a toilet roll, who is an art critic
+  at(g,260,176,0,()=>{rr(g,-34,-4,68,8,4);fill(g,INK);rr(g,18,0,12,34,2);fill(g,INK);rr(g,20,0,8,32,1);fill(g,'#fff');rr(g,-27,-20,56,40,10);fill(g,INK);rr(g,-24.5,-17.5,51,35,8);fill(g,'#fff');const lx=cl((s.x-60)/90-.5,-1,1),ly=cl(s.y/90,-1,1);for(const q of[-1,1]){dot(g,q*10,-4,7,INK);eye(g,q*10,-4,5.6,s.out?-1:lx,s.out?0:ly)}const m=s.res!==null?s.res*2-1:s.mood*2-1.1;g.beginPath();g.moveTo(-7,8-m*2);g.quadraticCurveTo(0,8+m*5,7,8-m*2);line(g,INK,2.6)});
+  // the paper
+  at(g,PX,PY,-.0,()=>{rr(g,-PW-5,-PH-4,PW*2+10,PH*2+10,5);fill(g,'#2b0a1644');rr(g,-PW-3,-PH-3,PW*2+6,PH*2+6,3);fill(g,INK);drawing(g,s,n);
+   if(s.res!==null)return;still(s,g,'lines',s.cur+s.tr.map(t=>+t.done).join(''),-PW,-PH,PW*2,PH*2,g=>s.tr.forEach((t,i)=>{if(t.done)return;const on=i==s.cur,c=on?'#0f8f86':'#8d7f8a',pth=()=>{g.beginPath();for(const q of t.o)g.lineTo(q[0],q[1]);g.closePath()};g.setLineDash(on?[1,8]:[1,9]);
+    if(s.b>.1){g.setLineDash([]);g.globalAlpha=on?.2:.11;for(let j=1;j<5;j++){pth();line(g,c,3+j*s.b*6)}g.globalAlpha=1}else{pth();line(g,c,on?5:3.2)}g.setLineDash([])}));
+   const t=s.tr[s.cur];if(t&&!t.got){const a=t.o[0],r=k?Math.abs(Math.sin(n*5))*3:1;dot(g,a[0],a[1],9+r,INK);dot(g,a[0],a[1],6.5+r,TEAL)} // start here
+   at(g,s.x,s.y,.62,()=>{g.beginPath();g.moveTo(0,0);g.lineTo(-5,-13);g.lineTo(5,-13);g.closePath();fill(g,WOOD);g.beginPath();g.moveTo(0,0);g.lineTo(-2,-5);g.lineTo(2,-5);g.closePath();fill(g,INK);rr(g,-6,-46,12,34,2);fill(g,INK);rr(g,-4,-45,8,32,1);fill(g,BRASS);rr(g,-5,-52,10,9,3);fill(g,PINK)});
+   if(!s.touch)paw(g,s.x+22,s.y-26,Math.PI*.36+Math.PI,.62)})}};
+
+G.cut={T:3.2,ctl:'round',outro:.85,lines:['Not a thread out of place','Nobody looks at the edges','Slightly nibbled','RRRRIP'],
+ init(s){load(s);s.c=0;s.v=0;s.q=0;s.qt=0;s.hot=0;s.tears=[];s.V=1/2.05;s.u=0;const o=s.opt,L=LAST&&LAST.seed===(o.seed??0)?LAST:{};s.extra={picks:Array.isArray(o.picks)&&o.picks.length?o.picks:L.picks||s.colors.slice(),tilt:cl(Number.isFinite(o.tilt)?o.tilt:L.tilt||0,-.5,.5)}},
+ X:134,Y:138,W:CW*.98/2,H:CH*.98/2,
+ pt(c){const{W,H}=this,L=4*(W+H);let d=cl(c,0,1)*L;for(const[x,y,a,b,l]of[[-W,-H,1,0,2*W],[W,-H,0,1,2*H],[W,H,-1,0,2*W],[-W,H,0,-1,2*H]]){if(d<=l)return[this.X+x+a*d,this.Y+y+b*d];d-=l}return[this.X-W,this.Y-H]},
+ where(p){const{W,H}=this,L=4*(W+H),x=(p.x-this.X)/W,y=(p.y-this.Y)/H,m=Math.max(Math.abs(x),Math.abs(y))||1,a=x/m,b=y/m;return(Math.abs(y)>=Math.abs(x)?y<0?(a+1)*W:2*W+2*H+(1-a)*W:x>0?2*W+(b+1)*H:4*W+2*H+(1-b)*H)/L},
+ step(s,dt,i){
+  if(i.down){const x=i.p.x-this.X,y=i.p.y-this.Y;let d=x*x+y*y<300?0:(this.where(i.p)-s.c+1)%1;if(d>.4)d=0;s.v+=(Math.min(3*s.V,d*11)-s.v)*(1-Math.exp(-dt*18))}
+  else{const on=i.hold||Math.abs(i.ax)+Math.abs(i.ay)>.4;s.v+=((on?2.6*s.V:0)-s.v)*(1-Math.exp(-dt*(on?1.7:2.6)))} // it runs away if you only ever push
+  s.c=Math.min(1,s.c+s.v*dt);const u=s.u=s.v/s.V,e=s.ease,hi=1.35+.2*e;
+  if(s.c>.03||s.t>.7){s.qt+=dt;s.q+=dt*(1-cl(u>1?(u-hi)/.45:(.66-.14*e-u)/.35,0,1))}s.mood=1-cl((u-1.1)*1.4,0,1);
+  s.hot=u>1.62+.25*e?s.hot+dt:0;if(s.hot>.07){s.hot=0;s.v*=.45;const p=this.pt(s.c);s.tears.push([p[0],p[1],s.rnd()]);s.slip(2.6,p[0],p[1],'rrrip');if(s.tears.length>4)return s.fail()}
+  if(s.c>=1)s.end(s.q/(s.qt||1)-.17*s.tears.length)},
+ late(s){s.c<.45?s.fail():s.end((s.q/(s.qt||1)-.17*s.tears.length)*s.c*.85)},
+ swap(s){if(LAST&&LAST.seed===(s.opt.seed??0))return LAST;const P=s.src.map(shapeAt),c=s.extra.picks,f=P.map((p,k)=>({k,c:typeof c[k]=='number'?s.pots[c[k]]:c[k]||null,pts:p.a.map((a,i,A)=>[a[0]*PK+Math.sin(i/A.length*TAU*3+k)*4,a[1]*PK+Math.cos(i/A.length*TAU*2+k)*4])}));return{fills:f,lines:f.map(q=>q.pts.concat([q.pts[0]]))}},
+ draw(s,g){
+  const P=s.shp||(s.shp=DRIP(s)),D=s.D||(s.D=this.swap(s)),{X,Y,W,H}=this,won=s.res>0,ot=s.calm&&won?1:s.ot,off=won?smooth(cl(ot/.3,0,1)):0,pop=won?cl((ot-.26)/.26,0,1):0;
+  still(s,g,'room',0,10,40,300,200,g=>{
+  g.fillStyle=CORAL;g.fillRect(10,40,300,200);for(let x=24;x<310;x+=28){g.fillStyle='#e87d68';g.fillRect(x,40,12,200)}
+  at(g,X,Y,0,()=>{rr(g,-W-17,-H-16,W*2+34,H*2+32,7);fill(g,INK);rr(g,-W-14,-H-13,W*2+28,H*2+26,6);fill(g,BRASS);rr(g,-W-7,-H-7,W*2+14,H*2+14,3);line(g,'#b98327',2.5);g.fillStyle='#4a2f22';g.fillRect(-W-2,-H-2,W*2+4,H*2+4);for(let q=-1;q<2;q++)seg(g,q*40,-H,q*40,H,'#5c3c2b',3);})});
+  at(g,X,Y,0,()=>{
+   if(off<1){g.save();const sag=s.c*.025*(s.out==='fail'?3:1);if(won){g.beginPath();g.rect(-W-30,-H-30,(W*2+30)*(1-off)+30,H*2+60);g.clip()}g.rotate(sag);g.scale(.97,.97);picture(g,P,s.colors,s.bg);g.restore();
+    if(won){const x=-W+W*2*(1-off);rr(g,x-9,-H-5,18+off*8,H*2+10,8);fill(g,INK);rr(g,x-6.5,-H-3,13+off*8,H*2+6,6);fill(g,CREAM);seg(g,x-1,-H+2,x-1,H-2,'#d8c3ae',2)}} // rolls itself up
+   if(pop>0){const z=s.calm?1:pop<1?pop*(1+.9*(1-pop)):1;g.save();g.rotate(s.extra.tilt*.4);g.scale(z*W/PW,z*H/PH);drawing(g,D);g.restore()}});
+  if(won)return;
+  const ring=(a,b,c,w)=>{g.beginPath();const p=this.pt(a);g.moveTo(p[0],p[1]);for(const q of[.0,this.W/(this.W+this.H)/2,.5,.5+this.W/(this.W+this.H)/2])if(q>a&&q<b){const p=this.pt(q);g.lineTo(p[0],p[1])}const e=this.pt(b);g.lineTo(e[0],e[1]);line(g,c,w)};
+  g.setLineDash([2,9]);ring(s.c,1,CREAM,4);g.setLineDash([]);if(s.c>.005){ring(0,s.c,INK,6);ring(0,s.c,'#e9fffc',2.4)}
+  for(const[x,y,r]of s.tears){g.beginPath();for(let k=0;k<6;k++)g.lineTo(mix(x,X,k*.075)+(k%2?6:-6),mix(y,Y,k*.075)+(k%2?-6:6)*(r<.5?-1:1));line(g,INK,6);line(g,CREAM,2.6)}
+  const p=this.pt(s.c),fast=s.u>1.35+.2*s.ease,slow=s.u<.66-.14*s.ease,c=fast?RED:slow?BRASS:TEAL;
+  if(!s.c&&s.out===null){const r=s.calm?1:Math.abs(Math.sin(s.now*5))*3;dot(g,p[0],p[1],10+r,INK);dot(g,p[0],p[1],7+r,TEAL)} // start here, go right
+  const jt=fast&&!s.calm?Math.sin(s.now*70)*2:0;at(g,p[0]+jt,p[1],-.55,()=>{g.beginPath();g.moveTo(0,0);g.lineTo(-5,14);g.lineTo(5,18);g.closePath();line(g,INK,3);fill(g,'#e6eeee');rr(g,-7,14,14,30,4);fill(g,INK);rr(g,-5,16,10,26,3);fill(g,TEAL);paw(g,1,36,0,.72)});star(g,p[0],p[1],slow?5:8,c);
+  // how fast: too slow at the bottom, too fast at the top
+  at(g,276,138,0,()=>{rr(g,-13,-70,26,140,9);fill(g,INK);const y=u=>62-cl(u/2.1,0,1)*124,a=y(1.35+.2*s.ease),b=y(.66-.14*s.ease);g.fillStyle=RED;rr(g,-9,-66,18,a+66,5);fill(g,RED);rr(g,-9,b,18,66-b,5);fill(g,BRASS);g.fillStyle=TEAL;g.fillRect(-9,a,18,b-a);const n=y(s.u)+jt;rr(g,-21,n-6,42,12,5);fill(g,INK);rr(g,-18.5,n-3.5,37,7,3);fill(g,CREAM)})}};
+
 // ---------- the card and the shared rules ----------
-const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the end of the red thread'],['swap','Sock swap','Hold to pour. Stop when level'],['screws','Four stubborn screws','Round and round, not too fast'],['glass','Snail’s pace','Cut beside the snail'],['lullaby','Alarm imp','Pat when the bubble fills'],['teeth','Wax and teeth','Match the key to the wax'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember these colours']].map(([id,name,hint])=>({id,name,hint}));
+const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the end of the red thread'],['swap','Sock swap','Hold to pour. Stop when level'],['screws','Four stubborn screws','Round and round, not too fast'],['glass','Snail’s pace','Cut beside the snail'],['lullaby','Alarm imp','Pat when the bubble fills'],['teeth','Wax and teeth','Match the key to the wax'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember these colours'],['snap','Say carrots','Snap it inside the corners'],['sketch','Cubicle artist','Trace the dotted lines'],['cut','Clean cut','Slide round, not too fast']].map(([id,name,hint])=>({id,name,hint}));
 const BY={f:['level','threads'],v:['swap','lullaby'],s:['screws','glass','teeth'],S:['dial'],D:['teeth']};
 function pick(l){const k=l&&BY[l.k]?l.k:'f',o=l&&l.locked&&k!='S'?BY.D:BY[k];return o[hash(k+':'+(l&&(l.seed??l.id)||0))%o.length]}
 
 function controls(g,s){ // which keys or gestures, shown until the controls are first used
  const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],grid:['←','→','↑','↓'],lrspin:['←','→']}[c];
- const w=keys.length*30+(keys.length?22:0)+34,x0=160-w/2,y=0,k=s.calm?0:s.now;g.translate(160,{level:176,teeth:62,threads:222}[s.id]||218);g.scale(.88,.88);g.translate(-160,0);rr(g,x0-8,y-20,w+16,40,12);fill(g,'#2b0a16e8');
+ const w=keys.length*30+(keys.length?22:0)+34,x0=160-w/2,y=0,k=s.calm?0:s.now;g.translate(160,{level:176,teeth:62,threads:222,sketch:222,cut:222}[s.id]||218);g.scale(.88,.88);g.translate(-160,0);rr(g,x0-8,y-20,w+16,40,12);fill(g,'#2b0a16e8');
  keys.forEach((t,i)=>{const on=!s.calm&&(c=='hold'||c=='round'?k%1.4<.9:(k*2.4|0)%keys.length==i);cap(g,t,x0+15+i*30,y+(on?3:0))});let x=x0+keys.length*30;if(keys.length){text(g,'or',x+9,y,14,CREAM);x+=22}
  const spin=c=='spin'||c=='round'||c=='lrspin',m=k*4;finger(g,x+16+(spin?Math.cos(m)*7:c=='lr'?Math.sin(m)*8:0),y+(spin||c=='grid'?Math.sin(m)*6:c=='tap'||c=='udtap'?Math.abs(Math.sin(m*.7))*4:0));g.restore()}
 
@@ -324,13 +464,14 @@ function shell(g,s,rect){
  g.save();g.globalAlpha=1;g.globalCompositeOperation='source-over';g.shadowBlur=0;g.setLineDash([]);g.lineJoin='round';g.lineCap='round';
  g.translate(rect.x+rect.w/2,rect.y+rect.h/2);g.scale(k*grow,k*grow);g.translate(-160+Math.sin(s.now*71)*sh,-138+Math.cos(s.now*57)*sh*.5);
  rr(g,0,3,320,273,18);fill(g,'#16040b');rr(g,0,0,320,273,18);fill(g,INK);rr(g,2,2,316,269,16);line(g,s.flash>0?RED:s.res>0?TEAL:'#8d5460',2.5);
- text(g,s.hint,160,21.5,18,CREAM);
+ const top=s.res!==null&&['snap','sketch','cut'].includes(s.id);if(!top)text(g,s.hint,160,21.5,18,CREAM); // these three have something worth looking at, so the verdict goes where the hint was
  g.save();rr(g,10,40,300,200,10);g.clip();G[s.id].draw(s,g);g.lineCap='round';controls(g,s);
  for(const f of s.fx){const u=f.t/f.d;g.globalAlpha=1-u*u;if(f.k=='star'){const r=s.calm?18:10+u*32;star(g,f.x+Math.cos(f.a)*r,f.y+Math.sin(f.a)*r,7*(1-u*.6),f.c)}
   else{const y=f.y-(s.calm?0:u*20);for(let i=0;i<5;i++){const a=i*TAU/5+.3,r=25+(s.calm?0:u*12);seg(g,f.x+Math.cos(a)*r*1.3,f.y+Math.sin(a)*r,f.x+Math.cos(a)*(r+9)*1.3,f.y+Math.sin(a)*(r+9),CREAM,3)}g.font='800 18px Figtree,system-ui,sans-serif';const w=g.measureText(f.text).width,x=cl(f.x,20+w/2,300-w/2);rr(g,x-w/2-7,y-13,w+14,26,8);fill(g,RED);text(g,f.text,x,y+1,18,INK)}}
  g.globalAlpha=1;
- if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,s.id=='copycat'||s.id=='level'?214:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
- g.restore();
+ if(top)g.restore();
+ if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:s.id=='copycat'||s.id=='level'?214:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
+ if(!top)g.restore();
  // a bunny eats the time that is left, one carrot long
  const left=cl(1-s.t/s.T,0,1),m=s.res>0?1:s.res<0?0:cl(s.mood,0,1),X=30,Y=256,len=left*216,low=left<.25,bite=s.calm||s.res!==null?0:Math.abs(Math.sin(s.now*8))*1.5;
  if(len>3){g.beginPath();g.moveTo(52,Y-3-len*.018);g.lineTo(52+len,Y-8.5);g.quadraticCurveTo(58+len,Y,52+len,Y+8.5);g.lineTo(52,Y+3+len*.018);g.closePath();fill(g,low?RED:'#f08a3c');for(let q=16;q<len;q+=26)seg(g,52+q,Y-3,54+q,Y+1,'#2b0a1655',2);for(let q=-1;q<2;q++)at(g,55+len,Y,q*.5,()=>oval(g,9,0,10,3.6,0,'#7fb069'))}
@@ -367,6 +508,6 @@ function start(id,opt){
     const n=Math.max(1,Math.ceil(dt*60-.01)),h=dt/n;for(let j=0;j<n&&s.res===null;j++){s.t+=h;if(s.t>=s.T){s.t=s.T;def.late(s);break}def.step(s,h,i);i.act=i.tap=i.moved=false;i.dirx=i.diry=i.num=0}
    }else s.ot+=dt;
    if(ctx&&rect&&k>0)shell(ctx,s,rect);
-   if(s.res!==null&&s.ot>=OUTRO&&!dead){dead=true;opt.onDone&&opt.onDone(s.res,s.extra||{})}}}}
+   if(s.res!==null&&s.ot>=(def.outro||OUTRO)&&!dead){dead=true;opt.onDone&&opt.onDone(s.res,s.extra||{})}}}}
 MH.games={KINDS,CARD,pick,start};
 })();

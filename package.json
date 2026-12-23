@@ -1,8 +1,8 @@
 {
-  "name": "dibs-after-dark",
+  "name": "bunnyheist",
   "version": "1.0.0",
   "private": true,
-  "description": "Dibs After Dark: a 3D museum heist with a solo game and an online team mode",
+  "description": "BunnyHeist: a 3D museum heist with a solo game and an online team mode",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

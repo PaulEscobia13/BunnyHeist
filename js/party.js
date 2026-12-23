@@ -1,31 +1,43 @@
-// Dibs After Dark: Late Opening, the team mode. Pure logic: no rendering, no network. Needs core.js first.
+// BunnyHeist: online play, the team mode. Pure logic: no rendering, no network. Needs core.js first.
 //
-// MH.party.create({level,seed,players:[{pid,name,who,bot}],fill}) -> G    level 1..5 is an index into MH.LEVELS, anything else picks one
+// MH.party.create({level,time,seed,players:[{pid,name,who,bot}],fill}) -> G    level is an index into MH.LEVELS: 6 or 7, the two
+//     big museums (MAPS lists them), or 1..5 for tests; time is 'day' or 'night'. Left out, both are drawn from the seed
 //   step(G,dt)  over(G)  results(G)  setBot(G,pid,on)
 //   input(G,pid,{mx,mz,a,sneak,seq})   speed follows the length of (mx,mz): send MH.party.STROLL (.6) to walk like a visitor and 1 to run
 //   action(G,pid,{type,...}) -> true if it was allowed
-//     act (does whatever near() offers), stop, gaze, sit, pose, chat, photo, whistle {id: bunny, optional}, noise {r}, cancel,
+//     jump (refused in the air, posing, locked up, stunned or busy), act (does whatever near() offers), stop, gaze, sit, pose, chat, photo, whistle {id: bunny, optional}, noise {r}, cancel,
+//     eat (at the food truck), phone {cam: number or null} (Sergeants: watch a camera, standing still, 12 s at most),
 //     job {step,score,picks,tilt}: the result of a mini-game. picks is a string, one letter a shape, see picks() below
-//   viewFor(G,pid) -> compact snapshot holding only what that player may know. This is what to send.
+//   viewFor(G,pid,common(G)) -> compact snapshot holding only what that player may know. This is what to send. The third
+//     argument may be left out: it saves work when several views of the same moment are made.
 //   snapshot(G) -> everything, secrets included, for tests and replays. viewFor(snapshot,pid) works too.
 //   apply(view,snap) -> view (pass {} the first time): easy to read state for rendering, see the bottom of this file
-//   move(W,p,input,dt): the movement step itself, for prediction on the client
-//   picks(seed,[pots]) -> string: copycat's pots written as c (right colour), x y z (one, two, three pots further on) or - (never painted)
+//   move(W,p,input,dt), leap(p), fall(p,dt): the movement step itself and jumping, for prediction on the client. p.air is the height
+//   picks(seed,[five colours, pot numbers or null]) -> string: the pots used in copycat or sketch written as c (right colour), x y z (one, two, three pots further on) or - (never painted)
 window.MH=window.MH||{};
 (function(){
 'use strict';
 const C=MH.core,{WALK,SNEAK}=C.K,adiff=C.adiff,TAU=Math.PI*2;
-const STROLL=.6,ROUND=300,CARRY=.88;
+const STROLL=.6,ROUND=300,LONG=420,LEAP=5.1,GRAV=18.5,WAIT={jump:1.2,whistle:4,wrong:8,phone:10,look:12}; // seconds before you may do it again; look is how long the phone stays out. And the big museums get a longer round. A jump takes .55 s and is .7 high
 const REACH=2.8,WHISTLES=3,TRAIL=20;
-const WHO=['dibs','pudge','noodle','patches','crumb','moth'],HUES=4;
+const WHO=['dibs','pudge','noodle','patches','crumb','moth','mumbles'],HUES=4,LOOKN=7*4;
 const NAMES=['Bramble','Button','Clover','Pickle','Mabel','Thimble','Biscuit','Fern','Waffle','Juniper','Socks','Turnip'];
-const ST={idle:0,gaze:1,lean:2,sit:3,pose:4,chat:5,laugh:6,stare:7,climb:8,inspect:9,whistle:10,stun:11,photo:12},STN=Object.keys(ST);
+const ST={idle:0,gaze:1,lean:2,sit:3,pose:4,chat:5,laugh:6,stare:7,climb:8,inspect:9,whistle:10,stun:11,photo:12,phone:13,eat:14,throw:15,knock:16,stall:17},STN=Object.keys(ST);
 const CROWD={2:10,3:12,4:15,5:18,6:18,7:21,8:24}; // computer visitors, by number of players: enough cover for every thief
+const CROWDS={2:14,3:16,4:19,5:22,6:23,7:25,8:27}; // and in the big museums
 // How each table is balanced, by Sergeants then thieves: the quota, then in seconds how long paint takes to dry,
 // how long loot must sit in a basket before it is safe, how long the cupboard stays shut, and how long an inspection takes.
 const BAL={1:{1:[6,36,35,15,2],2:[9,43,35,15,2],3:[11,57,45,28,1.6],4:[12,64,80,40,1.2]},2:{3:[9,42,35,15,2],4:[10,58,38,17,2],5:[12,51,38,17,2],6:[12,65,45,25,2]}};
-// Extra places on each level: two drop baskets and the broom cupboard.
+// The same for the big museums, and how the quota differs from museum to museum and from day to night.
+const BIG={1:{1:[9,38,35,20,2],2:[17,48,35,22,2],3:[22,64,40,28,1.8],4:[25,82,45,34,1.5]},2:{3:[21,50,38,20,2],4:[23,58,38,22,2],5:[26,70,40,24,2],6:[28,80,42,26,1.7]}};
+// Which wing you get changes things a little too: points on the quota and seconds of drying, by number of players.
+const TWEAK={6:{day:{2:[1,-4],3:[0,4],8:[0,3]},night:{2:[1,-8],3:[1,0],6:[1,0],8:[1,2]}},7:{day:{3:[-1,0],4:[-1,0],5:[0,-2],6:[0,-7],7:[-1,0],8:[-1,0]},night:{2:[0,2],3:[0,-8],4:[-1,6],6:[-1,2]}}};
+// Extra places on each level (the big ones bring their own): two drop baskets and the broom cupboard.
 const PLACE={1:{b:[[8,1],[22,16]],c:[15,15]},2:{b:[[1,1],[25,12]],c:[7,16]},3:{b:[[1,1],[26,18]],c:[8,18]},4:{b:[[1,1],[11,18]],c:[28,13]},5:{b:[[4,1],[25,19]],c:[7,20]}};
+const spots=i=>Number.isInteger(i)&&i>0&&MH.LEVELS[i]?PLACE[i]||MH.LEVELS[i].party||null:null,MAPS=[6,7].filter(spots);if(!MAPS.length)MAPS.push(1,2,3,4,5);
+const roundOf=i=>i>5?LONG:ROUND;
+// Daylight: Sergeants see further, but a busier, brighter building swallows more of the noise.
+const SIGHT={day:1.15,night:1},EARS={day:.8,night:1};
 
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),num=v=>typeof v=='number'&&v===v&&Math.abs(v)<1e7;
 const rnd=G=>{G.r=G.r+0x6D2B79F5|0;let t=Math.imul(G.r^G.r>>>15,1|G.r);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -42,21 +54,29 @@ function move(W,p,i,dt){
   const x0=p.x,z0=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;C.push(W,p);
   if(dt>0){const rx=(p.x-x0)/dt,rz=(p.z-z0)/dt,r=Math.hypot(rx,rz),v=Math.hypot(p.vx,p.vz);p.speed=Math.min(r,top);if(r<v){p.vx=rx;p.vz=rz}}
   if(m)turn(p,Math.atan2(mz,mx),dt*14);
-  if(p.on&&Math.hypot(p.x-p.on.x,p.z-p.on.z)>.74)p.on=null}
+  if(W.stalls)for(const c of W.stalls)if(c.shut&&!(p.stall!==null&&p.stall!==undefined&&W.stalls[p.stall]===c)){const u=(p.x-c.x)*c.dx+(p.z-c.z)*c.dz,v=Math.abs((p.x-c.x)*c.dz-(p.z-c.z)*c.dx);if(v<.5&&u>-.5&&u<.78){p.x+=c.dx*(.78-u);p.z+=c.dz*(.78-u)}}
+  if(p.on&&Math.hypot(p.x-p.on.x,p.z-p.on.z)>.74)p.on=null;
+  fall(p,dt)}
+function leap(p){if(p.air>0||p.vy||p.hop>0||p.st===ST.pose)return false;p.vy=LEAP;return true}
+function fall(p,dt){if(p.hop>0)p.hop=Math.max(0,p.hop-dt);if(!p.vy&&!(p.air>0))return;p.air=(p.air||0)+p.vy*dt-GRAV/2*dt*dt;p.vy-=GRAV*dt;if(p.air<=0){p.air=p.vy=0;p.hop=WAIT.jump;p.land=true}}
 const turn=(p,a,m)=>{p.a+=clamp(adiff(p.a,a),-m,m)};
 
 // ---------- setting up ----------
 function create(o){
   o=o||{};const G={r:(num(o.seed)?o.seed:Math.random()*2**31)|0,t:0,n:0,status:'play'};for(let i=0;i<4;i++)rnd(G);
-  G.level=[1,2,3,4,5].includes(o.level)?o.level:1+Math.floor(rnd(G)*5);
-  const W=G.W=hall(G.level);G.left=ROUND;
+  G.level=spots(o.level)?o.level:pickOne(G,MAPS);const big=G.level>5;
+  G.time=o.time=='day'||o.time=='night'?o.time:big&&rnd(G)<.5?'day':'night';
+  const W=G.W=hall(G.level,G.time);G.len=G.left=roundOf(G.level);G.rq=99;
   const s=Math.floor(W.start.x)+Math.floor(W.start.z)*W.w,seen=new Set([s]),q=[s];
   for(const n of q){const x=n%W.w,z=(n/W.w)|0;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const m=n+dx+dz*W.w;if(!seen.has(m)&&C.walkable(W,x,z,dx,dz)){seen.add(m);q.push(m)}}}
   G.floor=q.map(n=>({x:n%W.w+.5,z:((n/W.w)|0)+.5}));
   const pl=places(G.level);G.baskets=pl.baskets.map(b=>({...b,held:[]}));G.cup=pl.cup;
-  G.loot=W.loot.map(l=>{const f=l.k=='f'?{x:l.x+l.nx*.55,z:l.z+l.nz*.55}:{x:l.x,z:l.z},e={id:l.id,k:l.k,x:l.x,z:l.z,nx:l.nx,nz:l.nz,seed:l.seed,name:l.n,face:f,worth:l.k=='S'?3:l.k=='f'?2:1,big:l.k!='f',state:'real',fake:null,at:0,by:null,trail:[],hot:0,found:0,rest:Math.round(rr(G,-6,6))};
+  // The big museums have a street: a van to throw the loot into instead of laundry baskets, a food truck, bathrooms and cameras.
+  const L=W.L;G.van=L.van?{x:W.ex.x,z:W.ex.z,held:[],n:0}:null;G.bagMax=G.van?3:1;G.stalls=W.stalls.map(c=>({x:c.x,z:c.z,dx:c.dx,dz:c.dz,e:null,t:0}));G.cctv=W.cctv;
+  G.eat=(L.eat||[]).map(([x,z])=>({x:x+.5,z:z+.5}));G.stalls.forEach(c=>{c.out={x:c.x+c.dx,z:c.z+c.dz}});G.inside=c=>!G.stalls.some(q=>dist(q,c)<.7)&&!(G.van&&dist(c,G.van)<1.5);
+  G.loot=W.loot.map(l=>{const f=l.k=='f'?{x:l.x+l.nx*.55,z:l.z+l.nz*.55}:{x:l.x,z:l.z},e={id:l.id,k:l.k,x:l.x,z:l.z,nx:l.nx,nz:l.nz,seed:l.seed,name:l.n,face:f,master:!!l.master,worth:l.k=='S'||l.master?3:l.k=='f'?2:1,big:l.k!='f',state:'real',fake:null,at:0,by:null,trail:[],hot:0,found:0,rest:Math.round(rr(G,-6,6))};
     e.near=G.floor.filter(c=>reach(W,e,c));e.far=G.floor.filter(c=>{const d=dist(c,f);return d>1.3&&d<3.2&&(l.k!='f'||(c.x-f.x)*l.nx+(c.z-f.z)*l.nz>.8)&&same(W,c,e.near[0]||c)&&clearTo(W,c,f)});return e});
-  G.sits=G.floor.filter(c=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>W.R[Math.floor(c.z)+b]?.[Math.floor(c.x)+a]=='#')&&!W.S[Math.floor(c.z)][Math.floor(c.x)]);
+  G.floor=G.floor.filter(G.inside);G.sits=G.floor.filter(c=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>W.R[Math.floor(c.z)+b]?.[Math.floor(c.x)+a]=='#')&&!W.S[Math.floor(c.z)][Math.floor(c.x)]);
   // who is who
   const list=[],ids=new Set();for(const p of Array.isArray(o.players)?o.players.slice(0,8):[]){if(!p||p.pid===undefined||p.pid===null||ids.has(String(p.pid)))continue;ids.add(String(p.pid));list.push(p)}
   const want=clamp(num(o.fill)?Math.floor(o.fill):5,2,8),free=shuffle(G,NAMES.slice());
@@ -67,36 +87,53 @@ function create(o){
   const sg=[...left().filter(p=>p.want=='sergeant'),...shuffle(G,left().filter(p=>p.want!='sergeant'&&p.want!='thief')),...left().filter(p=>p.want=='thief')];
   for(const p of sg){if([...role.values()].filter(r=>r=='sergeant').length>=ns)break;if(!role.has(p))role.set(p,'sergeant')}
   G.ents=[];G.used=new Set();
-  G.players=list.map(p=>({pid:p.pid,name:String(p.name||'Bunny').slice(0,32),who:p.who,role:role.get(p)||'thief',bot:!!p.bot,inp:{mx:0,mz:0,a:0,sneak:false},seq:0,e:null,job:null,hold:null,carry:null,whistles:WHISTLES,cool:0,stun:0,wrongT:-99,
+  G.players=list.map(p=>({pid:p.pid,name:String(p.name||'Bunny').slice(0,32),who:p.who,role:role.get(p)||'thief',bot:!!p.bot,inp:{mx:0,mz:0,a:0,sneak:false},seq:0,e:null,job:null,hold:null,bag:[],photo:null,sketch:null,phone:null,phoneT:0,lookT:0,rang:0,coolMax:WAIT.whistle,vanN:0,whistles:WHISTLES,cool:0,stun:0,wrongT:-99,i:0,hopT:-9,eyes:false,mark:0,
     pins:0,locked:false,lockT:0,out:false,heat:0,wet:0,study:{},look:{},checks:{},trails:[],clues:[],box:[],en:0,b:p.bot?{}:null,st:{stole:0,stashed:0,art:0,caught:0,right:0,wrong:0,found:0,freed:0,lost:0}}));
-  const th=G.players.filter(p=>p.role=='thief'),bal=BAL[ns][th.length]||[9,50,35,15,2];
-  G.quota=num(o.quota)?o.quota:Math.min(bal[0]+(bal[0]<9?0:{1:n>5?-1:0,4:1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
-  [G.dry,G.bank,G.shut,G.peer]=num(o.dry)?[o.dry,o.bank||35,o.shut||15,o.peer||2]:bal.slice(1); // after a theft your paws are covered in paint, and the whole team shares one towel
+  G.players.forEach((p,i)=>{p.i=i});
+  const th=G.players.filter(p=>p.role=='thief'),bal=(big?BIG:BAL)[ns][th.length]||[9,50,35,15,2];
+  const tw=big&&TWEAK[G.level][G.time][n]||[0,0];
+  G.quota=num(o.quota)?o.quota:Math.min(bal[0]+(big?tw[0]:bal[0]<9?0:{1:n>5?-1:0,4:1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
+  [G.dry,G.bank,G.shut,G.peer]=num(o.dry)?[o.dry,o.bank||35,o.shut||15,o.peer||2]:bal.slice(1);G.dry+=tw[1]; // after a theft your paws are covered in paint, and the whole team shares one towel
   if(th.length==1)th[0].pins=1; // a lone thief has one hairpin
-  const looks=shuffle(G,Array.from({length:24},(_,i)=>[i%6,(i/6)|0]));let li=0;
-  for(const p of G.players){const sgt=p.role=='sergeant';p.e=ent(G,sgt?[Math.max(0,WHO.indexOf(p.who)),0]:looks[li++%24],p);p.e.sgt=sgt;
-    place(G,p.e,sgt?W.start:pickOne(G,G.floor.filter(c=>dist(c,W.start)>6)),sgt?.5:.2)}
+  const looks=shuffle(G,Array.from({length:LOOKN},(_,i)=>[i%WHO.length,(i/WHO.length)|0]));let li=0;
+  for(const p of G.players){const sgt=p.role=='sergeant';p.e=ent(G,sgt?[Math.max(0,WHO.indexOf(p.who)),0]:looks[li++%LOOKN],p);p.e.sgt=sgt;
+    // one Sergeant starts at the door, a second one near the rope; thieves well away from them and from each other
+    let c=W.start;if(sgt&&big&&G.players.some(q=>q.e&&q!=p&&q.e.sgt))c=G.floor.find(c=>dist(c,W.ex)>1.5&&dist(c,W.ex)<4)||c;
+    for(let k=0,b=-1;!sgt&&k<12;k++){const f=pickOne(G,G.floor),d=Math.min(9,dist(f,W.start),...G.players.filter(q=>q.e&&q!=p).map(q=>dist(q.e,f)));if(d>b){b=d;c=f}}
+    place(G,p.e,c,sgt&&c==W.start?.5:.2)}
   // visitors repeat the thieves' looks, so that nobody is the only bunny of a kind
-  for(let i=0;i<CROWD[n];i++){const e=ent(G,i<li?looks[i]:looks[li++%24],null);e.tote=rnd(G)<.25;place(G,e,pickOne(G,G.floor),.2);e.n={do:'rest',t:rr(G,0,3),pace:rnd(G)<.5?1:rr(G,.84,1),next:null};G.ents.push(e)}
-  for(const p of G.players)G.ents.push(p.e);shuffle(G,G.ents);
+  for(let i=0;i<(big?CROWDS:CROWD)[n];i++){const e=ent(G,i<li?looks[i]:looks[li++%LOOKN],null);e.tote=rnd(G)<.25;place(G,e,pickOne(G,G.floor),.2);e.n={do:'rest',t:rr(G,0,3),pace:rnd(G)<.5?1:rr(G,.84,1),next:null};G.ents.push(e)}
+  for(const p of G.players)G.ents.push(p.e);shuffle(G,G.ents);zones(G);
   G.nT=th.length;for(const p of G.players)seeArt(G,p);return G}
-function hall(i){const W=C.create(i);W.gs=[];W.cams=[];W.las=[];W.power=false;W._open=true;W.doors.forEach(d=>d.open=true);W.keyAt=null;return W}
-function places(i){const p=PLACE[i],at=([x,z])=>({x:x+.5,z:z+.5});return{baskets:p.b.map(at),cup:at(p.c)}}
+function hall(i,time){const W=C.create(i,undefined,time);W.gs=[];W.cams=[];W.las=[];W.power=false;W._open=true;W.doors.forEach(d=>d.open=true);W.keyAt=null;
+  const L=W.L,m=L.master||[];for(const l of W.loot)l.master=m.some(([x,z])=>Math.floor(l.x)==x&&Math.floor(l.z)==z);
+  W.stalls=(L.wc||[]).map(c=>({x:Math.floor(c.x)+.5,z:Math.floor(c.z)+.5,dx:c.dx,dz:c.dz,y:C.floorY(W,Math.floor(c.x)+.5,Math.floor(c.z)+.5),shut:false}));
+  W.cctv=(W.cctv&&W.cctv.length?W.cctv:(L.cctv||[]).map(c=>({x:c.x+.5,z:c.z+.5,a:c.a,n:c.n}))).map(c=>({...c,live:false}));return W}
+// Rough regions of the floor, for patrols: when was a Sergeant last there?
+const zoneOf=o=>Math.floor(o.x/8)+Math.floor(o.z/8)*9;
+function zones(G){const m=new Map();for(const c of G.floor){const k=zoneOf(c);if(!m.has(k))m.set(k,[]);m.get(k).push(c)}G.zones=new Map();
+  for(const [k,f] of m){if(f.length<6)continue;const m={x:f.reduce((n,c)=>n+c.x,0)/f.length,z:f.reduce((n,c)=>n+c.z,0)/f.length};G.zones.set(k,{t:-30,c:f.reduce((a,b)=>dist(a,m)<dist(b,m)?a:b)})}}
+function places(i){const p=spots(i),at=([x,z])=>({x:x+.5,z:z+.5});return{baskets:MH.LEVELS[i].van?[]:p.b.map(at),cup:at(p.c)}}
 function newId(G){let i;do i=1+Math.floor(rnd(G)*250);while(G.used.has(i));G.used.add(i);if(G.used.size>200)G.used=new Set([i,...G.ents.map(e=>e.id)]);return i}
-function ent(G,look,p){return{id:newId(G),who:look[0],hue:look[1],pl:p?p.pid:null,x:0,z:0,a:rr(G,0,TAU),vx:0,vz:0,speed:0,st:0,stT:0,on:null,face:null,sgt:false,tote:false,gone:false,nav:null,cry:0}}
-function place(G,e,c,j){e.x=c.x+rr(G,-j,j);e.z=c.z+rr(G,-j,j);e.vx=e.vz=0;C.push(G.W,e)}
+function ent(G,look,p){return{id:newId(G),who:look[0],hue:look[1],pl:p?p.pid:null,x:0,z:0,a:rr(G,0,TAU),vx:0,vz:0,speed:0,st:0,stT:0,on:null,face:null,sgt:false,tote:false,gone:false,nav:null,cry:0,air:0,vy:0,hop:0,land:false,stall:null,food:0}}
+function place(G,e,c,j){e.x=c.x+rr(G,-j,j);e.z=c.z+rr(G,-j,j);e.vx=e.vz=e.air=e.vy=0;C.push(G.W,e)}
 const reach=(W,l,c)=>{const f=l.face;if(l.k=='f'){if((c.x-f.x)*l.nx+(c.z-f.z)*l.nz<.02)return false}return dist(c,f)<(l.k=='f'?1.2:1.4)&&Math.abs(levelOf(W,c)-levelOf(W,{x:l.x+l.nx,z:l.z+l.nz}))<.7&&clearTo(W,c,l.k=='f'?f:{x:l.x+(c.x-l.x)*.45,z:l.z+(c.z-l.z)*.45})};
 const who=(G,pid)=>G.players.find(p=>p.pid===pid);
 const free=p=>p.role=='thief'&&!p.locked&&!p.out;
-const stashed=G=>G.baskets.reduce((n,b)=>n+b.held.reduce((m,h)=>m+G.loot[h.id].worth,0),0)+(G.banked||0);
+const hidden=e=>e.gone||e.stall!==null; // not to be seen by anybody
+const full=(G,p)=>p.bag.length>=G.bagMax;
+const stores=G=>G.van?[G.van]:G.baskets;
+const stashed=G=>stores(G).reduce((n,b)=>n+b.held.reduce((m,h)=>m+G.loot[h.id].worth,0),0)+(G.banked||0);
 const ropeDown=G=>stashed(G)>=G.quota;
 
 // ---------- telling players things ----------
 function tell(G,p,t,o){p.box.push({n:++p.en,t,...o,_:G.t});if(p.box.length>8)p.box.shift()}
 function tellAll(G,t,o,f){for(const p of G.players)if(!f||f(p))tell(G,p,t,o)}
 const r1=v=>Math.round(v*10)/10;
-function sound(G,x,z,r,t){tellAll(G,t||'squeak',{x:r1(x),z:r1(z),r:r1(r)},p=>dist(ear(G,p),{x,z})<r);
-  for(const p of G.players)if(p.b&&p.role=='sergeant'&&dist(p.e,{x,z})<r)p.b.heard={x,z,t:G.t}}
+function sound(G,x,z,r,t){r*=EARS[G.time];tellAll(G,t||'squeak',{x:r1(x),z:r1(z),r:r1(r)},p=>dist(ear(G,p),{x,z})<r);
+  for(const p of G.players)if(p.b&&p.role=='sergeant'&&dist(p.e,{x,z})<r)p.b.heard={x,z,t:G.t,rope:t=='rope'}}
+function thud(G,p){const e=p.e,r=(e.speed>2.75?5:3.4)*EARS[G.time];tellAll(G,'thud',{x:r1(e.x),z:r1(e.z)},q=>q!=p&&!q.locked&&dist(q.e,e)<r);
+  if(p.role=='thief')for(const q of guards(G))if(q.b&&!q.b.heard&&dist(q.e,e)<r)q.b.heard={x:e.x,z:e.z,t:G.t}}
 const ear=(G,p)=>p.locked?G.cup:p.e;
 
 // ---------- what can this player do here? ----------
@@ -104,75 +141,114 @@ function near(G,p){
   const W=G.W,e=p.e;if(G.status!='play'||p.out||p.stun>0||p.job||p.hold)return null;
   if(p.role=='thief'){
     if(p.locked)return p.pins>0&&p.lockT>12?{type:'pick',label:'Pick the lock'}:null;
-    if(p.carry!==null&&G.baskets.some(b=>dist(b,e)<1.3&&same(W,b,e)))return{type:'stash',label:'Drop it in the basket'};
-    if(ropeDown(G)&&dist(W.ex,e)<1.1&&same(W,W.ex,e))return{type:'escape',label:'Climb the rope'};
+    if(e.stall!==null)return p.photo!==null&&!p.sketch?{type:'sketch',id:p.photo,label:'Sketch it'}:{type:'stall',id:e.stall,label:'Open the door'};
+    if(e.air>0)return null;
+    if(G.van){const d=dist(G.van,e);
+      if(p.bag.length&&d<2.2&&clearTo(W,e,G.van))return{type:'van',id:0,label:'Throw it in'};
+      if(!p.bag.length&&ropeDown(G)&&d<1.3)return{type:'van',id:1,label:'Drive off'};
+      const i=G.stalls.findIndex(c=>!c.e&&dist(c,e)<.75);if(i>=0)return{type:'stall',id:i,label:'Shut the door'}}
+    if(p.bag.length&&G.baskets.some(b=>dist(b,e)<1.3&&same(W,b,e)))return{type:'stash',label:'Drop it in the basket'};
+    if(!G.van&&ropeDown(G)&&dist(W.ex,e)<1.1&&same(W,W.ex,e))return{type:'escape',label:'Climb the rope'};
     if(dist(G.cup,e)<1.5&&same(W,G.cup,e)&&G.players.some(q=>q.locked&&q.lockT>G.shut))return{type:'free',label:'Let your friend out'};
   }
-  if(p.role=='sergeant'){const b=G.baskets.findIndex(b=>dist(b,e)<1.3&&same(W,b,e));if(b>=0)return{type:'search',id:b,label:'Search the basket'}}
+  if(p.role=='sergeant'){const c=G.stalls.findIndex(c=>c.e&&dist(c.out,e)<1.1);if(c>=0)return{type:'knock',id:c,label:'Knock'};
+    const b=G.baskets.findIndex(b=>dist(b,e)<1.3&&same(W,b,e));if(b>=0)return{type:'search',id:b,label:'Search the basket'}}
   let best=null,bs=9;for(const l of G.loot){if(!reach(W,l,e))continue;const s=dist(e,l.face)-.35*Math.cos(adiff(e.a,Math.atan2(l.z-e.z,l.x-e.x)));if(s>=bs)continue;
     let n=null;if(p.role=='sergeant')n={type:'inspect',id:l.id,label:'Inspect it'};
-    else if(p.role=='thief'&&l.state=='real'&&p.carry===null&&!p.wet)n={type:'steal',id:l.id,label:'Take it'};
+    else if(p.role=='thief'&&l.master){if(l.state=='real'){if(p.sketch){if(p.sketch.id==l.id&&!full(G,p))n={type:'cut',id:l.id,label:'Swap it'}}else if(p.photo!==l.id)n={type:'photo',id:l.id,label:'Take a photo'}}}
+    else if(p.role=='thief'&&l.state=='real'&&!full(G,p)&&!p.wet)n={type:'steal',id:l.id,label:'Take it'};
     else if(p.role=='thief'&&l.state=='empty'&&l.k=='f')n={type:'paint',id:l.id,label:'Hang a copy'};
     if(n){bs=s;best=n}}
   if(best)return best;
+  if(!e.st&&canEat(G,e))return{type:'eat',label:'Buy a snack'};
   if(!e.st)for(const o of W.plinths)if(dist(o,e)<1.15&&same(W,{x:o.x,z:o.z},e))return{type:'pose',label:'Pose'};
   return null}
 
 // ---------- actions ----------
-const holdFor=(G,t)=>t=='inspect'?G.peer:HOLD[t],HOLD={search:2,free:2.5,stash:.7,escape:2.2,pick:6},LOOKS={inspect:ST.inspect,search:ST.inspect,free:ST.lean,stash:ST.lean,escape:ST.climb,pick:ST.lean};
+const canEat=(G,e)=>G.eat.some(c=>dist(c,e)<1.1);
+function shutIn(G,e,i){const c=G.stalls[i];c.e=e;c.t=G.t;G.W.stalls[i].shut=true;e.stall=i;e.x=c.x;e.z=c.z;e.nav=null;begin(G,e,ST.stall);e.a=Math.atan2(c.dz,c.dx)}
+function openUp(G,e){if(e.stall===null)return;const c=G.stalls[e.stall];c.e=null;G.W.stalls[e.stall].shut=false;e.stall=null;rest(e)}
+// A camera shows what is in front of it, when the light is on. Everyone can see the light.
+const camSees=(G,i,q)=>{const c=G.cctv[i],d=dist(c,q);return d<12&&Math.abs(adiff(c.a,Math.atan2(q.z-c.z,q.x-c.x)))<1&&clearTo(G.W,q,c)};
+const watching=G=>[...new Set(G.players.filter(p=>p.phone!==null).map(p=>p.phone))].sort((a,b)=>a-b);
+const holdFor=(G,t)=>t=='inspect'?G.peer:HOLD[t],HOLD={van:1.1,drive:2.4,knock:2,search:2,free:2.5,stash:.7,escape:2.2,pick:6},LOOKS={van:ST.throw,drive:ST.climb,knock:ST.knock,inspect:ST.inspect,search:ST.inspect,free:ST.lean,stash:ST.lean,escape:ST.climb,pick:ST.lean};
 function rest(e){e.st=0;e.face=null;e.stT=0}
 function begin(G,e,st,face){e.st=st;e.stT=0;e.face=face||null;e.vx=e.vz=0}
-function startJob(G,p,l,step){const s=p.study[l.id]||0;p.job={id:l.id,step,t:0,ease:clamp(.2+s*.13,0,.75)};begin(G,p.e,ST.lean,l)}
-function dropWork(p){p.job=p.hold=null;rest(p.e)}
+const POSE={photo:ST.photo};
+function startJob(G,p,l,step){const s=p.study[l.id]||0;p.job={id:l.id,step,t:0,ease:clamp(.2+s*.13,0,.75)};begin(G,p.e,POSE[step]||ST.lean,step=='sketch'?null:l)}
+const pocket=p=>{if(p.phone!==null){p.phone=null;p.rang=WAIT.phone}}; // the phone goes away, and stays there for a while
+function dropWork(p){p.job=p.hold=null;pocket(p);rest(p.e);if(p.e.stall!==null)p.e.st=ST.stall}
 function noise(G,p,r){sound(G,p.e.x,p.e.z,r);p.e.cry=1}
 function action(G,pid,a){
   const p=who(G,pid);if(!p||!a||typeof a!='object'||typeof a.type!='string'||G.status!='play'||p.out)return false;
   const e=p.e,W=G.W,t=a.type;
   if(p.stun>0)return false;
-  if(t=='cancel'||t=='stop'){if(!p.job&&!p.hold&&!e.st)return false;dropWork(p);return true}
+  if(t=='jump'){if(p.locked||p.job||p.hold||e.stall!==null||e.st==ST.pose||!leap(e))return false;if(e.st)dropWork(p);p.hopT=G.t;return true}
+  if(t=='cancel'||t=='stop'){if(!p.job&&!p.hold&&!e.st)return false;if(!p.job&&e.stall!==null)openUp(G,e);dropWork(p);return true}
   if(t=='noise'){if(!p.job||!num(a.r)||a.r<=0||G.t<(p.quiet||0))return false;p.quiet=G.t+.4;noise(G,p,clamp(a.r,1,6)*1.3);return true}
   if(t=='job')return finish(G,p,a);
-  if(t=='act'){if(p.hold||p.job)return false;
-    const n=near(G,p);if(!n){if(e.st){rest(e);return true}return false}
+  if(t=='act'){if(p.hold||p.job||e.air>0)return false;
+    const n=near(G,p);if(!n){if(e.st){dropWork(p);return true}return false}
     if(n.type=='steal'){const l=G.loot[n.id];startJob(G,p,l,l.k=='f'?'grab':'take');return true}
     if(n.type=='paint'){startJob(G,p,G.loot[n.id],'copy');return true}
-    if(n.type=='pose')return action(G,pid,{type:'pose'});
-    p.hold={type:n.type,t:0,id:n.id};begin(G,e,LOOKS[n.type],n.type=='inspect'?G.loot[n.id]:n.type=='search'?G.baskets[n.id]:n.type=='free'?G.cup:null);
-    if(n.type=='escape')sound(G,e.x,e.z,8,'rope');return true}
-  if(p.locked||p.job||p.hold)return false;
+    if(n.type=='photo'||n.type=='cut'||n.type=='sketch'){startJob(G,p,G.loot[n.id],n.type);return true}
+    if(n.type=='stall'){if(e.stall!==null)openUp(G,e);else shutIn(G,e,n.id);return true}
+    if(n.type=='pose'||n.type=='eat')return action(G,pid,{type:n.type});
+    if(n.type=='van'&&n.id==1)n.type='drive';
+    pocket(p);p.hold={type:n.type,t:0,id:n.id};begin(G,e,LOOKS[n.type],n.type=='van'||n.type=='drive'?{x:G.van.x,z:G.van.z}:n.type=='knock'?G.stalls[n.id]:n.type=='inspect'?G.loot[n.id]:n.type=='search'?G.baskets[n.id]:n.type=='free'?G.cup:null);
+    if(n.type=='escape')sound(G,e.x,e.z,8,'rope');if(n.type=='drive')sound(G,e.x,e.z,13,'engine');if(n.type=='knock')sound(G,e.x,e.z,6,'knock');return true}
+  if(p.locked||p.job||p.hold||e.stall!==null)return false;
   if(t=='whistle')return whistle(G,p,a.id);
+  if(e.air>0)return false; // land first
+  if(t=='phone'){if(p.role!='sergeant'||!G.cctv.length)return false;if(a.cam===null||a.cam===undefined){if(p.phone===null)return false;dropWork(p);return true}
+    if(!Number.isInteger(a.cam)||!G.cctv[a.cam]||(p.phone===null&&p.rang>0))return false;if(p.phone===null)p.lookT=G.t;if(e.st!=ST.phone)begin(G,e,ST.phone);p.phone=a.cam;p.phoneT=G.t;return true}
+  pocket(p);
+  if(t=='eat'){if(!canEat(G,e))return false;begin(G,e,ST.eat);e.food=G.t+rr(G,50,90);return true}
   if(t=='gaze'){let l=null,bd=3.4;for(const q of G.loot){const d=dist(q.face,e);if(d<bd&&clearTo(W,e,q.face)&&same(W,e,{x:q.x+q.nx,z:q.z+q.nz})){bd=d;l=q}}if(!l)return false;begin(G,e,ST.gaze,l);e.look=l.id;return true}
   if(t=='sit'){begin(G,e,ST.sit);return true}
   if(t=='pose'){const o=W.plinths.find(o=>dist(o,e)<1.15&&same(W,o,e)&&!G.ents.some(q=>q!=e&&q.on==o));begin(G,e,ST.pose);if(o){e.on=o;e.x=o.x;e.z=o.z}return true}
-  if(t=='chat'){let q=null,bd=2.2;for(const o of G.ents)if(o!=e&&!o.gone&&!o.sgt&&(o.n?o.speed<.3:o.st!=ST.lean)){const d=dist(o,e);if(d<bd){bd=d;q=o}}if(!q)return false;begin(G,e,ST.chat,q);if(q.n&&q.n.do!='chat'){q.n.do='chat';q.n.t=rr(G,4,8);begin(G,q,ST.chat,e)}return true}
+  if(t=='chat'){let q=null,bd=2.2;for(const o of G.ents)if(o!=e&&!hidden(o)&&!o.sgt&&(o.n?o.speed<.3:o.st!=ST.lean)){const d=dist(o,e);if(d<bd){bd=d;q=o}}if(!q)return false;begin(G,e,ST.chat,q);if(q.n&&q.n.do!='chat'){q.n.do='chat';q.n.t=rr(G,4,8);begin(G,q,ST.chat,e)}return true}
   if(t=='photo'){if(p.cool>0||p.role=='sergeant')return false;p.cool=3;const a0=p.bot?e.a:p.inp.a;begin(G,e,ST.photo);e.a=a0;return true}
   return false}
 function finish(G,p,a){
   const j=p.job;if(!j||!num(a.score)||(a.step!==undefined&&a.step!==j.step))return false;const l=G.loot[j.id];
-  if(a.score<0){if(j.t<.3)return false;noise(G,p,7);dropWork(p);return true}
-  if(j.t<{grab:2,copy:3,take:2.5}[j.step])return false; // nobody is that quick
-  const score=Math.min(1,a.score);if(score<.4)noise(G,p,5);
-  if(j.step=='copy'){if(l.state!='empty'){dropWork(p);return false}}else if(l.state!='real'||p.carry!==null){dropWork(p);return false}
-  if(j.step!='copy'){p.carry=l.id;p.wet=G.dry;p.st.stole++;l.by=p.pid;l.at=G.t;l.trail=[];l.found=0;tellAll(G,'got',{id:l.id,pid:p.pid},q=>q.role=='thief');l.wore={who:p.e.who,hue:p.e.hue}}
+  if(a.score<0){if(j.t<.3)return false;noise(G,p,{photo:2.5,sketch:4}[j.step]||7);dropWork(p);return true}
+  if(j.t<{grab:2,copy:3,take:2.5,photo:1.5,sketch:5,cut:2.5}[j.step])return false; // nobody is that quick
+  const score=Math.min(1,a.score),how={score:Math.round(score*10)/10,picks:typeof a.picks=='string'&&/^[cxyz-]{1,5}$/.test(a.picks)?a.picks:'',tilt:num(a.tilt)?Math.round(clamp(a.tilt,-.6,.6)*100):0};
+  // the masterpieces: a photo, then a sketch behind a shut stall door, then the swap
+  if(j.step=='photo'){dropWork(p);if(l.state!='real')return false;p.photo=l.id;tell(G,p,'photo',{id:l.id});return true}
+  if(j.step=='sketch'){dropWork(p);if(l.state!='real'){p.photo=null;return false}p.sketch={id:l.id,...how};p.photo=null;p.st.art=Math.max(p.st.art,score);tell(G,p,'sketch',{id:l.id,s:how.score});return true}
+  if(score<.4)noise(G,p,5);
+  if(j.step=='copy'){if(l.state!='empty'){dropWork(p);return false}}else if(l.state!='real'||full(G,p)||(j.step=='cut'&&!(p.sketch&&p.sketch.id==l.id))){dropWork(p);return false}
+  if(j.step!='copy'){p.bag.push(l.id);p.wet=G.dry;p.st.stole++;l.by=p.pid;l.at=G.t;l.trail=[];l.found=0;tellAll(G,'got',{id:l.id,pid:p.pid},q=>q.role=='thief');l.wore={who:p.e.who,hue:p.e.hue}}
   if(j.step=='grab'){l.state='empty';l.fake=null;startJob(G,p,l,'copy');return true}
-  l.state='fake';l.at=G.t;l.hot=G.t;l.painter=p.pid;l.fake={score:Math.round(score*10)/10,picks:typeof a.picks=='string'&&/^[cxyz-]{1,5}$/.test(a.picks)?a.picks:'',tilt:num(a.tilt)?Math.round(clamp(a.tilt,-.6,.6)*100):0};
+  l.state='fake';l.at=G.t;l.hot=G.t;l.painter=p.pid;l.fake=j.step=='cut'?{score:p.sketch.score,picks:p.sketch.picks,tilt:how.tilt||p.sketch.tilt}:how;if(l.master)for(const q of G.players){if(q.photo===l.id)q.photo=null;if(q.sketch&&q.sketch.id===l.id)q.sketch=null} // nobody else needs their drawing of it now
+
   p.st.art=Math.max(p.st.art,score);dropWork(p);tell(G,p,'hung',{id:l.id,s:l.fake.score});return true}
 function whistle(G,p,id){
   if(p.role!='sergeant'||p.whistles<1||p.cool>0)return false;const e=p.e;
-  const ok=q=>q&&!q.gone&&!q.sgt&&dist(q,e)<REACH&&clearTo(G.W,e,q);let q=null;
+  const ok=q=>q&&!hidden(q)&&!q.sgt&&dist(q,e)<REACH&&clearTo(G.W,e,q);let q=null;
   if(id!==undefined&&id!==null){q=G.ents.find(o=>o.id===id);if(!ok(q))return false}
   else{let bs=9;for(const o of G.ents)if(ok(o)){const s=dist(o,e)+1.6*Math.abs(adiff(p.bot?e.a:p.inp.a,Math.atan2(o.z-e.z,o.x-e.x)));if(s<bs){bs=s;q=o}}if(!q)return false}
-  p.cool=4;dropWork(p);begin(G,e,ST.whistle,q);const v=q.pl===null?null:who(G,q.pl),good=!!v&&v.role=='thief';
+  p.cool=p.coolMax=WAIT.whistle;dropWork(p);begin(G,e,ST.whistle,q);const v=q.pl===null?null:who(G,q.pl),good=!!v&&v.role=='thief';
   tellAll(G,'whistle',{x:r1(q.x),z:r1(q.z),e:q.id,ok:good?1:0,by:p.pid});
-  if(good){p.st.right++;v.st.caught++;if(v.carry!==null)putBack(G,v,v.carry);v.carry=null; // a caught thief gives up whatever is not safe yet
-    for(const b of G.baskets)b.held=b.held.filter(h=>{if(h.by!==v.pid)return true;v.st.stashed-=G.loot[h.id].worth;putBack(G,v,h.id);return false});dropWork(v);v.locked=true;v.lockT=0;v.known=true;v.e.gone=true;v.e.nav=null;v.e.x=G.cup.x;v.e.z=G.cup.z;v.e.vx=v.e.vz=0;tellAll(G,'busted',{pid:v.pid})}
-  else{p.whistles--;p.st.wrong++;p.stun=2;p.wrongT=G.t;e.st=ST.stun;e.stT=0;
-    for(const o of G.ents)if(!o.sgt&&!o.gone&&dist(o,e)<7&&clearTo(G.W,o,e)){if(o.n){if(rnd(G)<.8){o.n.keep=o.n.keep||{do:o.n.do,t:o.n.t};o.n.hush=rr(G,1.6,2.8);begin(G,o,ST.laugh,e)}}else if(o.st!=ST.lean&&o.speed<.3&&!who(G,o.pl).job)begin(G,o,ST.laugh,e)}}
+  if(good){p.st.right++;v.st.caught++;for(const id of v.bag)putBack(G,v,id);v.bag=[];v.photo=v.sketch=null; // a caught thief gives up whatever is not safe yet
+    for(const b of stores(G))b.held=b.held.filter(h=>{if(h.by!==v.pid)return true;if(G.van)G.van.n--;v.st.stashed-=G.loot[h.id].worth;putBack(G,v,h.id);return false});dropWork(v);v.locked=true;v.lockT=0;v.known=true;v.e.gone=true;v.e.nav=null;v.e.x=G.cup.x;v.e.z=G.cup.z;v.e.vx=v.e.vz=v.e.air=v.e.vy=0;v.mark=0;tellAll(G,'busted',{pid:v.pid})}
+  else{p.whistles--;p.st.wrong++;p.stun=2;p.cool=p.coolMax=WAIT.wrong;p.wrongT=G.t;e.st=ST.stun;e.stT=0;
+    for(const o of G.ents)if(!o.sgt&&!hidden(o)&&dist(o,e)<7&&clearTo(G.W,o,e)){if(o.n){if(rnd(G)<.8){o.n.keep=o.n.keep||{do:o.n.do,t:o.n.t};o.n.hush=rr(G,1.6,2.8);begin(G,o,ST.laugh,e)}}else if(o.st!=ST.lean&&o.speed<.3&&!who(G,o.pl).job)begin(G,o,ST.laugh,e)}}
   return true}
 function putBack(G,v,id){const l=G.loot[id];v.st.lost++;Object.assign(l,{state:'real',fake:null,found:0,by:null,trail:[],hot:0});for(const p of G.players)delete p.checks[l.id];tellAll(G,'back',{id:l.id})}
 function endHold(G,p){
   const h=p.hold,e=p.e;p.hold=null;rest(e);
-  if(h.type=='stash'){const b=G.baskets.find(b=>dist(b,e)<1.6);if(b&&p.carry!==null){const was=ropeDown(G);b.held.push({id:p.carry,t:G.t,by:p.pid});p.st.stashed+=G.loot[p.carry].worth;p.carry=null;tellAll(G,'stash',{pid:p.pid,sum:stashed(G)},q=>q.role=='thief');if(!was&&ropeDown(G))tellAll(G,'rope',{down:1},q=>q.role=='thief')}}
+  if(h.type=='stash'){const b=G.baskets.find(b=>dist(b,e)<1.6);if(b&&p.bag.length){const was=ropeDown(G);for(const id of p.bag){b.held.push({id,t:G.t,by:p.pid});p.st.stashed+=G.loot[id].worth}p.bag=[];tellAll(G,'stash',{pid:p.pid,sum:stashed(G)},q=>q.role=='thief');if(!was&&ropeDown(G))tellAll(G,'rope',{down:1},q=>q.role=='thief')}}
+  if(h.type=='van'&&p.bag.length){const was=ropeDown(G);for(const id of p.bag){G.van.held.push({id,t:G.t,by:p.pid});G.van.n++;p.st.stashed+=G.loot[id].worth}const n=p.bag.length;p.bag=[];sound(G,e.x,e.z,4,'thud');
+    tellAll(G,'stash',{pid:p.pid,sum:stashed(G),n},q=>q.role=='thief');if(!was&&ropeDown(G))tellAll(G,'van',{go:1},q=>q.role=='thief')}
+  if(h.type=='drive'&&ropeDown(G)){p.out=true;e.gone=true;finishRound(G,'thieves','escape')}
+  if(h.type=='knock'){const c=G.stalls[h.id],q=c&&c.e;if(!q){tell(G,p,'knocked',{art:0});return}
+    const v=q.pl===null?null:who(G,q.pl),art=!!(v&&v.job&&v.job.step=='sketch');openUp(G,q);q.x=c.out.x;q.z=c.out.z;C.push(G.W,q);tell(G,p,'knocked',{e:q.id,art:art?1:0});
+    if(v){dropWork(v);tell(G,v,'walkedin',{art:art?1:0});if(art){v.mark=1;if(p.cool<1.2)p.cool=p.coolMax=1.2}}
+    else{q.n.do='rest';q.n.t=1.6;begin(G,q,ST.stare,e)}
+    if(p.b&&p.b.sus){p.b.at[q.id]={x:q.x,z:q.z,t:G.t};if(art)suspects(p.b,q.id,2,1,G.t);else p.b.sus[q.id]=(p.b.sus[q.id]||0)*.6}}
   if(h.type=='escape'){if(ropeDown(G)){p.out=true;e.gone=true;finishRound(G,'thieves','escape')}}
   if(h.type=='pick'){p.pins--;letOut(G,p)}
   if(h.type=='free'){const q=G.players.filter(q=>q.locked&&q.lockT>G.shut).sort((a,b)=>b.lockT-a.lockT)[0];if(q){p.st.freed++;letOut(G,q)}}
@@ -186,18 +262,20 @@ function endHold(G,p){
     if(age<45)G.players.filter(sg).forEach(q=>{q.trails.push({id:l.id,t:G.t});if(q.b)q.b.trail={l,t:G.t}});
     tellAll(G,'found',ev,sg)}}
 // A freed thief walks in again through the front door in new clothes, along with any visitors who had stepped out.
-function letOut(G,p){const e=p.e,v=G.ents.filter(o=>o.n&&!o.gone);const m=pickOne(G,v);G.used.delete(e.id);e.id=newId(G);e.who=m.who;e.hue=Math.floor(rnd(G)*HUES);p.locked=false;p.lockT=0;e.gone=false;rest(e);place(G,e,G.W.start,.5);e.nav=null;p.b=p.bot?{}:null;
+function letOut(G,p){const e=p.e,v=G.ents.filter(o=>o.n&&!hidden(o));const m=pickOne(G,v);G.used.delete(e.id);e.id=newId(G);e.who=m.who;e.hue=Math.floor(rnd(G)*HUES);p.locked=false;p.lockT=0;e.gone=false;rest(e);place(G,e,G.W.start,.5);e.nav=null;p.b=p.bot?{}:null;
   for(const o of G.ents)if(o.n&&o.gone)o.n.t=Math.min(o.n.t,rnd(G)*.8);tellAll(G,'freed',{});}
 function finishRound(G,win,why){if(G.status!='play')return;G.status='over';G.win=win;G.why=why;for(const p of G.players)p.job=p.hold=null}
 
 // ---------- walking somewhere like a person ----------
-function goTo(G,e,x,z,run){e.nav={path:C.route(G.W,e,{x,z}),x,z,run:!!run,err:0,rt:0,sx:e.x,sz:e.z,st:0,bad:0}}
+// Finding the way is the dearest thing here, so only a few bunnies may do it in one step; the others think for a moment.
+function goTo(G,e,x,z,run){e.nav={path:null,x,z,run:!!run,err:0,rt:0,sx:e.x,sz:e.z,st:0,bad:0}}
 function follow(G,e,dt,pace){ // returns the stick position; clears e.nav on arrival
   const v=e.nav,o={mx:0,mz:0};if(!v)return o;
+  if(!v.path){if(G.rq<=0)return o;G.rq--;v.path=C.route(G.W,e,v)}
   while(v.path.length&&dist(v.path[0],e)<(v.path.length>1?.34:.2))v.path.shift();
   let g=v.path[0];if(!g){if(Math.hypot(v.x-e.x,v.z-e.z)>.18&&Math.hypot(v.x-e.x,v.z-e.z)<1&&!v.last){v.path=[{x:v.x,z:v.z}];v.last=1;g=v.path[0]}else{e.nav=null;return o}}
-  if((v.rt-=dt)<=0){v.rt=rr(G,.25,.7);v.err=rr(G,-.13,.13);v.side=0;for(const q of G.ents)if(q!=e&&!q.gone&&dist(q,e)<.95){const b=adiff(Math.atan2(g.z-e.z,g.x-e.x),Math.atan2(q.z-e.z,q.x-e.x));if(Math.abs(b)<.9)v.side=b>0?-.5:.5}}
-  if((v.st+=dt)>1.3){if(Math.hypot(e.x-v.sx,e.z-v.sz)<.25){if(++v.bad>3){e.nav=null;return o}v.path=C.route(G.W,e,v);v.side=0;v.rt=.6;v.err=0}v.sx=e.x;v.sz=e.z;v.st=0}
+  if((v.rt-=dt)<=0){v.rt=rr(G,.25,.7);v.err=rr(G,-.13,.13);v.side=0;for(const q of G.ents)if(q!=e&&!hidden(q)&&dist(q,e)<.95){const b=adiff(Math.atan2(g.z-e.z,g.x-e.x),Math.atan2(q.z-e.z,q.x-e.x));if(Math.abs(b)<.9)v.side=b>0?-.5:.5}}
+  if((v.st+=dt)>1.3){if(Math.hypot(e.x-v.sx,e.z-v.sz)<.25){if(++v.bad>3){e.nav=null;return o}v.path=null;v.side=0;v.rt=.6;v.err=0;v.sx=e.x;v.sz=e.z;v.st=0;return o}v.sx=e.x;v.sz=e.z;v.st=0}
   const d=dist(g,e),a=Math.atan2(g.z-e.z,g.x-e.x)+(d>.8?v.err+(v.side||0):0),m=(v.run?1:STROLL*(pace||1))*(v.path.length<2?clamp(d/.35,.35,1):1);o.mx=Math.cos(a)*m;o.mz=Math.sin(a)*m;return o}
 
 // ---------- visitors ----------
@@ -205,124 +283,209 @@ const taken=(G,c,e)=>G.ents.some(o=>o!=e&&!o.gone&&(dist(o,c)<.7||(o.nav&&Math.h
 function spot(G,list,e){for(let i=0;i<8;i++){const c=pickOne(G,list);if(c&&!taken(G,c,e))return{x:c.x+rr(G,-.2,.2),z:c.z+rr(G,-.2,.2)}}return null}
 function plan(G,e){const n=e.n,W=G.W,x=rnd(G);let c=null;n.next=null;rest(e);
   if(x<.5){const l=pickOne(G,G.loot.slice().sort((a,b)=>dist(a,e)-dist(b,e)).slice(0,6)),close=rnd(G)<.45;c=spot(G,close?l.near:l.far.length?l.far:l.near,e);if(c)n.next={do:'gaze',t:rr(G,4,12),l,lean:close&&rnd(G)<.7?rr(G,.5,3):0}}
-  else if(x<.62){const q=G.ents.filter(o=>o!=e&&!o.gone&&!o.sgt&&o.speed<.3&&o.n&&(o.n.do=='gaze'||o.n.do=='rest'||o.n.do=='sit')&&dist(o,e)<14);const o=q.length&&pickOne(G,q);if(o){const a=rr(G,0,TAU);c={x:o.x+Math.cos(a)*.95,z:o.z+Math.sin(a)*.95};if(C.solid(W,Math.floor(c.x),Math.floor(c.z))||!same(W,c,o))c=null;else n.next={do:'chat',t:rr(G,5,12),q:o}}}
-  else if(x<.72){c=spot(G,G.sits,e);n.next={do:'sit',t:rr(G,7,16)}}
-  else if(x<.8&&W.plinths.length){const o=pickOne(G,W.plinths),s=G.floor.filter(f=>dist(f,o)<1.1&&same(W,f,o));c=s.length&&!G.ents.some(q=>q.on==o)?pickOne(G,s):null;n.next={do:'pose',t:rr(G,3,7),o}}
-  else if(x<.86){c={x:W.start.x+rr(G,-.4,.4),z:W.start.z+rr(G,-.4,.4)};n.next={do:'away',t:rr(G,4,12)}}
-  else if(x<.9){const b=pickOne(G,G.baskets);c={x:b.x,z:b.z};n.next={do:'poke',t:rr(G,.8,1.6)}}
-  else if(x<.95){n.next={do:'photo',t:1.2};c=spot(G,pickOne(G,G.loot).far,e)}
-  if(!c){c=pickOne(G,G.floor);n.next={do:'rest',t:rr(G,.6,4)}}
+  else if(x<.6){const q=G.ents.filter(o=>o!=e&&!hidden(o)&&!o.sgt&&o.speed<.3&&o.n&&(o.n.do=='gaze'||o.n.do=='rest'||o.n.do=='sit')&&dist(o,e)<14);const o=q.length&&pickOne(G,q);if(o){const a=rr(G,0,TAU);c={x:o.x+Math.cos(a)*.95,z:o.z+Math.sin(a)*.95};if(C.solid(W,Math.floor(c.x),Math.floor(c.z))||!same(W,c,o))c=null;else n.next={do:'chat',t:rr(G,5,12),q:o}}}
+  else if(x<.69){c=spot(G,G.sits,e);n.next={do:'sit',t:rr(G,7,16)}}
+  else if(x<.75&&W.plinths.length){const o=pickOne(G,W.plinths),s=G.floor.filter(f=>dist(f,o)<1.1&&same(W,f,o));c=s.length&&!G.ents.some(q=>q.on==o)?pickOne(G,s):null;n.next={do:'pose',t:rr(G,3,7),o}}
+  else if(x<.79){c={x:W.start.x+rr(G,-.4,.4),z:W.start.z+rr(G,-.4,.4)};n.next={do:'away',t:rr(G,4,12)}}
+  else if(x<.83&&G.baskets.length){const b=pickOne(G,G.baskets);c={x:b.x,z:b.z};n.next={do:'poke',t:rr(G,.8,1.6)}}
+  else if(x<.87&&G.eat.length){c=spot(G,G.eat,e);n.next={do:'eat',t:rr(G,8,20)}}
+  else if(x<.94&&G.stalls.length){const i=freeStall(G,e);if(i>=0){c=G.stalls[i];n.next={do:'stall',t:rr(G,6,15),i}}}
+  else if(x<.97){n.next={do:'photo',t:rr(G,1.2,3)};c=spot(G,pickOne(G,G.loot).far,e)}
+  if(!c){c=stroll(G,e);n.next={do:'rest',t:rr(G,.6,4)}}
   n.do='walk';n.pause=0;goTo(G,e,c.x,c.z,false)}
+function freeStall(G,e){let b=-1,bd=1e9;G.stalls.forEach((c,i)=>{const d=dist(c,e)+rnd(G)*6;if(!c.e&&!G.ents.some(o=>o!=e&&o.nav&&!o.gone&&Math.hypot(o.nav.x-c.x,o.nav.z-c.z)<.6)&&d<bd){b=i;bd=d}});return b}
+const stroll=(G,e)=>{const a=pickOne(G,G.floor),b=pickOne(G,G.floor);return dist(a,e)<dist(b,e)?a:b}; // seldom right across the building
 function visitor(G,e,dt){
   const n=e.n;e.cry=0;n.t-=dt;let i={mx:0,mz:0};
-  if(n.do=='away'){if(n.t<=0){G.used.delete(e.id);e.id=newId(G);e.who=Math.floor(rnd(G)*6);e.hue=Math.floor(rnd(G)*HUES);e.tote=rnd(G)<.3;e.gone=false;place(G,e,G.W.start,.5);plan(G,e)}return}
+  if(n.do=='away'){if(n.t<=0){G.used.delete(e.id);e.id=newId(G);e.who=Math.floor(rnd(G)*WHO.length);e.food=0;e.hue=Math.floor(rnd(G)*HUES);e.tote=rnd(G)<.3;e.gone=false;place(G,e,G.W.start,.5);plan(G,e)}return}
   if(n.hush>0){n.hush-=dt;if(n.hush<=0){e.st=0;e.face=null;if(n.do=='walk'){n.keep=null}else{const k=n.keep;n.keep=null;if(k){n.do='rest';n.t=rr(G,.3,1.5)}}}move(G.W,e,i,dt);return}
   if(n.do=='walk'){
     if(n.pause>0)n.pause-=dt;else if(rnd(G)<dt*.05)n.pause=rr(G,.3,1.4);else i=follow(G,e,dt,n.pace);
     if(!e.nav){const k=n.next||{do:'rest',t:1};n.do=k.do;n.t=k.t;
       if(k.do=='gaze'){begin(G,e,ST.gaze,k.l);n.leanAt=k.lean?k.t-k.lean:-1;n.leanFor=rr(G,3,9);if(k.lean)n.t=Math.max(n.t,k.lean+n.leanFor)}
-      if(k.do=='chat'){const o=k.q;if(o.gone||dist(o,e)>1.9||!o.n||o.n.do=='walk'||o.n.do=='away'){n.do='rest';n.t=rr(G,.4,1.5)}else{begin(G,e,ST.chat,o);if(o.n.do!='chat'){o.n.do='chat';o.n.t=k.t+rr(G,-1,1);begin(G,o,ST.chat,e)}}}
-      if(k.do=='sit')begin(G,e,ST.sit);if(k.do=='photo')begin(G,e,ST.photo);if(k.do=='poke')begin(G,e,ST.lean);
+      if(k.do=='chat'){const o=k.q;if(hidden(o)||dist(o,e)>1.9||!o.n||o.n.do=='walk'||o.n.do=='away'){n.do='rest';n.t=rr(G,.4,1.5)}else{begin(G,e,ST.chat,o);if(o.n.do!='chat'){o.n.do='chat';o.n.t=k.t+rr(G,-1,1);begin(G,o,ST.chat,e)}}}
+      if(k.do=='sit')begin(G,e,ST.sit);if(k.do=='photo')begin(G,e,ST.photo);if(k.do=='poke')begin(G,e,ST.lean);if(k.do=='eat'){begin(G,e,ST.eat);if(rnd(G)<.7)e.food=G.t+k.t+rr(G,30,80)}
+      if(k.do=='stall'){if(G.stalls[k.i].e||dist(G.stalls[k.i],e)>.7){n.do='rest';n.t=1}else shutIn(G,e,k.i)}
       if(k.do=='pose'){begin(G,e,ST.pose);if(dist(k.o,e)<1.4&&!G.ents.some(q=>q.on==k.o)){e.on=k.o;e.x=k.o.x;e.z=k.o.z}}
       if(k.do=='away'){e.gone=true;rest(e)}}}
   else{
     if(n.do=='gaze'){if(n.lean===undefined)n.lean=0;const el=e.stT;const L=n.next&&n.next.lean;if(L){const w=el>L&&el<L+n.leanFor;e.st=w?ST.lean:ST.gaze}}
-    if(n.t<=0){if(n.do=='gaze'&&rnd(G)<.25&&n.next&&n.next.l){const l=n.next.l,c=spot(G,l.far.length?l.far:l.near,e);if(c){n.next={do:'gaze',t:rr(G,2,6),l,lean:0};n.do='walk';rest(e);goTo(G,e,c.x,c.z,false);return}}plan(G,e)}}
+    if(n.t<=0){if(e.stall!==null)openUp(G,e);if(n.do=='gaze'&&rnd(G)<.25&&n.next&&n.next.l){const l=n.next.l,c=spot(G,l.far.length?l.far:l.near,e);if(c){n.next={do:'gaze',t:rr(G,2,6),l,lean:0};n.do='walk';rest(e);goTo(G,e,c.x,c.z,false);return}}plan(G,e)}}
   move(G.W,e,i,dt)}
 function gossip(G){ // heads turn at runners, and an empty frame draws gasps
-  for(const o of G.ents)if(!o.sgt&&!o.gone&&!o.n&&o.speed>2.75)for(const e of G.ents)if(e.n&&!e.gone&&!(e.n.hush>0)&&e.n.do!='pose'&&dist(e,o)<4&&G.t>(e.n.calm||0)&&clearTo(G.W,e,o)){e.n.calm=G.t+7;e.n.hush=rr(G,.9,1.6);e.n.keep=e.n.keep||{do:e.n.do};begin(G,e,ST.stare,o)}
-  for(const l of G.loot)if(l.state=='empty'&&G.t-l.at>9&&G.t>(l.gasp||0)&&!G.players.some(p=>p.job&&p.job.id==l.id)){const e=G.ents.find(e=>e.n&&!e.gone&&!(e.n.hush>0)&&e.n.do!='pose'&&dist(e,l.face)<4&&clearTo(G.W,e,l.face));if(e){l.gasp=G.t+10;e.n.hush=2.2;e.n.keep=e.n.keep||{do:e.n.do};begin(G,e,ST.stare,l);sound(G,e.x,e.z,9,'gasp')}}}
+  for(const o of G.ents)if(!o.sgt&&!hidden(o)&&!o.n&&(o.speed>2.75||o.air>0))for(const e of G.ents)if(e.n&&!hidden(e)&&!(e.n.hush>0)&&e.n.do!='pose'&&dist(e,o)<4&&G.t>(e.n.calm||0)&&clearTo(G.W,e,o)){e.n.calm=G.t+7;e.n.hush=rr(G,.9,1.6);e.n.keep=e.n.keep||{do:e.n.do};begin(G,e,ST.stare,o)}
+  for(const l of G.loot)if(l.state=='empty'&&G.t-l.at>9&&G.t>(l.gasp||0)&&!G.players.some(p=>p.job&&p.job.id==l.id)){const e=G.ents.find(e=>e.n&&!hidden(e)&&!(e.n.hush>0)&&e.n.do!='pose'&&dist(e,l.face)<4&&clearTo(G.W,e,l.face));if(e){l.gasp=G.t+10;e.n.hush=2.2;e.n.keep=e.n.keep||{do:e.n.do};begin(G,e,ST.stare,l);sound(G,e.x,e.z,9,'gasp')}}}
 
 // ---------- computer players ----------
 // They press the same buttons as people do, through action(), and only use what somebody standing there could see.
 const sees=(G,e,q,r,h)=>{const d=dist(q,e);return d<r&&(d<1.5||Math.abs(adiff(e.a,Math.atan2(q.z-e.z,q.x-e.x)))<h)&&clearTo(G.W,e,q)};
 const guards=G=>G.players.filter(p=>p.role=='sergeant');
-const watched=(G,e,r)=>guards(G).some(p=>dist(p.e,e)<r&&clearTo(G.W,p.e,e));
+const onCam=(G,e)=>G.players.some(p=>p.phone!==null&&camSees(G,p.phone,e)); // a red light, looking this way
+const watched=(G,e,r)=>guards(G).some(p=>dist(p.e,e)<r&&clearTo(G.W,p.e,e))||onCam(G,e);
 function mingle(G,p,b){ // do as the visitors do
   const x=rnd(G),e=p.e;b.after=null;let c=null;
-  if(x<.6){const l=pickOne(G,G.loot);c=spot(G,l.far.length?l.far:l.near,e);b.after='gaze'}else if(x<.75){c=spot(G,G.sits,e);b.after='sit'}else if(x<.85){c=pickOne(G,G.floor);b.after='chat'}else{c=pickOne(G,G.floor);b.after=rnd(G)<.5?'pose':null}
+  if(x<.6){const l=pickOne(G,G.loot);c=spot(G,l.far.length?l.far:l.near,e);b.after='gaze'}else if(x<.67&&G.eat.length){c=spot(G,G.eat,e);b.after='eat'}else if(x<.75){c=spot(G,G.sits,e);b.after='sit'}else if(x<.85){c=pickOne(G,G.floor);b.after='chat'}else{c=pickOne(G,G.floor);b.after=rnd(G)<.5?'pose':null}
   if(!c)c=pickOne(G,G.floor);b.do='mingle';b.t=rr(G,3,7);goTo(G,e,c.x,c.z,false)}
 function thiefBot(G,p,dt){
   const b=p.b,e=p.e;b.t=(b.t||0)-dt;if(b.skill===undefined){b.skill=rr(G,.45,.92);b.nerve=rr(G,.3,1);b.t=rr(G,2,7);b.do='wait';b.shy=Math.floor(rr(G,1,3.5))}
   if(p.locked){if(!p.hold&&p.pins>0&&p.lockT>14)action(G,p.pid,{type:'act'});return null}
   if(p.job){ // playing the mini-game
-    const j=p.job;if(!b.len||b.step!=j.step||b.jid!=j.id){b.step=j.step;b.jid=j.id;b.len=j.step=='grab'?rr(G,3.2,5):j.step=='copy'?rr(G,5,7.5):rr(G,4,7.5);b.scare=rnd(G)<b.nerve*.75}
-    if(!b.scare&&j.step!='copy'&&watched(G,e,4.5)){b.len=0;action(G,p.pid,{type:'cancel'});mingle(G,p,b);return null}
+    const j=p.job;if(!b.len||b.step!=j.step||b.jid!=j.id){b.step=j.step;b.jid=j.id;b.len=j.step=='photo'?rr(G,2,3.4):j.step=='sketch'?rr(G,6.5,10):j.step=='cut'?rr(G,3.2,4.6):j.step=='grab'?rr(G,3.2,5):j.step=='copy'?rr(G,5,7.5):rr(G,4,7.5);b.scare=rnd(G)<b.nerve*.75}
+    if(!b.scare&&j.step!='copy'&&j.step!='sketch'&&j.step!='photo'&&watched(G,e,4.5)){b.len=0;action(G,p.pid,{type:'cancel'});mingle(G,p,b);return null}
     if(rnd(G)<dt*.035)action(G,p.pid,{type:'noise',r:2});
-    if(j.t>=b.len){b.len=0;let s=clamp(b.skill+j.ease*.25+rr(G,-.3,.2),.05,1);if(rnd(G)<.07*(1.2-j.ease))s=-1;
-      let picks='';if(j.step=='copy')for(let i=0;i<5;i++)picks+=rnd(G)<.35+Math.max(0,s)*.65?'c':pickOne(G,['x','y','z']);
+    if(j.t>=b.len){b.len=0;let s=clamp(b.skill+j.ease*.25+rr(G,-.3,.2),.05,1);if(rnd(G)<.07*(1.2-j.ease))s=-1;else if(j.step=='sketch')s=clamp(s+.12,0,1);
+      let picks='';if(j.step=='copy'||j.step=='sketch')for(let i=0;i<5;i++)picks+=rnd(G)<.35+Math.max(0,s)*.65?'c':pickOne(G,['x','y','z']);
       action(G,p.pid,{type:'job',step:j.step,score:s,picks,tilt:(1-Math.max(0,s))*rr(G,-.4,.4)});if(!p.job){b.do='leave';b.t=rr(G,.2,.9)}}
     return null}
+  if(e.stall!==null){ // behind a shut door: draw, listen for a moment, go
+    if(p.photo!==null&&!p.sketch){if(e.stT>.6)action(G,p.pid,{type:'act'});b.t=rr(G,.6,2.2);return null}
+    if(b.do!='stall'&&b.do!='leave'){b.t=rr(G,3,8)}b.do='leave';if(b.t<=0){action(G,p.pid,{type:'act'});b.do='wait';b.t=.2}return null}
   if(p.hold)return null;
+  // Somebody has seen us at it: walk off to somewhere quiet, and run only if a Sergeant is coming at a run.
+  if(p.mark>.35&&!(b.ev>G.t)&&b.do!='escape'){const g=guards(G).filter(g=>dist(g.e,e)<11&&clearTo(G.W,g.e,e));if(g.length){b.ev=G.t+rr(G,5,9);let c=null,bs=-99;
+    for(let i=0;i<9;i++){const f=pickOne(G,G.floor),d=Math.min(...guards(G).map(g=>dist(g.e,f))),v=Math.min(d,16)-dist(f,e)*.35-(g.some(o=>Math.abs(adiff(Math.atan2(o.e.z-e.z,o.e.x-e.x),Math.atan2(f.z-e.z,f.x-e.x)))<.9)?7:0);if(v>bs){bs=v;c=f}}
+    b.do='mingle';b.after=rnd(G)<.5?'gaze':'sit';b.t=rr(G,4,9);b.shy=Math.max(b.shy,1);if(e.st)rest(e);goTo(G,e,c.x,c.z,false)}}
+  if(e.nav&&b.ev>G.t)e.nav.run=guards(G).some(g=>g.e.speed>2.75&&dist(g.e,e)<7);
   if(e.nav){ // on the way
-    if(b.do=='escape'||b.do=='stash')e.nav.run=b.rush&&!watched(G,e,9);
-    if(b.do=='steal'&&G.loot[b.id].state!='real'){e.nav=null;b.do='wait';b.t=rr(G,.3,1)}
+    if(b.do=='escape'||b.do=='stash'||b.do=='van')e.nav.run=b.rush&&!watched(G,e,9);
+    if(b.do=='stall'&&G.stalls[b.id].e){e.nav=null;b.do='wait';b.t=rr(G,.5,2)}
+    else if((b.do=='steal'||b.do=='photo'||b.do=='cut')&&G.loot[b.id].state!='real'){e.nav=null;b.do='wait';b.t=rr(G,.3,1)}
     else{const i=follow(G,e,dt,b.pace||1);if(e.nav||b.do=='wait')return i}
   }else if(b.do=='mingle'&&b.after===undefined){}
   switch(b.do){ // arrived, or standing about
+    case'snack':if(!e.st&&canEat(G,e))action(G,p.pid,{type:'eat'});b.wait=(b.wait||0)+dt;if(b.wait<3||(watched(G,e,7)&&b.wait<16))return null;break;
     case'mingle':if(b.after!=null){if(b.after)action(G,p.pid,{type:b.after});b.after=undefined;b.t=rr(G,2,6);return null}if(b.after===null)b.after=undefined;if(b.t>0)return null;break;
     case'leave':case'wait':if(b.t>0)return null;break;
-    case'steal':{const l=G.loot[b.id];
+    case'steal':case'photo':case'cut':{const l=G.loot[b.id];
       if(!b.cased){b.cased=1;b.t=rr(G,1.2,4.5);b.wait=0;action(G,p.pid,{type:'gaze'});return null}
       if(b.t>0)return null;
-      if(watched(G,e,b.nerve>.8?3.5:6.5)){b.wait=(b.wait||0)+dt;if(b.wait>rr(G,3,9)){mingle(G,p,b)}return null}
-      e.a=Math.atan2(l.z-e.z,l.x-e.x);const n=near(G,p);if(n&&n.type=='steal'){action(G,p.pid,{type:'act'});if(p.job)return null}
+      if(watched(G,e,b.do=='photo'?2.2:b.nerve>.8?3.5:6.5)){b.wait=(b.wait||0)+dt;if(b.wait>rr(G,3,9)){mingle(G,p,b)}return null}
+      e.a=Math.atan2(l.z-e.z,l.x-e.x);const n=near(G,p);if(n&&n.type==b.do){action(G,p.pid,{type:'act'});if(p.job)return null}
       break}
-    case'stash':case'free':case'escape':case'paint':{
-      if(b.do!='paint'&&watched(G,e,5)&&(b.wait=(b.wait||0)+dt)<7){if(!e.st)action(G,p.pid,{type:rnd(G)<.5?'pose':'sit'});return null}
+    case'stash':case'free':case'escape':case'paint':case'van':case'stall':{
+      if(b.do!='paint'&&b.do!='stall'&&watched(G,e,b.do=='van'?6.5:5)&&(b.wait=(b.wait||0)+dt)<9){ // look innocent until they have gone
+        if(b.do=='van'&&!b.snack){const c=spot(G,G.eat,e);b.snack=1;if(c){rest(e);b.do='snack';goTo(G,e,c.x,c.z,false);return null}}
+        if(!e.st)action(G,p.pid,{type:canEat(G,e)?'eat':rnd(G)<.5?'pose':'sit'});return null}
       b.wait=0;const n=near(G,p);if(n&&n.type==b.do){action(G,p.pid,{type:'act'});b.do='wait';b.t=.3;return null}break}
   }
   // what next?
   b.pace=rr(G,.92,1);b.rush=rnd(G)<.25;b.cased=0;b.wait=0;
   const go=(what,c)=>{b.do=what;rest(e);goTo(G,e,c.x+rr(G,-.15,.15),c.z+rr(G,-.15,.15),false)};
-  if(p.carry!==null){const bs=G.baskets.slice().sort((x,y)=>dist(x,e)-dist(y,e)),q=bs.find(x=>!guards(G).some(g=>dist(g.e,x)<4))||bs[0];if(rnd(G)<.12){mingle(G,p,b);return null}go('stash',q);return null}
-  if(ropeDown(G)){if(guards(G).some(g=>dist(g.e,G.W.ex)<5)&&G.left>25&&rnd(G)<.8)mingle(G,p,b);else go('escape',G.W.ex);return null}
+  const go2=(what,c)=>{b.do=what;rest(e);goTo(G,e,c.x,c.z,false)},gen=G.van&&ropeDown(G);if(b.do!='snack')b.snack=0;
+  // to the van with a full bag, or when what we carry would do, or time is short; and with nothing in the bag to drive it away
+  if(G.van&&(p.bag.length||gen)){const w=p.bag.reduce((n,i)=>n+G.loot[i].worth,0);
+    if(gen||w>=4||full(G,p)||stashed(G)+w>=G.quota||G.left<120||rnd(G)<S.haul){if(rnd(G)<.06){mingle(G,p,b);return null}go2('van',G.van);return null}}
+  if(!G.van&&p.bag.length){const bs=G.baskets.slice().sort((x,y)=>dist(x,e)-dist(y,e)),q=bs.find(x=>!guards(G).some(g=>dist(g.e,x)<4))||bs[0];if(rnd(G)<.12){mingle(G,p,b);return null}go('stash',q);return null}
+  if(!G.van&&ropeDown(G)){if(guards(G).some(g=>dist(g.e,G.W.ex)<5)&&G.left>25&&rnd(G)<.8)mingle(G,p,b);else go('escape',G.W.ex);return null}
   if(G.players.some(q=>q.locked&&q.lockT>G.shut)&&!G.players.some(q=>q!=p&&q.b&&q.b.do=='free')&&rnd(G)<.6&&!guards(G).some(g=>dist(g.e,G.cup)<5)){go('free',G.cup);return null}
-  if(p.wet>4||b.shy>0||rnd(G)<(G.left<100?.12:S.idle)){b.shy--;mingle(G,p,b);return null}
-  const mine=G.loot.filter(l=>l.state=='real'&&l.near.length&&!G.players.some(q=>q!=p&&((q.b&&q.b.do=='steal'&&q.b.id==l.id)||(q.job&&q.job.id==l.id))));
+  if(p.photo!==null&&!p.sketch&&p.mark<.3){const i=freeStall(G,e);if(i>=0&&rnd(G)<.8){b.id=i;go2('stall',G.stalls[i]);return null}}
+  const at=(what,l)=>{b.id=l.id;b.do=what;go(what,l.near.filter(c=>l.k!='f'||dist(c,l.face)<.9).sort((a,c)=>dist(a,e)-dist(c,e))[0]||l.near[0]);return null};
+  if(p.sketch){const l=G.loot[p.sketch.id];if(l.state!='real')p.sketch=null;else if(p.mark<.3&&rnd(G)<.75)return at('cut',l)}
+  if(p.photo!==null&&G.loot[p.photo].state!='real')p.photo=null;
+  if(G.van&&p.photo===null&&!p.sketch&&p.mark<.3&&G.left>110&&rnd(G)<S.master){const t=q=>q!=p&&(q.photo!==null?q.photo:q.sketch?q.sketch.id:q.b&&q.b.do=='photo'?q.b.id:-1); // agree on who does which
+    const m=G.loot.filter(l=>l.master&&l.state=='real'&&l.near.length&&!G.players.some(q=>q.role=='thief'&&t(q)===l.id));if(m.length)return at('photo',m.sort((a,c)=>dist(a,e)-dist(c,e))[Math.floor(rnd(G)*Math.min(2,m.length))])}
+  if(p.wet>4||b.shy>0||p.mark>.25||rnd(G)<(G.left<100?.12:S.idle)){b.shy--;mingle(G,p,b);return null}
+  const mine=G.loot.filter(l=>l.state=='real'&&!l.master&&l.near.length&&!G.players.some(q=>q!=p&&((q.b&&q.b.do=='steal'&&q.b.id==l.id)||(q.job&&q.job.id==l.id))));
   if(!mine.length){mingle(G,p,b);return null}
-  mine.sort((a,c)=>dist(a,e)-dist(c,e)-(a.worth-c.worth)*3);const l=mine[Math.min(mine.length-1,Math.floor(rnd(G)*rnd(G)*4))];b.id=l.id;go('steal',l.near.filter(c=>l.k!='f'||dist(c,l.face)<.9).sort((a,c)=>dist(a,e)-dist(c,e))[0]||l.near[0]);return null}
-const S={idle:.4, // how often a computer thief dawdles, then how sharp computer Sergeants are
-  lean:.025,proof:1.2,run:.34,tote:.012,trail:.6,clue:.35,fade:.006,thr:1,spread:.3,doubt:.25,range:9.5};
+  mine.sort((a,c)=>dist(a,e)-dist(c,e)-(a.worth-c.worth)*3);const l=mine[Math.min(mine.length-1,Math.floor(rnd(G)*rnd(G)*4))];return at('steal',l)}
+const S={van:.45,postT:50,postLen:18,haul:.3,master:.45,phone:.16,knock:.05,idle:.4, // how often a computer thief dawdles, then how sharp computer Sergeants are
+  lean:.025,proof:1.2,run:.34,hop:.5,act:.6,daub:.3,seen:1.3,tote:.012,trail:.6,clue:.35,fade:.006,thr:.8,spread:.25,range:9.5,tail:.5,post:.9};
+// Who looked guilty is remembered (b.sus, by bunny) and b.hard says when something was really seen, such as running, jumping or a
+// frame emptied before their eyes. Standing about innocently in front of a Sergeant does not wipe that out; time out of sight does, slowly.
+const suspects=(b,id,by,hard,t)=>{b.sus[id]=(b.sus[id]||0)+by;if(hard)b.hard[id]=t};
+function lookAround(G,p,b){
+  const e=p.e,cam=p.phone,range=S.range*SIGHT[G.time],zn=G.zones.get(zoneOf(e)),mate=guards(G).find(g=>g!=p&&g.b),thr=b.thr*(p.whistles<2?1.25:1);if(zn)zn.t=G.t;
+  let top=null,ts=thr*S.tail;
+  for(const q of G.ents){if(hidden(q)||q.sgt||!(cam!==null?camSees(G,cam,q):sees(G,e,q,range,1.05)))continue;const id=q.id,old=b.at[id],gap=old?G.t-old.t:0;
+    if(gap>3&&b.sus[id]){b.sus[id]*=Math.exp((3-gap)/70); // was that really the same bunny?
+      if(gap>6&&G.ents.some(o=>o!=q&&!hidden(o)&&!o.sgt&&o.who==q.who&&o.hue==q.hue&&dist(o,q)<7))b.sus[id]*=.6}
+    b.at[id]={x:q.x,z:q.z,t:G.t};
+    if(q.st==ST.climb||q.st==ST.throw)suspects(b,id,2,1,G.t);
+    else if(G.van&&dist(q,G.van)<1.4&&!(q.speed>2.75))suspects(b,id,S.van*.2,1,G.t); // no visitor has any business behind the van
+    else if(q.st==ST.lean){suspects(b,id,S.lean*rr(G,.3,1.5));const l=G.loot.find(l=>dist(l.face,q)<1.4); // remember who was fiddling with what
+      if(l){(b.saw[l.id]=b.saw[l.id]||{})[id]=G.t;const was=b.art[l.id];b.last[id]=l.id;
+        if(was&&was.s=='real'&&l.state!='real'&&G.t-was.t<6&&G.t-was.t0>.3&&was.q===id)suspects(b,id,S.seen*(l.state=='empty'?1:.6)*rr(G,.7,1.3),1,G.t); // it vanished as we watched
+        else if(l.state=='empty'&&q.stT>1.5)suspects(b,id,S.daub*.2*rr(G,.3,1.6),q.stT>3,G.t);
+        if(!was||was.s!=l.state||was.q!==id)b.art[l.id]={s:l.state,t:G.t,t0:G.t,q:id};else was.t=G.t;
+        if(q.stT>3&&!b.target&&b.do!='check'&&b.do!='hunt'&&!l.found&&rnd(G)<.12){b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l)}}
+      else{const k=G.baskets.findIndex(o=>dist(o,q)<1.4);if(k>=0&&!b.bask[k]&&G.t-b.basketT>12&&rnd(G)<.12)b.bask[k]=1}}
+    else if(q.air>0){if(!b.hop[id]){b.hop[id]=1;suspects(b,id,S.hop*rr(G,.7,1.3),1,G.t)}}
+    else if(q.speed>2.75){const l=b.last[id];suspects(b,id,S.run*.2*(l!==undefined&&G.t-(b.saw[l][id]||-9)<8?2:1),1,G.t);b.ran[id]=G.t} // bolting from a piece looks worse still
+    else if(q.st&&G.t-b.ran[id]<2.5){b.ran[id]=-9;suspects(b,id,S.act,1,G.t)} // out of breath, and suddenly a statue? Nobody falls for that
+    else if(!(G.t-b.hard[id]<30))suspects(b,id,-S.fade);
+    if(!(q.air>0))b.hop[id]=0;
+    if(q.tote)suspects(b,id,S.tote*.2);
+    for(const c of p.clues){const k=id+c.k+c.t;if(!b.seenClue[k]){b.seenClue[k]=1;suspects(b,id,q[c.k]===c.v?S.clue*rr(G,.4,1.2):-.18)}}
+    if(b.trail&&G.t-b.trail.t<14&&!b.trail[id]){const tp=b.trail.l.trail,z=tp[tp.length-1];if(z&&dist(z,q)<2.6){b.trail[id]=1;suspects(b,id,S.trail*rr(G,.4,1.1))}}
+    for(const l of G.loot)if(l.found&&G.t-l.found<40&&b.saw[l.id]&&b.saw[l.id][id]>=l.at-9&&!b.done[l.id+'/'+l.at+'/'+id]){b.done[l.id+'/'+l.at+'/'+id]=1;suspects(b,id,S.proof*rr(G,.5,1.3),b.saw[l.id][id]<l.at+12,G.t)} // that one was at the piece that turned out false
+    const sus=b.sus[id]=Math.max(0,b.sus[id]||0),mine=!mate||mate.b.target!=id;
+    if(sus>thr&&cam===null&&p.whistles>0&&!b.target&&mine&&(G.t-b.hard[id]<60||sus>thr*1.6)){b.target=id;b.react=rr(G,.4,1.3);b.chaseT=b.lost=0;b.lx=q.x;b.lz=q.z}
+    if(sus>ts&&mine&&!(b.calm[id]>G.t)&&!(mate&&mate.b.do=='tail'&&mate.b.tid==id)){ts=sus;top=q}}
+  if(top&&cam===null&&!b.target&&(b.do=='wait'||b.do=='go'||b.do=='post'||b.do=='hunt'||(b.do=='check'&&!b.hurry&&ts>thr*.75))){b.do='tail';b.tid=top.id;b.tailT=0;b.tailMax=rr(G,9,17);b.rep=0}
+  if(cam!==null&&top&&ts>thr*.8&&G.t-b.hard[top.id]<2&&!b.target){ // caught on camera: whoever is nearest runs over
+    const g=mate&&!mate.b.target&&mate.phone===null&&dist(mate.e,top)<dist(e,top)?mate:p;b.do='wait';b.t=.2;dropWork(p);g.b.heard={x:top.x,z:top.z,t:G.t,rope:true};if(g!=p){g.b.sus[top.id]=Math.max(g.b.sus[top.id]||0,ts);g.b.hard[top.id]=G.t;g.b.at[top.id]={x:top.x,z:top.z,t:G.t}}return}
+  if(cam!==null){for(const l of G.loot)if(l.state=='empty'&&!l.found&&b.look[l.id]!==l.at&&camSees(G,cam,l.face)){b.look[l.id]=l.at;dropWork(p);b.do='check';b.id=l.id;b.hurry=true;toArt(G,p,l);return}return}
+  // somebody worth watching has shut a stall door behind them
+  if(!b.target&&b.do!='knock')G.stalls.forEach((c,i)=>{if(!c.e||dist(c,e)>9||!clearTo(G.W,e,c.out)||b.do=='knock'||b.kn[i]===c.t)return;
+    const who=G.ents.filter(o=>b.at[o.id]&&hidden(o)&&dist(b.at[o.id],c)<1.6&&G.t-b.at[o.id].t<40&&(b.sus[o.id]||0)>thr*.35).length;
+    if(who||rnd(G)<(b.do=='hunt'||b.do=='hunt2'?S.knock*4:G.t-c.t>7?S.knock:0)){b.kn[i]=c.t;b.do='knock';b.id=i;goTo(G,e,c.out.x,c.out.z,!!who)}});
+  for(const l of G.loot){if(l.state=='real'||l.found||b.look[l.id]===l.at||!sees(G,e,l.face,6,1.05)||(l.k=='f'&&(e.x-l.face.x)*l.nx+(e.z-l.face.z)*l.nz<.2))continue;
+    const pr=l.state=='empty'?1:Math.pow(1-l.fake.score,1.3)*.8+.02;b.look[l.id]=l.at;
+    if(rnd(G)<pr&&b.do!='tail'){b.do='check';b.id=l.id;b.hurry=l.state=='empty';toArt(G,p,l);if(l.state=='empty'&&mate&&!mate.b.target)mate.b.heard={x:l.x+l.nx,z:l.z+l.nz,t:G.t}}}}
+function hunt(G,p,b,n){ // where did they go? Try the likeliest places near where they were last seen
+  const near=G.floor.filter(c=>{const d=Math.hypot(c.x-b.lx,c.z-b.lz);return d>2&&d<8});b.do='hunt';b.left=n;const e=p.e;
+  if(!near.length){b.do='wait';b.t=1;return}
+  let c=null,bd=-9;for(let i=0;i<5;i++){const f=pickOne(G,near),d=Math.min(6,dist(f,e))-(clearTo(G.W,e,f)?3:0);if(d>bd){bd=d;c=f}}goTo(G,e,c.x,c.z,n>2)}
 function sergeantBot(G,p,dt){
-  const b=p.b,e=p.e;if(!b.sus){b.sus={};b.saw={};b.done={};b.seenClue={};b.thr=S.thr+rr(G,-S.spread,S.spread);b.look={};b.t=rr(G,.5,2);b.do='wait';b.tick=0;b.basketT=0}
-  b.t-=dt;b.tick-=dt;
+  const b=p.b,e=p.e;if(!b.sus)Object.assign(b,{sus:{},hard:{},at:{},saw:{},last:{},art:{},done:{},seenClue:{},hop:{},ran:{},calm:{},look:{},bask:{},kn:{},phoneT:G.t+rr(G,5,20),thr:S.thr+rr(G,-S.spread,S.spread),t:rr(G,.5,2),do:'wait',tick:rnd(G)*.2,basketT:0,postT:0,rep:0,lost:0});
+  b.t-=dt;b.tick-=dt;b.rep-=dt;
   if(p.hold||p.stun>0)return null;
-  if(b.tick<=0){b.tick=.2; // take a look around
-    for(const q of G.ents){if(q.gone||q.sgt||!sees(G,e,q,S.range,1.05))continue;let s=b.sus[q.id]||0;
-      if(q.st==ST.lean){s+=S.lean*rr(G,.3,1.5);const l=G.loot.find(l=>dist(l.face,q)<1.4); // remember who was fiddling with what
-        if(l){(b.saw[l.id]=b.saw[l.id]||{})[q.id]=G.t;if(q.stT>3&&b.do!='check'&&!l.found&&rnd(G)<.12){b.do='check';b.id=l.id;b.hurry=false;b.after=q.id;toArt(G,p,l)}}}else if(q.speed>2.75)s+=S.run*.2;else s-=S.fade;
-      if(q.tote&&!q.sgt)s+=S.tote*.2;
-      p.clues.forEach(c=>{const k=q.id+c.k+c.t;if(!b.seenClue[k]){b.seenClue[k]=1;if(q[c.k]===c.v)s+=S.clue*rr(G,.4,1.2);else s-=.18}});
-      if(b.trail&&G.t-b.trail.t<14&&!b.trail[q.id]){const tp=b.trail.l.trail,z=tp[tp.length-1];if(z&&dist(z,q)<2.6){b.trail[q.id]=1;s+=S.trail*rr(G,.4,1.1)}}
-      for(const l of G.loot)if(l.found&&G.t-l.found<40&&b.saw[l.id]&&b.saw[l.id][q.id]>=l.at-9&&!b.done[l.id+'/'+l.at+'/'+q.id]){b.done[l.id+'/'+l.at+'/'+q.id]=1;s+=S.proof*rr(G,.5,1.3)} // that one was at the piece that turned out false
-      b.sus[q.id]=Math.max(0,s);
-      if(s>b.thr&&p.whistles>0&&!b.target){if(rnd(G)<S.doubt*.5){b.sus[q.id]=s*.5}else{b.target=q.id;b.react=rr(G,.4,1.3);b.chaseT=0}}}
-    for(const l of G.loot){if(l.state=='real'||l.found||b.look[l.id]===l.at||!sees(G,e,l.face,6,1.05)||(l.k=='f'&&(e.x-l.face.x)*l.nx+(e.z-l.face.z)*l.nz<.2))continue;
-      const pr=l.state=='empty'?1:Math.pow(1-l.fake.score,1.3)*.8+.02;b.look[l.id]=l.at;
-      if(rnd(G)<pr){b.do='check';b.id=l.id;b.hurry=l.state=='empty';toArt(G,p,l);if(l.state=='empty')for(const g of guards(G))if(g!=p&&g.b&&!g.b.target){g.b.heard={x:l.x,z:l.z,t:G.t}}}}}
-  if(b.target){const q=G.ents.find(o=>o.id==b.target);b.chaseT+=dt;
-    if(!q||q.gone||b.chaseT>9||p.whistles<1){b.target=null;b.do='wait';b.t=.5;e.nav=null;return null}
-    if(b.react>0){b.react-=dt;return null}
+  if(b.tick<=0){b.tick=.2;lookAround(G,p,b)}
+  const ex=G.W.ex,mate=guards(G).find(g=>g!=p);
+  if(b.target){const q=G.ents.find(o=>o.id==b.target),here=q&&!hidden(q)&&sees(G,e,q,S.range*SIGHT[G.time],1.5);b.chaseT+=dt;
+    if(here){b.lost=0;b.lx=q.x;b.lz=q.z}else b.lost+=dt;
+    if(!q||q.gone||p.whistles<1||b.chaseT>25||(b.lost>1&&!e.nav)||b.lost>6){b.target=null;e.nav=null;b.do='wait';b.t=.5;if(q&&!q.gone&&b.lost>0&&p.whistles>0){b.sus[q.id]=Math.min(b.sus[q.id],b.thr*.9);hunt(G,p,b,3)}return null}
+    if(b.react>0){b.react-=dt;if(here)turn(e,Math.atan2(q.z-e.z,q.x-e.x),dt*8);return null}
     if(e.st)rest(e);
-    if(dist(q,e)<2.3&&clearTo(G.W,e,q)&&p.cool<=0){e.a=Math.atan2(q.z-e.z,q.x-e.x);if(action(G,p.pid,{type:'whistle',id:q.id})){b.sus[q.id]=0;b.target=null;b.thr=S.thr+rr(G,-S.spread,S.spread)+(3-p.whistles)*.2;b.do='wait';b.t=1.5}return null}
-    if(!e.nav||(b.rep=(b.rep||0)-dt)<=0){b.rep=.6;goTo(G,e,q.x,q.z,dist(q,e)>4)}return follow(G,e,dt,1)}
-  if(b.heard&&b.do!='check'){if(rnd(G)<.55&&!C.solid(G.W,Math.floor(b.heard.x),Math.floor(b.heard.z))){b.do='go';goTo(G,e,b.heard.x,b.heard.z,rnd(G)<.5)}b.heard=null}
+    if(here&&dist(q,e)<2.3&&p.cool<=0){e.a=Math.atan2(q.z-e.z,q.x-e.x);if(action(G,p.pid,{type:'whistle',id:q.id})){b.sus[q.id]=0;b.hard[q.id]=-99;b.target=null;b.thr=S.thr+rr(G,-S.spread,S.spread)+(3-p.whistles)*.2;b.do='wait';b.t=1.5}return null}
+    if(!e.nav||(here&&b.rep<=0)){b.rep=.6;goTo(G,e,b.lx,b.lz,Math.hypot(b.lx-e.x,b.lz-e.z)>2.5)}return follow(G,e,dt,1)}
+  if(b.heard){const h=b.heard;b.heard=null;if(!C.solid(G.W,Math.floor(h.x),Math.floor(h.z))&&(h.rope||(b.do!='check'&&b.do!='tail'&&rnd(G)<.55))){b.do='go';goTo(G,e,h.x,h.z,h.rope||rnd(G)<.5)}}
+  if(b.do=='tail'){ // stay with a suspect, a few steps behind, until something happens or it gets dull
+    const q=G.ents.find(o=>o.id==b.tid),a=b.at[b.tid],age=G.t-a.t;b.tailT+=dt;
+    if(!q||q.gone||b.tailT>b.tailMax||(age>1&&!e.nav)||age>7){b.calm[b.tid]=G.t+rr(G,15,30);b.do='wait';b.t=.4;e.nav=null;
+      if(q&&!q.gone){b.sus[b.tid]*=.75;const l=G.loot[b.last[b.tid]];if(l&&!l.found&&!(p.checks[l.id]&&p.checks[l.id].t>b.saw[l.id][b.tid])){b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l)}} // and what were they doing over there?
+      return null}
+    if(e.st)rest(e);const d=dist(a,e);if(age<.5&&d<3.4){e.nav=null;turn(e,Math.atan2(q.z-e.z,q.x-e.x),dt*5);return null}
+    if(!e.nav||b.rep<=0){b.rep=.9;goTo(G,e,a.x,a.z,d>8)}return follow(G,e,dt,1)}
   if(e.nav){const i=follow(G,e,dt,1);if(e.nav)return i}
   if(b.do=='check'){const l=G.loot[b.id];b.do='wait';b.t=rr(G,.3,1.2);e.a=Math.atan2(l.z-e.z,l.x-e.x);const n=near(G,p);if(n&&n.type=='inspect'){if(n.id!=l.id&&rnd(G)<.5)return null;action(G,p.pid,{type:'act'})}return null}
-  if(b.do=='basket'){b.do='wait';b.t=.5;const n=near(G,p);if(n&&n.type=='search')action(G,p.pid,{type:'act'});return null}
+  if(b.do=='knock'){b.do='wait';b.t=.4;const n=near(G,p);if(n&&n.type=='knock')action(G,p.pid,{type:'act'});return null}
+  if(b.do=='phone'){ // flick through a few cameras
+    if(p.phone===null&&e.st==ST.phone)rest(e);if(b.t>0&&p.phone!==null)return null;
+    if(b.left-->0){let c=0,bs=-1e9;G.cctv.forEach((q,i)=>{const z=G.zones.get(zoneOf(q)),v=Math.min(dist(q,e),25)+(z?Math.min(60,G.t-z.t)*.3:0)+rr(G,0,25)-(i==p.phone?50:0);if(v>bs){bs=v;c=i}});if(action(G,p.pid,{type:'phone',cam:c})){b.t=rr(G,2.4,4.5);return null}}
+    dropWork(p);b.phoneT=G.t+rr(G,22,40);const c=stroll(G,e);b.do='go';goTo(G,e,c.x,c.z,false);return null}
+  if(b.do=='basket'){b.do='wait';b.t=.5;const n=near(G,p);if(n&&n.type=='search'){b.bask[n.id]=0;action(G,p.pid,{type:'act'})}return null}
+  if(b.do=='hunt'){b.do='hunt2';b.t=rr(G,.7,1.4);b.gl=undefined}
+  if(b.do=='hunt2'&&b.t<=0){if(--b.left>0)hunt(G,p,b,b.left);else{b.do='wait';b.t=.3}return null}
   if(b.do=='go'){b.do='wait';b.t=rr(G,.6,1.8);return null}
-  if(b.t>0){if(!e.st&&rnd(G)<dt*.6)b.gl=e.a+rr(G,-1.6,1.6);if(b.gl!==undefined)turn(e,b.gl,dt*3);return null}
-  // choose a beat: usually the piece left alone the longest, now and then a basket or a stroll
-  const x=rnd(G);b.gl=undefined;
-  if(x<.13&&G.t-b.basketT>25){b.do='basket';const c=pickOne(G,G.baskets);goTo(G,e,c.x,c.z,false);return null}
-  if(x<.3){const c=pickOne(G,G.floor);b.do='go';goTo(G,e,c.x,c.z,false);return null}
-  const last=l=>p.checks[l.id]?p.checks[l.id].t:-60,todo=G.loot.filter(l=>!(p.checks[l.id]&&p.checks[l.id].bad)&&!guards(G).some(g=>g!=p&&g.b&&g.b.do=='check'&&g.b.id==l.id)).sort((a,c)=>(last(a)-last(c))+(dist(a,e)-dist(c,e))*2);
-  if(!todo.length){const c=pickOne(G,G.floor);b.do='go';goTo(G,e,c.x,c.z,false);return null}
-  const l=todo[Math.floor(rnd(G)*Math.min(3,todo.length))];b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l);return null}
+  if(b.do=='post'){b.do='wait';b.t=G.van?S.postLen*rr(G,.6,1.2):rr(G,7,14);b.postT=G.t+b.t;b.phoneT=Math.max(b.phoneT,b.postT+12);b.gl=Math.atan2(ex.z-e.z,ex.x-e.x);b.watch=ex;return null}
+  if(b.t>0){if(!e.st&&rnd(G)<dt*.6)b.gl=b.watch?Math.atan2(b.watch.z-e.z,b.watch.x-e.x)+rr(G,-.9,.9):e.a+rr(G,-1.6,1.6);if(b.gl!==undefined)turn(e,b.gl,dt*3);return null}
+  // Choose a beat. With enough gone, or little time left, somebody should mind the rope. Otherwise see to the piece and the corner
+  // of the building left alone the longest, away from the other Sergeant, and now and then a laundry basket.
+  const x=rnd(G);b.gl=undefined;b.do='wait';b.watch=null;
+  if((G.van?G.t>S.postT||G.loot.some(l=>l.found):G.left<100||G.loot.filter(l=>l.found).length>=4)&&G.t-b.postT>(G.van?22:32)&&!(mate&&(dist(mate.e,ex)<6||(mate.b&&mate.b.do=='post')))&&rnd(G)<S.post){const c=G.floor.filter(c=>dist(c,ex)>1.8&&dist(c,ex)<(G.van?7:4.5)&&clearTo(G.W,c,ex));if(c.length){const f=pickOne(G,c);b.do='post';goTo(G,e,f.x,f.z,false);return null}}
+  if(G.cctv.length&&G.t>b.phoneT&&rnd(G)<S.phone*2.5){b.do='phone';b.left=1+Math.floor(rnd(G)*3);b.t=0;return null}
+  const k=G.baskets.findIndex((q,i)=>b.bask[i]);
+  if((k>=0&&x<.6)||(G.baskets.length&&x<.13&&G.t-b.basketT>25)){b.do='basket';const c=k>=0?G.baskets[k]:pickOne(G,G.baskets.slice().sort((a,c)=>dist(a,e)-dist(c,e)).slice(0,2));if(k>=0)b.bask[k]=0;goTo(G,e,c.x,c.z,false);return null}
+  const apart=c=>mate?Math.max(0,13-dist(mate.e,c))*5+(mate.e.nav?Math.max(0,8-Math.hypot(mate.e.nav.x-c.x,mate.e.nav.z-c.z))*5:0):0,stale=c=>{const z=G.zones.get(zoneOf(c));return z?Math.min(120,G.t-z.t):0};
+  const last=l=>p.checks[l.id]?p.checks[l.id].t:-60,cost=c=>dist(c,e)*2.2+apart(c)-stale(c)*.5;
+  if(x>.8){let c=null,bc=1e9;for(const z of G.zones.values()){const v=cost(z.c)-stale(z.c)*.5+rr(G,0,15);if(v<bc){bc=v;c=z.c}}b.do='go';goTo(G,e,c.x,c.z,false);return null}
+  const todo=G.loot.filter(l=>!(p.checks[l.id]&&p.checks[l.id].bad)&&!guards(G).some(g=>g!=p&&g.b&&g.b.do=='check'&&g.b.id==l.id)).map(l=>[last(l)+cost(l.face),l]).sort((a,c)=>a[0]-c[0]);
+  if(!todo.length){const c=stroll(G,e);b.do='go';goTo(G,e,c.x,c.z,false);return null}
+  const l=todo[Math.floor(rnd(G)*Math.min(3,todo.length))][1];b.do='check';b.id=l.id;b.hurry=false;toArt(G,p,l);return null}
 function toArt(G,p,l){const c=l.near.slice().sort((a,b)=>dist(a,p.e)-dist(b,p.e)).find(c=>l.k!='f'||dist(c,l.face)<.9)||l.near[0];if(c)goTo(G,p.e,c.x,c.z,!!p.b.hurry)}
 
-function setBot(G,pid,on){const p=who(G,pid);if(!p)return false;p.bot=!!on;p.b=on?{}:null;p.inp={mx:0,mz:0,a:p.e.a,sneak:false};p.e.nav=null;return true}
+function setBot(G,pid,on){const p=who(G,pid);if(!p)return false;p.bot=!!on;p.b=on?{}:null;pocket(p);p.inp={mx:0,mz:0,a:p.e.a,sneak:false};p.e.nav=null;return true}
 
 // ---------- one step ----------
 function input(G,pid,i){const p=who(G,pid);if(!p||!i||typeof i!='object'||p.bot)return false;
@@ -330,79 +493,96 @@ function input(G,pid,i){const p=who(G,pid);if(!p||!i||typeof i!='object'||p.bot)
   p.inp={mx,mz,a:num(i.a)?i.a%TAU:p.inp.a,sneak:i.sneak===true};if(num(i.seq)&&i.seq>p.seq)p.seq=Math.floor(i.seq);return true}
 function step(G,dt){dt=num(dt)?clamp(dt,0,.25):0;const n=Math.ceil(dt/.051);for(let k=0;k<n&&G.status=='play';k++)tick(G,dt/n)}
 function tick(G,dt){
-  const W=G.W;G.t+=dt;G.n++;G.left=Math.max(0,ROUND-G.t);
-  for(const e of G.ents){e.stT+=dt;if(e.face&&e.st)turn(e,Math.atan2(e.face.z-e.z,e.face.x-e.x),dt*7)}
+  const W=G.W;G.t+=dt;G.n++;G.left=Math.max(0,G.len-G.t);G.rq=3;
+  for(const e of G.ents){e.stT+=dt;if(e.food&&e.food<G.t)e.food=0;if(e.face&&e.st)turn(e,Math.atan2(e.face.z-e.z,e.face.x-e.x),dt*7)}
   for(const p of G.players){
-    const e=p.e;p.cool=Math.max(0,p.cool-dt);if(p.out)continue;
+    const e=p.e;p.cool=Math.max(0,p.cool-dt);p.rang=Math.max(0,p.rang-dt);if(p.phone!==null&&G.t-p.lookT>WAIT.look)dropWork(p);if(p.out)continue;
     if(p.stun>0){p.stun-=dt;if(p.stun<=0)rest(e);move(W,e,{},dt);continue}
     if(p.locked)p.lockT+=dt;
     let i=p.bot?(p.role=='thief'?thiefBot:sergeantBot)(G,p,dt)||{mx:0,mz:0}:p.inp;
     if(G.status!='play')return;if(p.out)continue;
     const m=Math.hypot(i.mx,i.mz);
-    if(e.st&&!p.locked){if(m>.3&&e.stT>.35)dropWork(p);else if(!p.job&&!p.hold&&((e.st==ST.photo&&e.stT>1)||(e.st==ST.whistle&&e.stT>.8)||(e.st==ST.laugh&&e.stT>2.2)||(e.st==ST.chat&&!p.bot&&(!e.face||dist(e.face,e)>2.6))))rest(e)}
-    if(p.locked){e.vx=e.vz=0;e.speed=0}else move(W,e,e.st?{}:i,dt);
+    if(e.st&&!p.locked){if(m>.3&&e.stT>.35){if(p.job)dropWork(p);else{openUp(G,e);dropWork(p)}}else if(!p.job&&!p.hold&&((e.st==ST.photo&&e.stT>1)||(e.st==ST.eat&&p.bot&&e.stT>16)||(e.st==ST.phone&&p.phone===null)||(e.st==ST.whistle&&e.stT>.8)||(e.st==ST.laugh&&e.stT>2.2)||(e.st==ST.chat&&!p.bot&&(!e.face||dist(e.face,e)>2.6))))rest(e)}
+    if(p.locked){e.vx=e.vz=0;e.speed=0}else move(W,e,e.st?{}:i,dt);if(e.land){e.land=false;thud(G,p)}
     if(p.job){p.job.t+=dt;if(p.job.t>30)dropWork(p)}
     if(p.hold){p.hold.t+=dt;if(p.hold.t>=holdFor(G,p.hold.type))endHold(G,p);if(G.status!='play')return}
     if(p.role=='thief'){
       if(!p.job)p.wet=Math.max(0,p.wet-dt);
       if(e.st==ST.gaze&&e.face)p.study[e.face.id]=Math.min(4,(p.study[e.face.id]||0)+dt);
-      const hot=G.loot.some(l=>l.state!='real'&&G.t-l.at<15&&dist(l.face,e)<3.2),h=(e.speed>2.75?.6:0)+(p.carry!==null&&G.loot[p.carry].big?.3:0)+(hot?.35:0)+(p.job?.45:0);p.heat+=(Math.min(1,h)-p.heat)*Math.min(1,dt*3);
-      if(p.carry!==null){const l=G.loot[p.carry],z=l.trail[l.trail.length-1];if(!p.job&&G.t-l.at<TRAIL&&(!z||dist(z,e)>1.1)&&l.trail.length<18)l.trail.push({x:r1(e.x),z:r1(e.z)})}}}
+      const hot=G.loot.some(l=>l.state!='real'&&G.t-l.at<15&&dist(l.face,e)<3.2),h=e.stall!==null?0:(e.speed>2.75?.6:0)+(p.bag.some(i=>G.loot[i].big)?.3:0)+(hot?.35:0)+(p.job||(p.hold&&p.hold.type!='free')?.45:0)+(G.t-p.hopT<.9?.6:0);
+      // What a Sergeant has seen is not forgotten because you strike a pose: it only fades once nobody is looking.
+      if((G.n+p.i)%6==0)p.eyes=!p.locked&&e.stall===null&&guards(G).some(g=>!(g.stun>0)&&(g.phone!==null?G.t-g.phoneT>1&&camSees(G,g.phone,e):sees(G,g.e,e,S.range*SIGHT[G.time],1.05)));
+      if(p.eyes&&h>.5)p.mark=Math.max(p.mark,Math.min(1,h));else p.mark=Math.max(0,p.mark-dt*(!p.eyes?.055:e.st==ST.pose||e.st==ST.sit?.004:.015));
+      const to=Math.max(Math.min(1,h),p.mark);p.heat+=(to-p.heat)*Math.min(1,dt*(to>p.heat?3:1.5));
+      if(p.bag.length){const l=G.loot[p.bag[p.bag.length-1]],z=l.trail[l.trail.length-1];if(!p.job&&G.t-l.at<TRAIL&&(!z||dist(z,e)>1.1)&&l.trail.length<18)l.trail.push({x:r1(e.x),z:r1(e.z)})}}}
   for(const e of G.ents)if(e.n)visitor(G,e,dt);
-  if(G.n%10==0){gossip(G);for(const p of G.players){seeArt(G,p);p.box=p.box.filter(m=>G.t-m._<.45);p.trails=p.trails.filter(t=>G.t-t.t<25);p.clues=p.clues.filter(c=>G.t-c.t<90)}}
-  for(const b of G.baskets){const n=b.held.length;b.held=b.held.filter(h=>{if(G.t-h.t<G.bank)return true;G.banked=(G.banked||0)+G.loot[h.id].worth;return false})}
+  for(const p of G.players)if((G.n+p.i)%10==0)seeArt(G,p);
+  if(G.n%10==0){gossip(G);for(const p of G.players){p.box=p.box.filter(m=>G.t-m._<.45);p.trails=p.trails.filter(t=>G.t-t.t<25);p.clues=p.clues.filter(c=>G.t-c.t<90)}}
+  for(const b of stores(G)){b.held=b.held.filter(h=>{if(G.t-h.t<G.bank)return true;G.banked=(G.banked||0)+G.loot[h.id].worth;return false})}
   if(!G.players.some(p=>p.role=='thief'&&(free(p)||p.pins>0)))return finishRound(G,'sergeants','locked');
   if(G.left<=0)finishRound(G,'sergeants','time')}
 const over=G=>G.status!='play';
-function results(G){return{winner:G.win||null,why:G.why||null,quota:G.quota,stashed:stashed(G),time:Math.round(G.t),level:G.level,
+function results(G){return{winner:G.win||null,why:G.why||null,quota:G.quota,stashed:stashed(G),time:Math.round(G.t),level:G.level,when:G.time,
   players:G.players.map(p=>({pid:p.pid,name:p.name,role:p.role,bot:p.bot,won:p.role=='thief'?G.win=='thieves':G.win=='sergeants',escaped:p.out,...p.st,art:Math.round(p.st.art*100)/100}))}}
 
 // ---------- what each player is told ----------
 // A picture as it hangs: a number is a genuine tilt, 'e' an empty frame, 'f7ccxcc:12' a dummy with neatness .7, picks and tilt.
 // Masterly copies are sent as if they were genuine, so nobody's computer knows more than their eyes. Dummies in safes too.
 const pic=l=>l.state=='real'?l.rest:l.state=='empty'?'e':l.k=='S'||l.fake.score>=.9?(l.k=='f'?clamp(l.fake.tilt,-9,9):l.rest):'f'+Math.round(l.fake.score*10)+l.fake.picks+':'+l.fake.tilt;
-function seeArt(G,p){const e=ear(G,p);for(const l of G.loot)if(p.look[l.id]===undefined||(!p.locked&&dist(l.face,e)<12&&clearTo(G.W,e,l.face)))p.look[l.id]=p.look[l.id]===undefined?l.rest:pic(l)}
+function seeArt(G,p){const e=ear(G,p),cam=p.phone;if(G.van&&!p.locked&&dist(e,G.van)<7&&clearTo(G.W,e,G.van))p.vanN=G.van.n;
+  for(const l of G.loot)if(p.look[l.id]===undefined||(cam!==null?camSees(G,cam,l.face):!p.locked&&e.stall===null&&dist(l.face,e)<12&&clearTo(G.W,e,l.face)))p.look[l.id]=p.look[l.id]===undefined?l.rest:pic(l)}
 function secret(G,p){
   const e=p.e,h=p.hold,T=p.role=='thief',o={r:p.role,e:e.id,q:p.seq,x:Math.round(e.x*1000)/1000,z:Math.round(e.z*1000)/1000,vx:Math.round(e.vx*100)/100,vz:Math.round(e.vz*100)/100,a:Math.round(e.a*100)/100,
     l:G.loot.map(l=>T?pic(l):p.look[l.id]),ev:p.box.map(({_,...m})=>m)};
-  const n=near(G,p);if(n)o.n=n.id===undefined?[n.type]:[n.type,n.id];if(h)o.h=[h.type,Math.round(h.t/holdFor(G,h.type)*100)];if(p.stun>0)o.su=r1(p.stun);if(p.cool>0)o.cd=r1(p.cool);
-  if(T){o.s=G.loot.map(l=>l.state[0]).join('');o.quota=[stashed(G),G.quota];o.c=p.carry===null?-1:p.carry;o.heat=Math.round(p.heat*100);o.pins=p.pins;if(p.wet)o.wet=r1(p.wet);if(p.job)o.j=[p.job.id,p.job.step,Math.round(p.job.ease*100),r1(p.job.t)];if(p.locked)o.lk=r1(p.lockT);if(e.face&&e.st==ST.gaze)o.sd=Math.round((p.study[e.face.id]||0)*25);
+  const n=near(G,p);if(n)o.n=n.id===undefined?[n.type]:[n.type,n.id];if(e.air>0)o.air=[Math.round(e.air*1000),Math.round(e.vy*100)];if(h)o.h=[h.type,Math.round(h.t/holdFor(G,h.type)*100)];if(p.stun>0)o.su=r1(p.stun);if(p.cool>0){o.cd=r1(p.cool);if(p.coolMax!=WAIT.whistle)o.cm=p.coolMax}if(p.rang>0)o.pc=r1(p.rang);if(e.hop>0)o.hp=Math.ceil(e.hop*1000);
+  if(T){o.s=G.loot.map(l=>l.state[0]).join('');o.quota=[stashed(G),G.quota];o.c=p.bag.slice();if(p.photo!==null)o.ph=p.photo;if(p.sketch)o.sk=[p.sketch.id,Math.round(p.sketch.score*100)];if(e.stall!==null)o.sa=e.stall;o.heat=Math.round(p.heat*100);o.pins=p.pins;if(p.wet)o.wet=r1(p.wet);if(p.job)o.j=[p.job.id,p.job.step,Math.round(p.job.ease*100),r1(p.job.t)];if(p.locked)o.lk=r1(p.lockT);if(e.face&&e.st==ST.gaze)o.sd=Math.round((p.study[e.face.id]||0)*25);
     o.team=G.players.filter(q=>q!=p&&q.role=='thief').map(q=>[q.pid,q.e.id,q.locked?1:q.out?2:0]);if(ropeDown(G))o.rope=1}
-  if(p.role=='sergeant'){o.w=p.whistles;o.ck=G.loot.map(l=>{const c=p.checks[l.id];return !c?'-':c.bad?'F':G.t-c.t<60?'k':'-'}).join('');o.cl=p.clues.map(c=>[c.k,c.v]);o.tr=p.trails.slice(-2).map(t=>G.loot[t.id].trail.flatMap(q=>[Math.round(q.x*10),Math.round(q.z*10)]))}
+  if(p.role=='thief'&&G.van)o.vn=G.van.n;
+  if(p.role=='sergeant'){if(p.phone!==null)o.cam=p.phone;if(G.van)o.vn=p.vanN;o.w=p.whistles;o.ck=G.loot.map(l=>{const c=p.checks[l.id];return !c?'-':c.bad?'F':G.t-c.t<60?'k':'-'}).join('');o.cl=p.clues.map(c=>[c.k,c.v]);o.tr=p.trails.slice(-2).map(t=>G.loot[t.id].trail.flatMap(q=>[Math.round(q.x*10),Math.round(q.z*10)]))}
   return o}
-function common(G){const o={v:1,n:G.n,lv:G.level,ph:over(G)?1:0,left:r1(G.left),nt:G.nT,
-    e:G.ents.filter(e=>!e.gone).map(e=>{const p=e.pl===null?null:who(G,e.pl),big=p&&p.carry!==null&&G.loot[p.carry].big;return[e.id,Math.round(e.x*50),Math.round(e.z*50),((Math.round(e.a/TAU*64)%64)+64)%64,e.st,e.who,e.hue,(e.sgt?1:0)|(e.tote||big?2:0)|(e.on?4:0),Math.round(e.speed*10)]}).sort((a,b)=>a[0]-b[0]), // by random id, as the order itself would give a returning thief away
+function tuple(G,e){const p=e.pl===null?null:who(G,e.pl),big=p&&p.bag.some(i=>G.loot[i].big);
+  return[e.id,Math.round(e.x*50),Math.round(e.z*50),((Math.round(e.a/TAU*64)%64)+64)%64,e.st,e.who,e.hue,(e.sgt?1:0)|(e.tote||big?2:0)|(e.on?4:0)|(e.food?8:0),Math.round(e.speed*10),...(e.air>0?[Math.max(1,Math.round(e.air*50))]:[])]}
+function common(G){const w=watching(G),o={v:1,n:G.n,lv:G.level,dy:G.time=='day'?1:0,ph:over(G)?1:0,left:r1(G.left),nt:G.nT,
+    e:G.ents.filter(e=>!hidden(e)).map(e=>tuple(G,e)).sort((a,b)=>a[0]-b[0]), // by random id, as the order itself would give a returning thief away
     r:G.players.map(p=>{const k=p.role=='sergeant'?1:p.locked?2:p.known?3:0;return k==1?[p.pid,p.name,k,p.e.id]:[p.pid,p.name,k]})};
-  return o}
-function snapshot(G){const s={};G.players.forEach((p,i)=>{s[i]=secret(G,p)});const o=common(G);o.sec=G.players.map((p,i)=>[p.pid,s[i]]);if(over(G))o.res=results(G);return o}
+  if(w.length)o.wt=w;if(G.stalls.length)o.sl=G.stalls.reduce((n,c,i)=>n|(c.e?1<<i:0),0);return o}
+// Behind a shut door only you can still see yourself.
+const withSelf=(G,p,o)=>{if(p.e.stall!==null)o.me.se=tuple(G,p.e);return o};
+function snapshot(G){const s={};G.players.forEach((p,i)=>{s[i]=withSelf(G,p,{me:secret(G,p)}).me});const o=common(G);o.sec=G.players.map((p,i)=>[p.pid,s[i]]);if(over(G))o.res=results(G);return o}
 // Built from a list of allowed fields, so anything added to the snapshot later stays private until it is listed here.
-function viewFor(G,pid){let s=G;if(G&&G.ents){const p=who(G,pid);if(!p)return null;const o=common(G);o.me=secret(G,p);if(over(G))o.res=results(G);return o}
-  const m=s&&s.sec&&s.sec.find(q=>q[0]===pid);if(!m)return null;const o={};for(const k of ['v','n','lv','ph','left','nt','e','r'])o[k]=s[k];o.me=m[1];if(s.ph&&s.res)o.res=s.res;return o}
+function viewFor(G,pid,c){let s=G;if(G&&G.ents){const p=who(G,pid);if(!p)return null;const o=c?{...c}:common(G);o.me=secret(G,p);if(over(G))o.res=results(G);return withSelf(G,p,o)}
+  const m=s&&s.sec&&s.sec.find(q=>q[0]===pid);if(!m)return null;const o={};for(const k of ['v','n','lv','dy','ph','left','nt','e','r','wt','sl'])if(s[k]!==undefined)o[k]=s[k];o.me=m[1];if(s.ph&&s.res)o.res=s.res;return o}
 
 // ---------- on the client ----------
-const LABEL={steal:'Take it',paint:'Hang a copy',stash:'Drop it in the basket',escape:'Climb the rope',free:'Let your friend out',pick:'Pick the lock',search:'Search the basket',inspect:'Inspect it',pose:'Pose'};
-function picks(seed,a){const A=MH.art&&MH.art.copyShapes?MH.art.copyShapes(seed).answers:null;return(a||[]).slice(0,5).map((k,i)=>typeof k!='number'?'-':A?'cxyz'[(k-A[i]+8)%4]:'c').join('')}
+const LABEL={steal:'Take it',paint:'Hang a copy',stash:'Drop it in the basket',escape:'Climb the rope',free:'Let your friend out',pick:'Pick the lock',search:'Search the basket',photo:'Take a photo',sketch:'Sketch it',cut:'Swap it',stall:'Shut the door',van:'Throw it in',eat:'Buy a snack',knock:'Knock',inspect:'Inspect it',pose:'Pose'};
+function picks(seed,a){const Q=MH.art&&MH.art.copyShapes?MH.art.copyShapes(seed):null,A=Q&&Q.answers,low=c=>String(c).toLowerCase();
+  if(Q)a=(a||[]).map(k=>{if(typeof k!='string')return k;const i=Q.pots.findIndex(c=>low(c)===low(k));return i<0?null:i}); // the games hand over colours
+  return(a||[]).slice(0,5).map((k,i)=>typeof k!='number'?'-':A?'cxyz'[(k-A[i]+8)%4]:'c').join('')}
 function unpick(seed,s){const A=MH.art&&MH.art.copyShapes?MH.art.copyShapes(seed).answers:null;return[...s].map((c,i)=>c=='-'?null:((A?A[i]:0)+'cxyz'.indexOf(c))%4)}
-// view = {W (level geometry and loot for MH.world), level, left, over, results, thieves,
-//   ents:[{id,x,z,y,a,st (name of the pose),stage,who (id in MH.CAST),hue 0..3,sgt,tote,speed,name (Sergeants only)}],
+// view = {W (level geometry and loot for MH.world), level, time ('day' or 'night'), left, over, results, thieves,
+//   ents:[{id,x,z,y,a,st (name of the pose),stage,who (id in MH.CAST),hue 0..3,sgt,tote,food (a snack in hand),speed,air (height of a jump, not part of y),name (Sergeants only)}],
 //   roster:[{pid,name,kind:'?'|'sergeant'|'locked'|'thief',eid}], loot:[{id,k,...,look:'real'|'empty'|'fake',fake,tilt}],
-//   baskets, cup, me:{role,eid,x,z,vx,vz,a,near:{type,id,label,x,z}|null,hold:{type,k 0..1}|null,job:{id,step,seed,k,ease,t}|null,...},
+//   baskets, cup, van:{x,z,y,n pieces inside as far as you know}|null, stalls:[{x,z,dx,dz,shut}], cams:[{x,z,a,n,live}], watched:[camera numbers],
+//   me:{bag:[loot ids],photo:loot id|null,sketch:{id,score}|null,stall:number|null,phone:camera|null,cd:{jump,whistle,phone} seconds left, cdMax: the length of each,role,eid,x,z,vx,vz,a,near:{type,id,label,x,z}|null,hold:{type,k 0..1}|null,job:{id,step,seed,k,ease,t}|null,...},
 //   events:[{t,...}] new since the last apply}
 function apply(view,s){
   view=view||{};if(!s||s.v!==1)return view;
-  if(view.level!==s.lv||!view.W){view.level=s.lv;view.W=hall(s.lv);const p=places(s.lv);view.baskets=p.baskets.map(b=>({...b,y:C.floorY(view.W,b.x,b.z)}));view.cup={...p.cup,y:C.floorY(view.W,p.cup.x,p.cup.z)};view.map=new Map();view.en=0;view.loot=view.W.loot}
-  const W=view.W,M=view.map,keep=new Set();if(s.n<view.n)view.en=0;view.n=s.n;view.left=s.left;view.over=!!s.ph;view.results=s.res||null;view.thieves=s.nt;W.t=ROUND-s.left;
+  const time=s.dy?'day':'night';if(view.level!==s.lv||view.time!==time||!view.W){view.level=s.lv;view.time=time;view.W=hall(s.lv,time);const p=places(s.lv);view.baskets=p.baskets.map(b=>({...b,y:C.floorY(view.W,b.x,b.z)}));view.cup={...p.cup,y:C.floorY(view.W,p.cup.x,p.cup.z)};view.map=new Map();view.en=0;view.loot=view.W.loot;
+    const L=view.W.L;view.stalls=view.W.stalls;view.van=L.van?{x:view.W.ex.x,z:view.W.ex.z,y:C.floorY(view.W,view.W.ex.x,view.W.ex.z),n:0}:null;view.eat=(L.eat||[]).map(([x,z])=>({x:x+.5,z:z+.5}));view.cams=view.W.cctv}
+  const W=view.W,M=view.map,keep=new Set();if(s.n<view.n)view.en=0;view.n=s.n;view.left=s.left;view.over=!!s.ph;view.results=s.res||null;view.thieves=s.nt;W.t=roundOf(s.lv)-s.left;
   view.roster=s.r.map(q=>({pid:q[0],name:q[1],kind:['?','sergeant','locked','thief'][q[2]],eid:q[3]||0}));
-  for(const q of s.e){let e=M.get(q[0]);if(!e)M.set(q[0],e={id:q[0]});keep.add(q[0]);e.x=q[1]/50;e.z=q[2]/50;e.a=q[3]/64*TAU;e.st=STN[q[4]];e.stage=q[4];e.who=WHO[q[5]];e.hue=q[6];e.sgt=!!(q[7]&1);e.tote=!!(q[7]&2);e.up=!!(q[7]&4);e.y=C.floorY(W,e.x,e.z)+(e.up?MH.PLINTH:0);e.speed=q[8]/10;const n=e.sgt&&view.roster.find(r=>r.eid==e.id);e.name=n?n.name:''}
+  view.watched=s.wt||[];view.cams.forEach((c,i)=>{c.live=view.watched.includes(i)});view.stalls.forEach((c,i)=>{c.shut=!!((s.sl||0)>>i&1)});
+  for(const q of s.me&&s.me.se?[...s.e,s.me.se]:s.e){let e=M.get(q[0]);if(!e)M.set(q[0],e={id:q[0]});keep.add(q[0]);e.x=q[1]/50;e.z=q[2]/50;e.a=q[3]/64*TAU;e.st=STN[q[4]];e.stage=q[4];e.who=WHO[q[5]];e.hue=q[6];e.sgt=!!(q[7]&1);e.tote=!!(q[7]&2);e.up=!!(q[7]&4);e.food=!!(q[7]&8);e.y=C.floorY(W,e.x,e.z)+(e.up?MH.PLINTH:0);e.speed=q[8]/10;e.air=(q[9]||0)/50;const n=e.sgt&&view.roster.find(r=>r.eid==e.id);e.name=n?n.name:''}
   for(const k of M.keys())if(!keep.has(k))M.delete(k);view.ents=[...M.values()];
   const m=s.me;if(!m)return view;
   view.loot.forEach((l,i)=>{const v=m.l[i];if(l.raw===v)return;l.raw=v;l.got=v==='e';if(typeof v=='number'){l.look=l.state='real';l.fake=null;l.tilt=v/100}else if(v=='e'){l.look=l.state='empty';l.fake=null;l.tilt=0}
     else{const q=/^f(\d+?)([cxyz-]*):(-?\d+)$/.exec(v);l.look=l.state='fake';l.tilt=q?+q[3]/100:0;l.fake={score:q?+q[1]/10:.5,picks:q&&q[2]?unpick(l.seed,q[2]):[],tilt:l.tilt}}});
-  const at=n=>{if(!n)return null;const [type,id]=n,o=type=='search'||type=='stash'?view.baskets[id]||view.baskets.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='free'||type=='pick'?view.cup:type=='escape'?W.ex:type=='pose'?W.plinths.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:view.loot[id];return{type,id,label:LABEL[type],x:o.x,z:o.z,y:o.y}};
-  const j=m.j;view.me={role:m.r,eid:m.e,seq:m.q,x:m.x,z:m.z,y:C.floorY(W,m.x,m.z),vx:m.vx,vz:m.vz,a:m.a,near:at(m.n),hold:m.h?{type:m.h[0],k:m.h[1]/100}:null,stun:m.su||0,cool:m.cd||0,
+  const at=n=>{if(!n)return null;const [type,id]=n,o=type=='search'||type=='stash'?view.baskets[id]||view.baskets.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='free'||type=='pick'?view.cup:type=='escape'?W.ex:type=='van'?view.van:type=='stall'||type=='knock'?view.stalls[id]:type=='sketch'?m:type=='eat'?view.eat.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:type=='pose'?W.plinths.slice().sort((a,b)=>dist(a,m)-dist(b,m))[0]:view.loot[id];return{type,id,label:type=='van'&&id==1?'Drive off':type=='stall'&&m.sa!==undefined?'Open the door':LABEL[type],x:o.x,z:o.z,y:o.y}};
+  if(view.van&&m.vn!==undefined)view.van.n=W.vanN=m.vn;
+  const j=m.j;view.me={role:m.r,eid:m.e,seq:m.q,x:m.x,z:m.z,y:C.floorY(W,m.x,m.z),vx:m.vx,vz:m.vz,a:m.a,air:m.air?m.air[0]/1000:0,vy:m.air?m.air[1]/100:0,near:at(m.n),hold:m.h?{type:m.h[0],k:m.h[1]/100}:null,stun:m.su||0,cool:m.cd||0,cd:{jump:(m.hp||0)/1000,whistle:m.r=='sergeant'&&m.cd||0,phone:m.pc||0},cdMax:{jump:WAIT.jump,whistle:m.cm||WAIT.whistle,phone:WAIT.phone},
     job:j?{id:j[0],step:j[1],seed:view.loot[j[0]].seed,k:view.loot[j[0]].k,ease:j[2]/100,t:j[3]}:null,locked:m.lk||0,isLocked:m.lk!==undefined,
-    stashed:m.quota?m.quota[0]:0,quota:m.quota?m.quota[1]:0,carry:m.c===undefined||m.c<0?null:m.c,heat:(m.heat||0)/100,pins:m.pins||0,wet:m.wet||0,study:(m.sd||0)/100,rope:!!m.rope,states:m.s||'',team:(m.team||[]).map(q=>({pid:q[0],eid:q[1],state:['free','locked','out'][q[2]]})),
+    stashed:m.quota?m.quota[0]:0,quota:m.quota?m.quota[1]:0,carry:m.c&&m.c.length?m.c[0]:null,bag:m.c||[],photo:m.ph===undefined?null:m.ph,sketch:m.sk?{id:m.sk[0],score:m.sk[1]/100}:null,stall:m.sa===undefined?null:m.sa,phone:m.cam===undefined?null:m.cam,heat:(m.heat||0)/100,pins:m.pins||0,wet:m.wet||0,study:(m.sd||0)/100,rope:!!m.rope,states:m.s||'',team:(m.team||[]).map(q=>({pid:q[0],eid:q[1],state:['free','locked','out'][q[2]]})),
     whistles:m.w||0,checks:m.ck||'',clues:(m.cl||[]).map(c=>({kind:c[0],value:c[0]=='who'?WHO[c[1]]:c[1]})),trails:(m.tr||[]).map(t=>{const o=[];for(let i=0;i<t.length;i+=2)o.push({x:t[i]/10,z:t[i+1]/10});return o})};
   view.events=m.ev.filter(q=>q.n>view.en);if(view.events.length)view.en=view.events[view.events.length-1].n;return view}
-MH.party={create,step,over,results,setBot,input,action,near,viewFor,snapshot,apply,move,picks,places,STROLL,ROUND,WHO,HUES,BAL,CROWD,STATES:STN,TUNE:S};
+MH.party={create,step,over,results,setBot,input,action,near,hall,camSees,viewFor,common,snapshot,apply,move,leap,fall,picks,places,roundOf,MAPS,STROLL,ROUND,WHO,HUES,BAL,BIG,TWEAK,CROWD,CROWDS,STATES:STN,TUNE:S};
 })();

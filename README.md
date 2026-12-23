@@ -1,44 +1,55 @@
-# Dibs After Dark
+# BunnyHeist
 
-An original third-person 3D stealth heist for the browser. Pick one of six silly bunnies, sneak past the Sergeants, pose as a statue, crack the safe and leave by the rope.
+An original third-person 3D stealth heist for the browser, alone or with 2 to 8 friends. Pick a silly bunny, sneak into a big museum by day or by night, and throw the art in a very normal van.
 
 ## Play locally
 
-Any simple web server works. From this folder:
+Alone, any simple web server works:
 
     python -m http.server 8000
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. To play with friends you need Node 18 or newer:
+
+    node server.js
+
+Then open http://localhost:8080. See [HOSTING.md](HOSTING.md) for putting it online.
+
+## How a heist goes
+
+1. Take small pieces quickly. You can only carry a few.
+2. For a masterpiece: take a photo, shut yourself in a bathroom cubicle, sketch it, then swap the real one for your sketch.
+3. Carry everything out to the van, next to the food truck.
+4. Get the prize in the van and drive off.
+
+Guards search where they lost you, knock on cubicles, watch the cameras on a phone, and are not fooled by a pose they saw you strike. Online, thieves hide among computer visitors and the Sergeants have to work out who is who.
 
 ## Controls
 
 | Action | Keyboard and mouse |
 |---|---|
-| Move | WASD |
-| Look | Mouse, or left and right arrows |
-| Sneak | Shift |
-| Take, crack, pose | E or Space |
-| Back out of a stealing game | X |
-| Throw a trinket | F or click |
-| Smoke | Q |
+| Move, look | WASD, mouse or arrow keys |
+| Jump | Space |
+| Sneak (alone), run (online) | Shift |
+| Act | E |
+| Trinket (alone), blend in or whistle (online) | F |
+| Smoke (alone) | Q |
+| Camera phone (Sergeant) | C |
+| Back out of a mini-game | X |
 | Pause, restart, mute | P, R, M |
 
 Phones get an on-screen stick and buttons.
 
-Every piece is stolen in its own quick mini-game. A painting takes two: get it off the wall, then paint a copy to hang in its place. Guards notice empty frames and bad copies.
-
 ## How it is made
 
-Plain JavaScript, HTML and CSS with [Three.js](https://threejs.org) r128. There is no build step. Models, paintings, animation, music and sound are all generated in code.
+Plain JavaScript, HTML and CSS with [Three.js](https://threejs.org) r128. There is no build step. Models, paintings, animation, music and sound are all generated in code. The Louvre map is a playful, shortened version of the real building; all art in it is redrawn with bunnies.
 
 | File | What it does |
 |---|---|
-| `js/core.js` | Rules and levels |
+| `js/core.js`, `js/maps.js` | Rules and levels for one player |
+| `js/party.js`, `js/net.js`, `js/team.js`, `server.js` | Playing online |
+| `js/fun.js` | Goals, dares and jokes |
 | `js/minigames.js` | The stealing mini-games |
-| `js/world.js` | The museum |
-| `js/actors.js` | Bunnies, guards and beetles |
-| `js/art.js` | Paintings, statues and textures |
-| `js/ui.js`, `js/audio.js` | Menus, HUD, music and effects |
+| `js/world.js`, `js/art.js` | The museums, paintings and statues |
+| `js/actors.js` | Bunnies and guards |
+| `js/ui.js`, `js/audio.js` | Menus, screens, music and effects |
 | `js/main.js` | Camera, controls and game loop |
-
-A multiplayer mode is in progress.

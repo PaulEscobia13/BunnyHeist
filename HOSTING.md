@@ -1,4 +1,4 @@
-# Hosting Dibs After Dark
+# Hosting BunnyHeist
 
 One small program, `server.js`, does everything: it gives players the web page and it runs the online matches. It needs Node.js 18.2 or newer and nothing else. There is no database and nothing to build.
 
@@ -41,7 +41,7 @@ You need a server running Ubuntu 24.04 or similar, and a domain name. The steps 
 4. Create `/etc/systemd/system/dibs.service`, so that the game starts by itself and restarts if it ever stops:
 
        [Unit]
-       Description=Dibs After Dark
+       Description=BunnyHeist
        After=network.target
 
        [Service]
@@ -104,7 +104,7 @@ Any host that runs a Docker container and **supports WebSockets** will do.
 
 A page opened with `https://` may only use a secure WebSocket, `wss://`. The game picks the right one by itself: `https` page, `wss` connection. So all you need is a proxy that has the certificate **and** lets WebSocket upgrades through on the path `/ws`.
 
-To check: open your site, press F12, choose Network, then WS, and start Late Opening. The `ws` line should say **101**. If it shows 400, 404 or 502, the proxy is not passing the upgrade. If it shows 403, `ORIGIN` does not match your address.
+To check: open your site, press F12, choose Network, then WS, and start online play. The `ws` line should say **101**. If it shows 400, 404 or 502, the proxy is not passing the upgrade. If it shows 403, `ORIGIN` does not match your address.
 
 If the page lives on a different site from the match server, add this line in `index.html` above the other scripts, and set `ORIGIN` on the server to the address of the page:
 

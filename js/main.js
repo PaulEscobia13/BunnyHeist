@@ -1,4 +1,10 @@
 window.MH = window.MH || {};
+// On a shaky connection one of the files may not arrive. Try again a few times instead of showing half a game.
+{
+  const tries = +(sessionStorage.getItem('retry') || 0), whole = window.THREE && ['art', 'core', 'actors', 'audio', 'games', 'ui', 'world'].every(k => MH[k]);
+  if (whole) sessionStorage.removeItem('retry');
+  else if (tries < 4) { sessionStorage.setItem('retry', tries + 1); setTimeout(() => location.reload(), 400 + tries * 900); }
+}
 {
   const KEY = 'magpie-hour', UPS = { claw: 300, talon: 400, bag: 350, pocket: 250 };
   const cv = document.getElementById('gl');
@@ -6,12 +12,12 @@ window.MH = window.MH || {};
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- saves (damaged or missing data falls back to a fresh start) ----------
-  const save = { who: 'dibs', cash: 0, best: {}, up: { claw: 0, talon: 0, bag: 0, pocket: 0 } };
+  const save = { who: 'dibs', time: 'night', cash: 0, best: {}, up: { claw: 0, talon: 0, bag: 0, pocket: 0 } };
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s) {
       if ((MH.CAST || []).some(c => c.id === s.who)) save.who = s.who;
-      save.cash = Math.max(0, +s.cash || 0);
+      save.cash = Math.max(0, +s.cash || 0); if (s.time === 'day') save.time = 'day';
       for (const i in MH.LEVELS) { const b = s.best?.[i]; if (b) save.best[i] = { s: clamp(b.s | 0, 1, 3), t: +b.t || 0 }; }
       for (const k in save.up) save.up[k] = clamp(s.up?.[k] | 0, 0, 2);
     }
@@ -41,7 +47,7 @@ window.MH = window.MH || {};
   const look = new THREE.Vector3(), keys = {}, stick = { x: 0, y: 0 };
   let sneakT = false, holdT = false, locked = false, noLock = false;
   const isTouch = () => document.body.classList.contains('touch');
-  const live = () => mode === 'play' || mode === 'team'; // 'team', 'teampause' and 'teamend' are a round of Late Opening (team.js)
+  const live = () => mode === 'play' || mode === 'team'; // 'team', 'teampause' and 'teamend' are a round of online play (team.js)
   const inTeam = () => mode.startsWith('team'), rules = () => inTeam() ? MH.team : MH.core;
 
   function clear() {
@@ -52,7 +58,7 @@ window.MH = window.MH || {};
   }
   function build(i) {
     clear();
-    W = MH.core.create(i, save.up); missed.clear();
+    W = MH.core.create(i, save.up, save.time); missed.clear(); if (MH.fun?.dares) W.dares = MH.fun.dares(W, Date.now() % 1e6);
     world = MH.world.build(W); actors = MH.actors.create(W, save.who);
     scene.add(world.group, actors.group);
     yaw = W.start.a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0;
@@ -78,11 +84,11 @@ window.MH = window.MH || {};
     const job = live() ? W.job : null; if (job === gameJob) return;
     if (!job) return endGame(true);
     if (game && !game.over) game.cancel();
-    const w = W, copy = job.game === 'copycat' && MH.art.copyShapes ? MH.art.copyShapes(job.seed) : null;
+    const w = W, copy = /^(copycat|snap|sketch|cut)$/.test(job.game) && MH.art.copyShapes ? MH.art.copyShapes(job.seed) : null;
     pressed = false; ptr.num = 0; gameJob = job;
     game = MH.games.start(job.game, {
       seed: job.seed, ease: Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), // kinder after each miss
-       touch: isTouch(), ...(copy ? { shapes: copy.shapes, palette: copy } : {}),
+       touch: isTouch(), ...(copy ? { shapes: copy.shapes, palette: copy } : {}), photo: job.photo, picks: job.picks, tilt: job.tilt,
       onNoise: r => { if (w === W) rules().jobNoise(W, r); },
       onDone: (score, extra) => { if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) rules().finishJob(W, score, extra); }
     });
@@ -125,6 +131,18 @@ window.MH = window.MH || {};
     if (document.fullscreenElement || document.webkitFullscreenElement) { windowed = true; (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {}); }
     else { windowed = false; goFull(() => MH.ui.fullHelp()); }
   }
+  // Building a map takes a moment, so the loading screen goes up first and stays until the first picture is ready.
+  const loadEl = document.getElementById('load')?.cloneNode(true);
+  let loadN = Date.now() % 997, starting = 0;
+  function loading() {
+    if (!loadEl || document.getElementById('load')) return;
+    const e = loadEl.cloneNode(true), b = e.querySelector('b'); if (b) b.textContent = MH.fun?.line?.('loading', loadN++) || 'Tiptoeing in...';
+    document.body.append(e);
+  }
+  function begin(i) {
+    if (starting) return; fill(); MH.audio.unlock(); loading();
+    starting = setTimeout(() => { starting = 0; start(i); tick(.001); }, 90);
+  }
   function start(i) {
     fill(); MH.audio.unlock(); build(i); resetInput(); sneakT = false;
     mode = 'play'; MH.ui.play(W); document.activeElement?.blur?.(); lock();
@@ -145,7 +163,7 @@ window.MH = window.MH || {};
     if (mode !== 'menu' || !(MH.CAST || []).some(c => c.id === id)) return;
     save.who = id; store(); addHero(); MH.ui.menu(save);
   }
-  // ---------- Late Opening: team.js decides what happens, this file shows it ----------
+  // ---------- online play: team.js decides what happens, this file shows it ----------
   function enterTeam(w, a) {
     clear(); W = w; missed.clear(); world = MH.world.build(W); actors = MH.team.actors(); scene.add(world.group, actors.group);
     yaw = a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0; look.set(W.p.x, W.p.y + .9, W.p.z);
@@ -153,7 +171,7 @@ window.MH = window.MH || {};
   }
   const teamHost = {
     enter: enterTeam, menu, resume, pick, fill, who: () => save.who, menuShown: () => mode === 'menu', live: () => mode === 'team' || mode === 'teampause',
-    shake: () => { shake = .4; }, face: a => { yaw = a; pitch = .3; }, wait: () => { unlock(); }, freeze: () => { if (inTeam()) { mode = 'teamend'; resetInput(); unlock(); MH.ui.kit.card(false); } }, over: () => { if (inTeam()) mode = 'teamend'; }
+    shake: () => { shake = .4; }, face: a => { yaw = a; pitch = .3; }, wait: () => { unlock(); loading(); }, freeze: () => { if (inTeam()) { mode = 'teamend'; resetInput(); unlock(); MH.ui.kit.card(false); } }, over: () => { if (inTeam()) mode = 'teamend'; }
   };
   function menu() {
     if (MH.team && inTeam()) MH.team.quit();
@@ -166,7 +184,7 @@ window.MH = window.MH || {};
     mode = 'end'; resetInput(); endT = 0;
     if (!won) { shake = .5; return; }
     const r = MH.core.result(W), b = save.best[W.i];
-    save.cash += r.sum;
+    r.dares = (W.dares || []).filter(d => d.done).reduce((n, d) => n + (d.coins || 0), 0); r.sum += r.dares; r.rank = MH.fun?.rank?.(r); save.cash += r.sum;
     save.best[W.i] = { s: Math.max(r.stars, b?.s || 0), t: Math.min(W.t, b?.t || 1e9) };
     store(); W.res = r;
   }
@@ -175,17 +193,21 @@ window.MH = window.MH || {};
     if (!(k in UPS) || save.up[k] > 1 || save.cash < cost) return;
     save.cash -= cost; save.up[k]++; store(); MH.audio.play('take'); MH.ui.menu(save);
   }
+  const setTime = t => { save.time = t === 'day' ? 'day' : 'night'; store(); };
   const mute = () => MH.audio.setMuted(!MH.audio.muted);
   const turn = (dx, dy) => { yaw += dx; pitch = clamp(pitch + dy, -.05, 1.05); };
   const act = down => { if (down && !holdT && live()) { if (W.job) pressed = true; else rules().act(W); } holdT = down; };
   const toss = () => { if (mode === 'play') MH.core.toss(W, yaw); else if (mode === 'team' && !W.job) MH.team.first(); };
   const smoke = () => { if (mode === 'play') MH.core.smoke(W); else if (mode === 'team' && !W.job) MH.team.second(); };
+  const jump = () => { if (mode === 'play') MH.core.jump?.(W); else if (mode === 'team') MH.team.jump(); };
+  const phone = () => { if (mode === 'team') MH.team.togglePhone(); };
+  const nextCam = d => { if (mode === 'team') MH.team.nextCam(d); };
   const tap = () => { if (mode === 'team') { act(true); act(false); } else toss(); }; // a click in the 3D view
 
   // ---------- keyboard and mouse ----------
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input')) return;
-    const c = e.code === 'Space' ? 'KeyE' : e.code;
+    const c = e.code === 'Space' && (W.job || W.crack) ? 'KeyE' : e.code;
     if (c === 'KeyM' && !e.repeat) return mute();
     if (!live()) {
       if (c === 'KeyP' && !e.repeat) resume();
@@ -194,16 +216,19 @@ window.MH = window.MH || {};
     }
     if (W.job && (c === 'Escape' || c === 'KeyX')) return leaveGame();
     if (c === 'Escape' || c === 'KeyP') return pause();
-    if (/^(Arrow|Shift|Digit[1-4]|Key[WASDEFQR])/.test(c)) e.preventDefault();
+    if (/^(Space|Arrow|Shift|Digit[1-4]|Key[WASDEFQRC])/.test(c)) e.preventDefault();
     if (e.repeat) return;
     keys[c] = 1;
     if (c === 'KeyE') act(true);
+    if (c === 'Space') jump();
     if (W.job && /^Digit[1-4]$/.test(c)) ptr.num = +c[5];
+    if (c === 'KeyC') phone();
+    if (mode === 'team' && MH.team.phone?.() && /^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(c)) nextCam(/Left|A$/.test(c) ? -1 : 1);
     if (c === 'KeyF') toss();
     if (c === 'KeyQ') smoke();
-    if (c === 'KeyR' && !W.job && mode === 'play') start(W.i);
+    if (c === 'KeyR' && !W.job && mode === 'play') begin(W.i);
   });
-  addEventListener('keyup', e => { const c = e.code === 'Space' ? 'KeyE' : e.code; keys[c] = 0; if (c === 'KeyE') act(false); });
+  addEventListener('keyup', e => { const c = e.code; keys[c] = 0; if (c === 'Space') keys.KeyE = 0; if (c === 'KeyE' || c === 'Space') act(false); });
   addEventListener('blur', resetInput);
   document.addEventListener('visibilitychange', () => { if (document.hidden) mode === 'team' ? resetInput() : pause(); });
   document.addEventListener('pointerlockchange', () => {
@@ -247,6 +272,8 @@ window.MH = window.MH || {};
   function chaseCam(dt) {
     const p = W.p, chased = W.gs.some(g => g.st === 'chase');
     camY += (p.y - camY) * Math.min(1, dt * 9);
+    const st = p.stall || (W.stalls || []).find(q => Math.abs(q.x - p.x) < .5 && Math.abs(q.z - p.z) < .5); // in a cubicle the only room for a camera is outside the door
+    if (st && (p.stall || camD < 1.6)) { yaw += MH.core.adiff(yaw, Math.atan2(-st.dz, -st.dx)) * (p.stall ? 1 : Math.min(1, dt * 8)); pitch = Math.min(pitch, .35); }
     const max = p.sneak ? 2.9 : 3.5, hy = camY + 1.02;
     const cp = Math.cos(pitch), dx = -Math.cos(yaw) * cp, dy = Math.sin(pitch), dz = -Math.sin(yaw) * cp;
     const free = clearDist(p.x, hy, p.z, dx, dy, dz, max);
@@ -261,13 +288,24 @@ window.MH = window.MH || {};
     const fov = (vw < vh ? 72 : 60) + kick;
     if (Math.abs(fov - cam.fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
   }
+  // The Sergeant's phone: team.js says which camera, the whole view is drawn from there and the phone frame goes round it.
+  let shown = null;
+  function phoneCam() {
+    const c = mode.startsWith('team') && MH.team.phone ? MH.team.phone() : null, key = c ? c.i : null;
+    if (key !== shown) { shown = key; MH.ui.phone?.(!!c, c ? { list: c.list, i: c.i, live: true } : null); if (c) MH.audio.play('phone'); else { cam.fov = vw < vh ? 72 : 60; cam.updateProjectionMatrix(); } }
+    if (!c) return false;
+    const a = c.a + (calm ? 0 : Math.sin(time * .5) * .35), y = Math.min(c.y + 3.1, (W.L.tall || MH.WALL) - .5 > c.y + 1.8 ? (W.L.tall || MH.WALL) - .5 : c.y + 3.1);
+    cam.position.set(c.x, y, c.z); cam.lookAt(c.x + Math.cos(a) * 3, y - 1.7, c.z + Math.sin(a) * 3);
+    if (cam.fov !== 78) { cam.fov = 78; cam.updateProjectionMatrix(); }
+    return true;
+  }
   function menuCam() {
     const p = W.p, a = W.start.a + (calm ? .45 : .45 + Math.sin(time * .25) * .22), wide = vw > 820 || vw > vh * 1.3;
     let d = clearDist(p.x, p.y + .9, p.z, Math.cos(a), .12, Math.sin(a), wide ? 2.7 : 2.9);
     cam.position.set(p.x + Math.cos(a) * d, p.y + 1.05, p.z + Math.sin(a) * d);
     // put the bird right of the title on wide screens, above it on narrow ones
-    const side = wide ? .8 : 0;
-    cam.lookAt(p.x - Math.sin(a) * side, p.y + (wide ? .72 : vw < vh ? -.65 : .3), p.z + Math.cos(a) * side);
+    const r = MH.ui.room?.() || { x: 0, y: 0 }, t = Math.tan(cam.fov * Math.PI / 360), side = r.x * d * t * cam.aspect;
+    cam.lookAt(p.x - Math.sin(a) * side, p.y + (r.y ? (r.y > .7 ? .8 : .62) - r.y * d * t : .6), p.z + Math.cos(a) * side);
     hero.group.rotation.y = -(a - .25);
   }
 
@@ -286,6 +324,7 @@ window.MH = window.MH || {};
     input.hold = holdT;
   }
   function drain() {
+    if (W.events.length) MH.fun?.events?.(W, W.events);
     for (const e of W.events.splice(0)) {
       if (e.type === 'say') MH.ui.say(e.text);
       else if (e.type === 'sfx') MH.audio.play(e.name);
@@ -305,7 +344,7 @@ window.MH = window.MH || {};
     const dt = Math.min(.1, raw); time += dt;
     if (mode === 'play') {
       readInput(dt);
-      for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { MH.core.step(W, Math.min(left, 1 / 60), input); drain(); }
+      for (let left = dt; left > 1e-5 && mode === 'play'; left -= 1 / 60) { MH.core.step(W, Math.min(left, 1 / 60), input); MH.fun?.tick?.(W, Math.min(left, 1 / 60)); drain(); }
     }
     if (mode === 'team' || mode === 'teampause') {
       if (mode === 'team') readInput(dt); else { input.mx = input.mz = 0; input.sneak = false; }
@@ -317,7 +356,7 @@ window.MH = window.MH || {};
       if (endT > .7 && !W.shown) { W.shown = true; unlock(); W.res ? MH.ui.win(W, W.res) : MH.ui.lose(W); }
     }
     if (mode !== 'pause') { world.sync(W, dt, time); if (hero) hero.sync(time); else actors.sync(W, dt, time); }
-    if (hero) menuCam(); else chaseCam(mode === 'pause' ? 0 : dt);
+    if (hero) menuCam(); else if (!phoneCam()) chaseCam(mode === 'pause' ? 0 : dt);
     MH.audio.music(inTeam() ? MH.team.mood() : mode !== 'play' ? (mode === 'menu' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
     ren.shadowMap.needsUpdate = (tickN++ & 1) === 0; // shadows every other frame
     ren.render(scene, cam);
@@ -330,7 +369,7 @@ window.MH = window.MH || {};
   function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
 
   MH.ui.init({
-    start, resume, menu, pick, buy, pause, mute, act, toss, smoke, leave: leaveGame, full,
+    start: begin, time: setTime, resume, menu, pick, buy, pause, mute, act, jump, phone, cam: nextCam, toss, smoke, leave: leaveGame, full,
     sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: (dx, dy) => { if (live() && !(gameJob && ptr.id !== null)) turn(dx * .0062, dy * .005); }
   });
   menu();

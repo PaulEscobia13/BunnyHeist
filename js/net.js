@@ -1,8 +1,9 @@
-// Dibs After Dark: the browser's side of Late Opening. See HOSTING.md for the server.
+// BunnyHeist: the browser's side of online play. See HOSTING.md for the server.
 // Load it after core.js and party.js. Each frame call MH.net.send({mx,mz,a,sneak}) (a is the camera heading) and draw what
 // MH.net.view() returns: the view from party.js, with everyone smoothed and your own bunny (view.me and its entry in
 // view.ents) answering at once. While a mini-game is open send no movement. MH.net.action({type:...}) returns an id.
-// Events: available(bool) state(text) lobby(room) start({level,round,me,again}) view(view) event(one of view.events)
+// A jump, action({type:'jump'}), shows at once: add view.me.air (and the air of every entry in view.ents) to y when drawing.
+// Events: available(bool) state(text) lobby(room) start({level,time,round,me,again}) view(view) event(one of view.events)
 //   ack({id,ok,why,action}) end(results or null) lost() back() closed({code,text}: not after your own leave()) error({code,text})
 // state: off connecting online lobby play reconnecting. After a page reload, resume() goes back to the same seat.
 window.MH=window.MH||{};
@@ -47,7 +48,7 @@ function probe(){ // is a game server answering? (a plain file host is not enoug
   const b=base();if(!b||typeof WebSocket==='undefined')return Promise.resolve(false);
   // Some networks lose half of all new connections, so no answer means ask again. Any answer at all settles it.
   const ask=n=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),3500+n*2000);
-    return fetch(b+'/net',{cache:'no-store',signal:c.signal}).then(r=>r.ok?r.json().catch(()=>null):r.status>=500?Promise.reject():null).then(j=>!!(j&&j.dibs)).finally(()=>clearTimeout(t))
+    return fetch(b+'/net',{cache:'no-store',signal:c.signal}).then(r=>r.ok?r.text().then(t=>{try{return JSON.parse(t)}catch{return null}}):r.status>=500?Promise.reject():null).then(j=>!!(j&&j.dibs)).finally(()=>clearTimeout(t))
       .catch(()=>n<7?new Promise(r=>setTimeout(r,700+n*500)).then(()=>ask(n+1)):false)};
   return asked=asked||ask(0).then(v=>{asked=null;if(v!==there){there=v;emit('available',v)}return v})}
 
@@ -113,12 +114,12 @@ function got(m){switch(m.t){
 let round=null;
 function startRound(m){
   const keep=m.again&&round&&round.r===m.r?round:null; // a dropped connection came back
-  round=keep||{r:m.r,level:m.level,view:null,pend:[],hist:new Map(),seq:0,own:null,prev:null,ox:0,oz:0,inp:{mx:0,mz:0,a:0,sneak:false},acc:0,rate:1,last:now(),
+  round=keep||{r:m.r,level:m.level,time:m.time,hop:0,hopId:0,oy:0,view:null,pend:[],hist:new Map(),seq:0,own:null,prev:null,ox:0,oz:0,inp:{mx:0,mz:0,a:0,sneak:false},acc:0,rate:1,last:now(),
     base:null,late:[],clock:null,cl:now(),stats:{snaps:0,fix:0,jumps:0,worst:0}};
   round.seq=Math.max(round.seq,m.seq||0);round.last=now();actId=Math.max(actId,m.act||0);
   if(keep){for(const [id,a] of waiting)raw({t:'act',r:round.r,id,a})}
   else{actId=m.act||0;waiting.clear()}
-  setState('play');if(!keep)emit('start',{level:m.level,round:m.r,me:net.me,again:!!m.again})}
+  setState('play');if(!keep)emit('start',{level:m.level,time:m.time||'night',round:m.r,me:net.me,again:!!m.again})}
 function stopRound(){round=null;waiting.clear()}
 const P=()=>MH.party||{};
 // The view is what party.js apply() makes: ents (every bunny on the floor), me (your own state) and W (the building).
@@ -132,7 +133,7 @@ function snap(m){
   const s=q.late.map(e=>e[1]).sort((a,b)=>a-b);q.base=s[0];q.hold=clamp(s[Math.floor((s.length-1)*.95)]-s[0]+.105,.12,.35);
   for(const o of v.ents){if(o.id===v.me.eid)continue;let h=q.hist.get(o.id);if(!h)q.hist.set(o.id,h=[]);const l=h[h.length-1];
     if(l&&(t<=l.t||Math.hypot(o.x-l.x,o.z-l.z)>2.5||t-l.t>1))h.length=0; // teleported, or away for a while
-    h.push({t,x:o.x,y:o.y,z:o.z,a:o.a});if(h.length>14)h.shift()}
+    h.push({t,x:o.x,y:o.y,z:o.z,a:o.a,air:o.air||0});if(h.length>14)h.shift()}
   if(q.stats.snaps%60===0)for(const [k,h] of q.hist)if(t-h[h.length-1].t>2)q.hist.delete(k);
   // How full is our queue on the server? Tick a touch faster or slower to keep about two inputs there.
   q.rate=clamp(1+(2-m.q)*.02,.94,1.06);
@@ -141,25 +142,29 @@ function snap(m){
 // Start from what the server says and play the inputs it has not used yet on top.
 function reconcile(q,v,ack){
   const me=v.me,e=self(v),was=q.own;while(q.pend.length&&q.pend[0].seq<=ack)q.pend.shift();
-  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,on:null,stuck:!!(me.isLocked||me.stun||me.job||me.hold),busy:!!(e&&e.stage)};
+  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,hop:me.cd?me.cd.jump:0,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,stuck:!!(me.isLocked||me.stun||me.job||me.hold),busy:!!(e&&e.stage)};
   if(e&&e.up){let d=1;for(const c of v.W.plinths){const k=Math.hypot(c.x-o.x,c.z-o.z);if(k<d){d=k;o.on=c}}}
-  if(!was){q.prev={x:o.x,z:o.z,a:o.a};for(const p of q.pend)walk(q,o,p);return}
+  if(!was){q.prev={x:o.x,z:o.z,a:o.a,air:o.air};for(const p of q.pend)walk(q,o,p);return}
   for(const p of q.pend)walk(q,o,p);
   // Whatever is left over is hidden by sliding there, unless the game really moved us.
   const ex=o.x-was.x,ez=o.z-was.z,d=Math.hypot(ex,ez);
-  if(d>1.2){q.stats.jumps++;q.ox=q.oz=0;q.prev={x:o.x,z:o.z,a:o.a};return}
+  if(d>1.2){q.stats.jumps++;q.ox=q.oz=q.oy=0;q.prev={x:o.x,z:o.z,a:o.a,air:o.air};return}
   if(d>.03)q.stats.fix++;q.stats.worst=Math.max(q.stats.worst,d);
-  q.ox-=ex;q.oz-=ez;q.prev.x+=ex;q.prev.z+=ez;
+  const ey=o.air-was.air;q.ox-=ex;q.oz-=ez;q.oy-=ey;q.prev.x+=ex;q.prev.z+=ez;q.prev.air+=ey;
   if(Math.abs(adiff(was.a,o.a))<.3)o.a=was.a+adiff(was.a,o.a)*.3}
 function walk(q,o,i){ // the same rules as party.js: busy bunnies stay put until they walk away
-  if(o.stuck){o.vx=o.vz=0;return}
+  if(o.stuck){o.vx=o.vz=0;if(P().fall)P().fall(o,DT);return}
+  if(i.jump&&P().leap(o))o.busy=false;
   if(o.busy&&Math.hypot(i.mx,i.mz)>.3)o.busy=false;
   P().move(q.view.W,o,o.busy?{}:i,DT)}
 function tick(q){
-  const i=q.inp,p={seq:++q.seq,mx:r3(i.mx),mz:r3(i.mz),a:r3(i.a),sneak:i.sneak},o=q.own;
-  raw({t:'in',r:q.r,s:p.seq,x:p.mx,z:p.mz,a:p.a,k:p.sneak?1:0});
+  const i=q.inp,p={seq:++q.seq,mx:r3(i.mx),mz:r3(i.mz),a:r3(i.a),sneak:i.sneak,jump:false},o=q.own;
+  // A jump travels with the movement, so that both sides take off on the same step. Pressed just before landing, it waits for the ground.
+  if(q.hop){const can=o&&ws&&!o.stuck&&o.st!==4&&o.stall===null;if(can&&!(o.air>0||o.vy||o.hop>0)){p.jump=true;q.hop=0;emit('ack',{id:q.hopId,ok:true,action:{type:'jump'}})}
+    else if(!can||now()-q.hop>140){q.hop=0;emit('ack',{id:q.hopId,ok:false,action:{type:'jump'}})}}
+  raw({t:'in',r:q.r,s:p.seq,x:p.mx,z:p.mz,a:p.a,k:(p.sneak?1:0)|(p.jump?2:0)});
   if(!o||!ws)return;
-  q.prev={x:o.x,z:o.z,a:o.a};walk(q,o,p);q.pend.push(p);if(q.pend.length>90)q.pend.shift()}
+  q.prev={x:o.x,z:o.z,a:o.a,air:o.air};walk(q,o,p);q.pend.push(p);if(q.pend.length>90)q.pend.shift()}
 function pump(){const q=round;if(!q)return;const t=now();q.acc+=Math.min(.25,(t-q.last)/1000)*q.rate;q.last=t;while(q.acc>=DT){q.acc-=DT;tick(q)}}
 setInterval(pump,16); // keeps going when frames are slow
 // ---------- what to draw right now ----------
@@ -172,11 +177,12 @@ function view(){
   for(const o of v.ents){if(o.id===me.eid)continue;const h=q.hist.get(o.id);if(!h||!h.length)continue;let i=h.length-1;while(i>0&&h[i].t>c)i--;
     let g=h[i],d=h[i+1],f=0;
     if(d)f=clamp((c-g.t)/(d.t-g.t),0,1);else if(i>0&&c>g.t){d=g;g=h[i-1];f=1+Math.min(.12,c-d.t)/(d.t-g.t)} // late news: carry on a little
-    if(!d){o.x=g.x;o.z=g.z;o.y=g.y;o.a=g.a;continue}
-    const k=Math.min(1,f);o.x=g.x+(d.x-g.x)*f;o.z=g.z+(d.z-g.z)*f;o.y=g.y+(d.y-g.y)*k;o.a=g.a+adiff(g.a,d.a)*k}
-  if(q.own){const o=q.own,p=q.prev,f=clamp(q.acc/DT,0,1),k=Math.exp(-dt*12),e=self(v);q.ox*=k;q.oz*=k;
-    me.x=p.x+(o.x-p.x)*f+q.ox;me.z=p.z+(o.z-p.z)*f+q.oz;me.a=p.a+adiff(p.a,o.a)*f;me.y=MH.core.floorY(v.W,me.x,me.z);
-    if(e){e.x=me.x;e.z=me.z;e.a=me.a;e.speed=o.speed;e.y=me.y+(o.on?MH.PLINTH:0);if(!o.busy&&!o.stuck&&e.stage&&o.speed>.3){e.stage=0;e.st='idle'}}}
+    if(!d){o.x=g.x;o.z=g.z;o.y=g.y;o.a=g.a;o.air=g.air;continue}
+    const k=Math.min(1,f);o.x=g.x+(d.x-g.x)*f;o.z=g.z+(d.z-g.z)*f;o.y=g.y+(d.y-g.y)*k;o.air=g.air+(d.air-g.air)*k;o.a=g.a+adiff(g.a,d.a)*k}
+  if(q.own){const o=q.own,p=q.prev,f=clamp(q.acc/DT,0,1),k=Math.exp(-dt*12),e=self(v);q.ox*=k;q.oz*=k;q.oy*=k;
+    me.x=p.x+(o.x-p.x)*f+q.ox;me.z=p.z+(o.z-p.z)*f+q.oz;me.a=p.a+adiff(p.a,o.a)*f;me.y=MH.core.floorY(v.W,me.x,me.z);me.air=Math.max(0,p.air+(o.air-p.air)*f+q.oy);if(me.air<.004)me.air=0;if(me.cd){me.cd.jump=o.hop;me.cd.whistle=Math.max(0,me.cd.whistle-dt);me.cd.phone=Math.max(0,me.cd.phone-dt)} // so that buttons refill evenly
+    
+    if(e){e.air=me.air;e.x=me.x;e.z=me.z;e.a=me.a;e.speed=o.speed;e.y=me.y+(o.on?MH.PLINTH:0);if(!o.busy&&!o.stuck&&e.stage&&o.speed>.3){e.stage=0;e.st='idle'}}}
   return v}
 
 // ---------- the public face ----------
@@ -191,7 +197,8 @@ const net=MH.net={state:'off',code:null,me:null,ping:0,room:null,
   set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name,who} while in the lobby
   leave(){raw({t:'leave'});hangUp()},
   send(i){const q=round;if(!q||!i)return;let mx=+i.mx||0,mz=+i.mz||0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}q.inp={mx,mz,a:isN(i.a)?clamp(adiff(0,i.a),-4,4):0,sneak:!!i.sneak};pump()},
-  action(a){if(!round||!a)return 0;const id=++actId;waiting.set(id,a);raw({t:'act',r:round.r,id,a});return id},
+  action(a){if(!round||!a)return 0;if(a.type==='jump'&&P().leap){round.hop=now();return round.hopId=++actId}
+    const id=++actId;waiting.set(id,a);raw({t:'act',r:round.r,id,a});return id},
   debug:()=>round};
 probe();
 })();

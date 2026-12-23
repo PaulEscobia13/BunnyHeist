@@ -1,8 +1,8 @@
-// Dibs After Dark audio: everything is synthesised with WebAudio. Fails silently where audio is blocked.
+// BunnyHeist audio: everything is synthesised with WebAudio. Fails silently where audio is blocked.
 window.MH=window.MH||{};
 (()=>{
 let ac=null,master,mus,fx,wet,trem,noiseB,pluckB,L={},muted=false,state=null,tempo=100,next=0,beat=0,quiet=0;
-const last={},out={},TRIM={spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8},safe=f=>(...a)=>{try{return f(...a)}catch{}};
+const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,radio:2,thud:1.8},safe=f=>(...a)=>{try{return f(...a)}catch{}};
 const hz=m=>440*2**((m-69)/12);
 
 function build(){
@@ -81,9 +81,23 @@ const S={
  puff(t){hiss(fx,t,.75,.55,1500,.6,'lowpass',.02,220);osc(fx,170,t,.3,.4,'sine',48);hiss(fx,t+.08,.9,.08,4200,.5,'highpass',.2)},
  win(t){duck(2.6);[[62,0],[66,.13],[69,.26],[74,.39],[73,.56],[74,.69],[78,.82],[81,1]].forEach(([m,d])=>{const g=both(ac.createGain());g.connect(fx);vibe(g,m,t+d,.22,1.4)});[[38,0],[45,.39],[33,.69],[38,1]].forEach(([m,d])=>pluck(fx,m+12,t+d,.6,.6));hiss(fx,t+1,1.1,.09,7000,.5,'highpass',.01)},
  lose(t){duck(2.4);[[65,0],[64,.22],[62,.44],[56,.7]].forEach(([m,d])=>{osc(fx,hz(m),t+d,.4,.12,'sawtooth',hz(m-1));osc(fx,hz(m-12),t+d,.4,.16,'triangle')});pluck(fx,38,t+.7,.8,1);osc(fx,80,t+.7,.5,.4,'sine',38)},
+ jump(t){osc(fx,210,t,.12,.12,'sine',390);hiss(fx,t,.06,.08,1500,1)},
+ land(t){osc(fx,120,t,.1,.22,'sine',60);hiss(fx,t,.05,.16,700,1)},
  step(t){foot^=1;hiss(fx,t,.045,.11,foot?1250:980,1.2);osc(fx,foot?165:140,t,.06,.1,'sine',80)},
  key(t){[0,.07,.13,.24].forEach((d,i)=>{osc(fx,2900+i*310,t+d,.14,.1);osc(fx,4700+i*190,t+d,.09,.05)});[79,86].forEach((m,i)=>vibe(fx,m,t+.3+i*.09,.18,.8))},
  door(t){hiss(fx,t,.03,.4,2600,2);osc(fx,200,t+.03,.09,.3,'triangle',110);osc(fx,88,t+.12,.55,.12,'sawtooth',128);hiss(fx,t+.12,.6,.1,520,2,'bandpass',.15,900);osc(fx,70,t+.66,.18,.5,'sine',42)},
+ photo(t){hiss(fx,t,.03,.5,5200,2);hiss(fx,t+.07,.05,.4,3000,2);osc(fx,1500,t+.12,.4,.07,'sine',3400,.05)},                          // click, clack, and the flash charging again
+ pencil(t){[0,.09,.17,.3,.38].forEach((d,i)=>hiss(fx,t+d,.075,.2,i%2?3600:2700,2.6,'bandpass',.02,i%2?2500:4200))},                   // scribble scribble
+ flush(t){hiss(fx,t,.05,.3,1800,2);hiss(fx,t+.06,1.3,.42,1500,.9,'bandpass',.12,300);osc(fx,260,t+.5,.75,.08,'sine',90,.2);[.95,1.12,1.25].forEach((d,i)=>osc(fx,190+i*50,t+d,.1,.16,'sine',420+i*60,.02))}, // whoosh, then blub blub blub
+ knock(t){[0,.15,.38].forEach(d=>{osc(fx,210,t+d,.09,.5,'triangle',120);hiss(fx,t+d,.03,.35,900,1.5)})},
+ van(t){osc(fx,105,t,.32,.8,'sine',38);osc(fx,190,t,.12,.3,'triangle',80);hiss(fx,t,.12,.35,420,1);[.13,.24,.33].forEach((d,i)=>{osc(fx,520-i*70,t+d,.07,.09/(i+1),'square',400);hiss(fx,t+d,.05,.12/(i+1),1700,2)});osc(fx,300,t+.4,.35,.05,'sawtooth',240,.05)}, // thud, rattle, and a tired spring
+ phone(t){osc(fx,1320,t,.07,.14,'square');osc(fx,1760,t+.09,.1,.14,'square')},
+ munch(t){[0,.17,.34].forEach((d,i)=>{hiss(fx,t+d,.09,.4,1500-i*200,.9,'bandpass',.004,600);osc(fx,170,t+d+.02,.06,.12,'triangle',110)});osc(fx,150,t+.56,.16,.2,'sine',260,.03)}, // crunch crunch crunch, gulp
+ pop(t){osc(fx,330,t,.07,.3,'sine',900,.006);hiss(fx,t,.012,.16,3000,1)},
+ stamp(t){osc(fx,150,t,.16,.7,'sine',55);hiss(fx,t,.06,.45,700,1);hiss(fx,t+.09,.05,.1,3200,2)},
+ thud(t){S.van(t)},
+ radio(t){hiss(fx,t,.09,.3,2400,3);[0,.07,.15,.21,.3].forEach((d,i)=>osc(fx,[620,480,700,430,560][i],t+.1+d,.055,.1,'square'));hiss(fx,t+.48,.07,.3,2600,3)}, // krrk, blah blah, krrk
+ throw(t){hiss(fx,t,.28,.2,700,1.6,'bandpass',.1,2600)},
  beam(t){osc(fx,740,t,.6,.16,'sawtooth',60);osc(fx,745,t,.6,.12,'square',58);hiss(fx,t,.12,.25,4800,2,'bandpass',.002,1400);osc(fx,64,t+.5,.3,.4,'sine',36)}
 };
 const A=MH.audio={

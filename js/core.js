@@ -21,7 +21,7 @@ const L=[
  put:'P 3 13,f 0 8,v 1 2,f 3 0,s 12 2,f 17 0,v 19 7,f 21 11,o 8 13,o 19 13,C 10 7,C 13 7,C 18 7,X 18 11',
  g:[{r:[[10,9],[17,9],[17,13],[10,13]],v:1,ease:1}]},
 {n:'Porcelain Hall',d:'Two wardens, a tall terrace and a stubborn safe.',par:180,prize:'The Tidewater Pearl',
- tip:'Climb on an empty plinth and hold a pose: wardens take you for a statue.',
+ tip:'Pose on an empty plinth before a warden sees you, and you pass for a statue.',
  w:24,h:18,a:-Math.PI/2,
  room:[[1,1,22,16]],wall:[[7,1,7,2],[7,5,7,11],[7,14,7,16],[16,1,16,7],[16,10,16,13]],
  lvl:[[14,6,15,11,1],[16,8,16,9,1],[17,1,22,10,1]],st:[[12,8,13,9,'>'],[20,11,21,12,'^']],
@@ -73,10 +73,11 @@ const L=[
  c:[[25,20,-.8]],
  l:[[15,6.5,17,6.5,0],[15,14.5,17,14.5,-1],[24.5,16,24.5,18,1.4]]}
 ];
+if(MH.MAPS)L.push(...MH.MAPS); // the big maps from maps.js: 6 and 7
 for(const q of L){ // turn the drawing instructions into the two grids
   const m=Array.from({length:q.h},()=>Array(q.w).fill('#')),y=Array.from({length:q.h},()=>Array(q.w).fill(0));
   const fill=(r,g,c)=>{for(let z=r[1];z<=r[3];z++)for(let x=r[0];x<=r[2];x++)if(g[z]&&x<q.w)g[z][x]=c};
-  q.room.forEach(r=>fill(r,m,'.'));(q.rug||[]).forEach(r=>fill(r,m,','));(q.wall||[]).forEach(r=>fill(r,m,'#'));(q.st||[]).forEach(r=>fill(r,m,r[4]));
+  q.room.forEach(r=>fill(r,m,'.'));(q.rug||[]).forEach(r=>fill(r,m,','));(q.wall||[]).forEach(r=>fill(r,m,'#'));(q.glass||[]).forEach(r=>fill(r,m,'G'));(q.st||[]).forEach(r=>fill(r,m,r[4]));
   (q.lvl||[]).forEach(r=>fill(r,y,r[4]));
   q.put.split(',').forEach(s=>{const [c,x,z]=s.trim().split(' ');m[+z][+x]=c});
   q.m=m.map(r=>r.join(''));q.y=y.map(r=>r.join(''));
@@ -87,7 +88,7 @@ MH.LEVELS=L;
 const PN=['Three Moons, One Ladder','Orchard at Low Tide','Aunt in Vermilion','The Patient Volcano','Study of a Closed Door','Picnic Before Rain','Lighthouse, Asleep','Two Kettles Arguing','The Long Tuesday','Fog with Bicycle'];
 const VN=['Salt-glaze urn','Fishbone vase','Blue thimble jar','Moth-wing pitcher'],SN=['The Polite Giant','Seated Wind','Knot, Reconsidered','A Very Small King','Dancer Without a Floor'];
 const WALK=3.4,SNEAK=1.7,RAD=.28,PATROL=1.3,LOOK=2,CHASE=2.8,BPAT=1.1,BLOOK=2.6;
-const VR=6,VA=.5,CR=5.5,CA=.36,GRAB=.62,BEAM=4.2,BEAMON=2,FOOT=2.2,SMOKE=1.9;
+const VR=6,VA=.5,CR=5.5,CA=.36,GRAB=.62,PEER=2.2,JV=5.09,JG=18.5,BEAM=4.2,BEAMON=2,FOOT=2.2,SMOKE=1.9;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const adiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
 const at=(W,x,z)=>{const r=W.R[z];return r&&r[x]||'#'};
@@ -98,8 +99,8 @@ const ev=(W,type,o)=>W.events.push(Object.assign({type},o)),sfx=(W,name)=>W.even
 function say(W,text,gap){if(gap){if(W.t<(W._sayT||0))return;W._sayT=W.t+gap}W.events.push({type:'say',text})}
 
 // ---------- the building ----------
-function solid(W,x,z){const c=at(W,x,z);return c=='#'||c=='f'||c=='v'||c=='s'||c=='S'||c=='C'||c=='w'||c=='o'||(c=='D'&&!W._open)}
-function opaque(W,x,z){const c=at(W,x,z);return c=='#'||c=='f'||c=='C'||(c=='D'&&!W._open)}
+function solid(W,x,z){const c=at(W,x,z);return c=='#'||c=='f'||c=='v'||c=='s'||c=='S'||c=='C'||c=='w'||c=='o'||c=='G'||c=='V'||c=='T'||(c=='D'&&!W._open)}
+function opaque(W,x,z){const c=at(W,x,z);return c=='#'||c=='f'||c=='C'||c=='V'||c=='T'||(c=='D'&&!W._open)}
 function yIn(W,tx,tz,u,v){ // floor height inside a tile, u and v from 0 to 1
   const s=W.S[tz]&&W.S[tz][tx];if(!s)return W.H[tz]&&W.H[tz][tx]!==undefined?W.H[tz][tx]*STEP:0;
   const k=s.dir=='r'?u:s.dir=='l'?1-u:s.dir=='d'?v:1-v;return s.y0+(s.y1-s.y0)*k}
@@ -119,7 +120,7 @@ function cast(W,x,z,a,max,flat){
     if(nx<nz){tx+=sx;nx+=ix}else{tz+=sz;nz+=iz}
     const c=at(W,tx,tz);
     if(c=='C'){const ox=tx+.5-x,oz=tz+.5-z,b=ox*cx+oz*cz,q=ox*ox+oz*oz-b*b;if(q<.1764&&b>0){const h=b-Math.sqrt(.1764-q);return Math.min(max,Math.max(0,h))}}
-    else if(isWall(c)||(c=='D'&&!W._open))return d;
+    else if(isWall(c)||c=='V'||c=='T'||(c=='D'&&!W._open))return d;
     if(flat!==false){const e=d+.02;if(Math.abs(yIn(W,tx,tz,clamp(x+cx*e-tx,0,1),clamp(z+cz*e-tz,0,1))-y)>.7)return d}
   }}
 const ray=(W,x,z,a,max)=>cast(W,x,z,a,max);
@@ -147,11 +148,12 @@ function openLine(W,a,b,shut){const d=dist(a,b);if(d<.01)return true;const ux=(b
   return true}
 
 // ---------- making a level ----------
-function create(i,up){
+// time: 'day' (wardens see further, footsteps are drowned out a little) or 'night'
+function create(i,up,time){
   const q=L[i],R=q.m.map(r=>[...r]),H=q.y.map(r=>[...r].map(Number)),w=q.w,h=q.h;
-  const W={i,L:q,w,h,t:0,status:'play',R,H,S:R.map(r=>r.map(()=>null)),p:null,gs:[],cams:[],las:[],loot:[],plinths:[],sw:null,power:true,key:false,keyAt:null,doors:[],
-    start:null,ex:null,clouds:[],rings:[],thrown:[],crack:null,job:null,throwN:3,smokeN:1,seen:0,cash:0,events:[],
-    up:Object.assign({claw:0,talon:0,bag:0,pocket:0},up),_open:false,_r:1234+i*77,_from:new Int32Array(w*h),_q:new Int32Array(w*h),_eb:new Uint8Array(w*h*4),_seg:[]};
+  const day=time=='day',W={i,L:q,time:day?'day':'night',w,h,t:0,status:'play',R,H,S:R.map(r=>r.map(()=>null)),p:null,gs:[],cams:[],las:[],loot:[],plinths:[],sw:null,power:true,key:false,keyAt:null,doors:[],
+    start:null,ex:null,clouds:[],rings:[],thrown:[],crack:null,job:null,throwN:3,smokeN:1,cd:{toss:0,smoke:0,jump:0},cdMax:{toss:6,smoke:14,jump:1.2},seen:0,cash:0,events:[],
+    up:Object.assign({claw:0,talon:0,bag:0,pocket:0},up),_open:false,_hide:null,_callT:0,van:null,truck:null,eat:[],stalls:[],cctv:[],cap:99,vanN:0,photo:null,photoQ:0,sketch:null,phoner:-1,_pr:4321+i,_r:1234+i*77,_from:new Int32Array(w*h),_q:new Int32Array(w*h),_eb:new Uint8Array(w*h*4),_seg:[]};
   W.throwN+=lv(W,'pocket');
   R.forEach((r,z)=>r.forEach((c,x)=>{const d=DIR[c];if(!d)return;const [n,dx,dz]=d;let k=0,m=1;
     while(at(W,x-dx*(k+1),z-dz*(k+1))==c)k++;while(at(W,x+dx*m,z+dz*m)==c)m++;m+=k;
@@ -162,21 +164,28 @@ function create(i,up){
     const face=()=>{for(const [dx,dz] of [[0,1],[1,0],[-1,0],[0,-1]])if(open(x+dx,z+dz)&&!edgeBlocked(W,x,z,dx,dz)){const back=isWall(at(W,x-dx,z-dz));if(c=='f'||back){o.nx=dx;o.nz=dz;if(c=='f')o.y=H[z+dz][x+dx]*STEP;return}}o.nx=0;o.nz=1};
     if('fvsS'.includes(c)){face();const id=W.loot.length,pr=q.pz?q.pz[0]==x&&q.pz[1]==z:c=='S';
       let n=pr?q.prize:c=='f'?PN[pn++%PN.length]:c=='v'?VN[vn++%VN.length]:SN[sn++%SN.length];
-      const seed=c!='f'?i*10+id:pr?0:1+(i*10+id)%17; // seed 0 is the level 1 prize
+      const ms=!!q.master&&q.master.some(m=>m[0]==x&&m[1]==z),own=q.pics&&q.pics[x+' '+z];
+      const seed=own!==undefined?own:c!='f'?i*10+id:pr?0:1+(i*10+id)%17; // seed 0 is the level 1 prize
       if(c=='f'&&!pr&&MH.art&&MH.art.title)n=MH.art.title(seed);
-      W.loot.push(Object.assign(o,{id,k:c,seed,n,v:pr?(c=='S'?400+i*60:300):c=='f'?120:c=='v'?80:100,prize:pr,got:false,state:'real',fake:null,known:[]}))}
+      W.loot.push(Object.assign(o,{id,k:c,seed,n,master:ms,van:false,v:pr?(c=='S'?400+i*60:q.main?600:300):ms?240:c=='f'?120:c=='v'?80:100,prize:pr,got:false,state:'real',fake:null,known:[]}))}
     if(c=='P'){W.start={x:o.x,z:o.z,y:o.y,a:q.a||0};r[x]='.'}
     if(c=='o')W.plinths.push(o);if(c=='w')W.sw=o;if(c=='X')W.ex=o;if(c=='k')W.keyAt=o;
     if(c=='D')W.doors.push({x:o.x,z:o.z,y:o.y,open:false,axis:isWall(at(W,x,z-1))||isWall(at(W,x,z+1))?'z':'x'});
   }));
   for(let z=0;z<h;z++)for(let x=0;x<w;x++){W._seg.push([]);NB.forEach(([dx,dz],k)=>{if(edgeBlocked(W,x,z,dx,dz)){W._eb[(z*w+x)*4+k]=1;const X=x+(dx>0?1:0),Z=z+(dz>0?1:0);W._seg[z*w+x].push(dx?[X,z,X,z+1]:[x,Z,x+1,Z])}})}
-  const s=W.start;W.p={x:s.x,z:s.z,y:s.y,a:s.a,speed:0,sneak:false,pose:false,carry:0,taking:0,vx:0,vz:0,lift:0,foot:0,poseT:0,on:null};
-  const mk=(kind,r)=>{const [x,z]=r.r[0],n=r.r[1]||r.r[0];W.gs.push({id:W.gs.length,kind,x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:Math.atan2(n[1]-z,n[0]-x),speed:0,st:'patrol',sus:0,ease:r.ease?1:0,range:kind=='owl'?(r.ease?4.6:VR):0,half:kind=='owl'?VA:0,
-    r:r.r,v:r.v||(kind=='owl'?PATROL:BPAT),ri:0,path:[],wait:.6,look:0,lost:0,base:0,rep:0,run:0,grab:0,alert:0,goal:null})};
+  const s=W.start;W.p={x:s.x,z:s.z,y:s.y,a:s.a,speed:0,sneak:false,pose:false,carry:0,taking:0,vx:0,vz:0,lift:0,foot:0,poseT:0,on:null,cover:false,air:0,vy:0,bag:[],stall:null};
+  const mk=(kind,r)=>{const [x,z]=r.r[0],n=r.r[1]||r.r[0];W.gs.push({id:W.gs.length,kind,x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:Math.atan2(n[1]-z,n[0]-x),speed:0,st:'patrol',sus:0,ease:r.ease?1:0,range:kind=='owl'?(r.ease?4.6:VR)*(day?1.2:1):0,half:kind=='owl'?VA:0,
+    r:r.r,v:r.v||(kind=='owl'?PATROL:BPAT),ri:0,path:[],wait:.6,look:0,lost:0,base:0,rep:0,run:0,grab:0,alert:0,goal:null,
+    search:false,hunt:0,spots:null,seen:99,mem:null,wary:0,daze:0,peer:0,peeked:false,help:null,cut:null,call:0,phone:false,cam:-1,camT:9,shots:0,caught:0,knock:0,guess:false,face:null,sway:1.1,t0:0})};
   (q.g||[]).forEach(r=>mk('owl',r));(q.b||[]).forEach(r=>mk('beetle',r));
   W.cams=(q.c||[]).map(([x,z,a])=>({x:x+.5-Math.cos(a)*.35,z:z+.5-Math.sin(a)*.35,y:H[z][x]*STEP,a,a0:a,sus:0,cool:0,range:CR,half:CA}));
   W.las=(q.l||[]).map(([x1,z1,x2,z2,ph])=>({x1,z1,x2,z2,y:floorY(W,(x1+x2)/2,(z1+z2)/2),on:true,steady:ph<0,ph,cool:0}));
-  beams(W);return W}
+  const mid=([x,z,a])=>({x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:a||0});
+  if(q.van){W.van=mid(q.van);W.cap=3+lv(W,'bag')}if(q.truck)W.truck=mid(q.truck);W.eat=(q.eat||[]).map(mid);
+  W.stalls=(q.wc||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),dx:c.dx,dz:c.dz,shut:false}));
+  W.cctv=(q.cctv||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),a:c.a,n:c.n,live:false}));
+  if(W.cctv.length){const o=W.gs.filter(g=>g.kind=='owl'&&!g.ease)[0];if(o)W.phoner=o.id}
+  W._hide=hides(W);beams(W);return W}
 
 // ---------- senses ----------
 function beams(W){for(const l of W.las)l.on=l.steady?W.power:(W.t+l.ph)%BEAM<BEAMON}
@@ -184,54 +193,152 @@ const smoked=(W,o)=>W.clouds.some(c=>dist(c,o)<SMOKE);
 function sees(W,o,p,flat){const d=dist(o,p);if(d>o.range)return false;
   if(Math.abs(adiff(o.a,Math.atan2(p.z-o.z,p.x-o.x)))>o.half&&d>.6)return false;
   return clear(W,o,p,flat)&&!smoked(W,p)&&!smoked(W,o)}
+// How far the thief's own feet carry: rugs, soft claws and the bustle of the day all help.
+const hush=(W,rug)=>(at(W,Math.floor(W.p.x),Math.floor(W.p.z))==','?rug:1)*(1-.18*lv(W,'claw'))*(W.time=='day'?.75:1);
 function noise(W,x,z,r,loud){const y=floorY(W,x,z);W.rings.push({x,z,y,r,t:0,loud:!!loud});
-  for(const o of W.gs){if(o.st=='chase')continue;let d=Math.hypot(o.x-x,o.z-z);if(!clear(W,o,{x,z},false))d*=1.8;if(Math.abs(o.y-y)>.7)d+=1;
-    if(d<r*(o.kind=='beetle'?1.7:1))investigate(W,o,{x,z},2.6)}}
-function investigate(W,o,pt,look){if(o.st=='patrol'){sfx(W,'hoo');o.alert=0}o.st='look';o.path=route(W,o,pt);o.look=look;o.base=null}
+  for(const o of W.gs){let d=Math.hypot(o.x-x,o.z-z);if(!clear(W,o,{x,z},false))d*=1.8;if(Math.abs(o.y-y)>.7)d+=1;
+    if(d>=r*(o.kind=='beetle'?1.7:1))continue;
+    if(o.st!='chase')investigate(W,o,{x,z},2.6);
+    else if(o.lost>.25){o.goal={x,z};o.rep=0;o.lost=Math.min(o.lost,1)}}} // a chaser who has lost sight follows his ears
+function investigate(W,o,pt,look){if(o.st=='patrol'){sfx(W,'hoo');o.alert=0;o.spots=null;o.peeked=false}
+  o.st='look';o.help=null;o.phone=false;o.path=route(W,o,stand(W,pt,o));o.look=look;o.base=null;o.face=null;o.sway=1.1}
 function alarm(W,why){const p=W.p;sfx(W,'spot');W.seen++;say(W,why);ev(W,'spotted',{x:p.x,z:p.z});
-  W.gs.filter(o=>o.kind=='owl'&&o.st!='chase').sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,2).forEach(o=>investigate(W,o,p,3))}
+  W.gs.filter(o=>o.kind=='owl'&&o.st!='chase').sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,2).forEach(o=>{o.wary=Math.max(o.wary,8);investigate(W,o,p,3)})}
 
 // ---------- wardens and beetles ----------
+// A warden patrols, goes to look at what he half saw or heard, chases, and after losing you hunts (o.search) around the
+// last place he saw you. o.mem is that place and your direction, o.seen the seconds since, o.spots what he will check,
+// o.wary the seconds he stays sharper afterwards, o.help the id of the chaser he is helping, o.daze smoke in his eyes.
 const turn=(o,a,m)=>{const d=adiff(o.a,a);o.a+=clamp(d,-m,m)};
+const facing=(o,q)=>Math.atan2(q.z-o.z,q.x-o.x),same=(a,b)=>Math.floor(a.x)==Math.floor(b.x)&&Math.floor(a.z)==Math.floor(b.z);
 function walk(W,o,sp,dt){let s=sp*dt,n=o.path[0];if(!n)return true;
   for(const g of W.gs)if(g.id<o.id&&dist(g,o)<.7){s*=.4;break} // let the other one go first
-  const a=Math.atan2(n.z-o.z,n.x-o.x),off=Math.abs(adiff(o.a,a));if(dist(o,n)>.05)turn(o,a,dt*(o.st=='chase'?9:5));
+  const a=Math.atan2(n.z-o.z,n.x-o.x),off=Math.abs(adiff(o.a,a));if(dist(o,n)>.05)turn(o,a,dt*(o.st=='chase'?9:o.search||o.help!==null?7:5));
   if(off>1.1&&o.st!='chase')s*=.15; // swing round before setting off
   while(n&&s>0){const d=dist(o,n);if(d<=s){o.x=n.x;o.z=n.z;s-=d;o.path.shift();n=o.path[0]}else{o.x+=(n.x-o.x)/d*s;o.z+=(n.z-o.z)/d*s;s=0}}
   return !o.path.length}
 const wp=(o,i)=>({x:o.r[i][0]+.5,z:o.r[i][1]+.5});
+function beside(W,q,from){ // the free tile next to a plinth or column (q is its centre) that is nearest to `from`
+  const x=Math.floor(q.x),z=Math.floor(q.z);let b=null,bd=1e9;
+  for(const [dx,dz] of NB){if(solid(W,x+dx,z+dz)||edgeBlocked(W,x,z,dx,dz))continue;const c={x:x+dx+.5,z:z+dz+.5},d=dist(c,from);if(d<bd){bd=d;b=c}}
+  return b}
+const stallAt=(W,q)=>W.stalls.find(s=>same(s,q)),frontOf=s=>({x:s.x+s.dx,z:s.z+s.dz});
+function stand(W,q,from){ // where a warden stands to get at someone on a plinth or behind a stall door
+  if(at(W,Math.floor(q.x),Math.floor(q.z))=='o')return beside(W,{x:Math.floor(q.x)+.5,z:Math.floor(q.z)+.5},from)||q;
+  const s=stallAt(W,q);return s&&s.shut?frontOf(s):q}
+function ahead(W,p,ux,uz,len){ // how far someone at p gets going that way
+  let x=p.x,z=p.z;for(let l=0;l<len;l+=.2){const nx=x+ux*.2,nz=z+uz*.2,ox=Math.floor(x),oz=Math.floor(z),dx=Math.floor(nx)-ox,dz=Math.floor(nz)-oz;
+    if((dx||dz)&&(solid(W,ox+dx,oz+dz)||(dx&&!walkable(W,ox,oz,dx,0))||(dz&&!walkable(W,ox,oz,0,dz))))break;x=nx;z=nz}
+  return{x,z}}
+function hides(W){ // places worth a look: plinths, columns and doorways
+  const r=[],open=(x,z)=>!solid(W,x,z)||at(W,x,z)=='D',wall=(x,z)=>isWall(at(W,x,z));
+  for(let z=1;z<W.h-1;z++)for(let x=1;x<W.w-1;x++){const c=at(W,x,z);
+    if(c=='o'||c=='C')r.push({k:c,x:x+.5,z:z+.5});else if(open(x,z))for(const [ax,az] of [[1,0],[0,1]]){ // ax,az: the way through
+      if(open(x+ax,z+az)&&open(x-ax,z-az)&&wall(x-az,z-ax)&&!wall(x-az+ax,z-ax+az)&&!wall(x-az-ax,z-ax-az)&&(wall(x+az,z+ax)||(open(x+az,z+ax)&&wall(x+2*az,z+2*ax)))){r.push({k:'d',x:x+.5,z:z+.5});break}}}
+  for(const s of W.stalls)r.push({k:'w',x:s.x,z:s.z,s});
+  return r}
+function pick(W,o,m,n,far){ // choose n of them near m, sooner the ones you were heading for
+  const v=Math.hypot(m.vx||0,m.vz||0),ux=v>.5?m.vx/v:0,uz=v>.5?m.vz/v:0,c=[];
+  for(const h of W._hide){const d=dist(h,m);if(d>(h.k=='o'?Math.min(far,4.5):far)||W.gs.some(g=>g!=o&&g.spots&&g.spots.includes(h)))continue;
+    c.push([d-2*((h.x-m.x)*ux+(h.z-m.z)*uz)/(d||1)+rnd(W)*1.5+(h.k=='C'?.8:0),h])}
+  const r=c.sort((a,b)=>a[0]-b[0]).slice(0,n).map(q=>q[1]);let at=o; // then the shortest round
+  for(let i=0;i<r.length;i++){let k=i;for(let j=i+1;j<r.length;j++)if(dist(r[j],at)<dist(r[k],at))k=j;const t=r[i];r[i]=r[k];r[k]=t;at=r[i]}
+  return r}
+function hunt(W,o,m){ // lost you: look round on the spot, then check the hiding places
+  o.st='look';o.search=true;o.phone=false;o.help=null;o.goal=null;o.path=[];o.base=null;o.face=null;o.sway=1.3;o.look=.9;o.alert=0;o.peer=0;o.spots=null;
+  o.sus=o.ease?.35:.45;o.hunt=o.ease?5:8+rnd(W)*3;o.spots=pick(W,o,m,o.ease?2:5,o.ease?5:7.5)}
+function nextSpot(W,o){ // false when there is nothing left to check
+  while(o.spots&&o.spots.length&&!(o.search&&o.hunt<=0)){const h=o.spots.shift(),far=h.k=='C'?{x:2*h.x-o.x,z:2*h.z-o.z}:o,q=h.k=='d'?h:h.k=='w'?frontOf(h.s):beside(W,h,far);if(!q)continue;
+    const path=route(W,o,q),end=path.length?path[path.length-1]:o;if(!same(end,q))continue;
+    o.path=path;o.base=null;o.face=h.k=='d'?null:h;o.sway=h.k=='o'||h.k=='w'?.3:1.1;o.knock=0;o.look=h.k=='w'&&h.s.shut?4:h.k=='o'&&o.search&&!o.ease?1.4+rnd(W)*1.7:1.1;return true}
+  return false}
+function calm(W,o){
+  if(o.search&&!W.gs.some(g=>g!=o&&(g.search||g.st=='chase')))say(W,'They gave up the hunt, but they are still wary.');
+  o.wary=Math.max(o.wary,o.search?14:o.sus>.3?8:0)*(o.ease?.5:1);o.st='patrol';o.search=false;o.help=null;o.spots=null;o.goal=null;o.face=null;o.sus=Math.min(o.sus,.35);o.path=route(W,o,wp(o,o.ri),true)}
+function callHelp(W,o){ // bring the nearest free warden to the way out you are running for, not to the back of the queue
+  const p=W.p,q=o.goal||p;let h=W.gs.find(g=>g.help===o.id&&g.st=='look');
+  if(!h){if(W.t<W._callT)return;const owls=W.gs.filter(g=>g.kind=='owl');if(owls.filter(g=>g.st=='chase'||g.help!==null).length>=(owls.length>4?3:2))return;
+    h=owls.filter(g=>g!=o&&g.st!='chase'&&!g.search&&g.daze<=0&&dist(g,o)<16).sort((a,b)=>dist(a,q)-dist(b,q))[0];if(!h)return;
+    if(h.st=='patrol'){h.alert=0;sfx(W,'hoo')}h.st='look';h.phone=false;h.sus=Math.max(h.sus,.15);h.spots=null;h.peeked=true;h.cut=null;h.help=o.id;W._callT=W.t+7;say(W,'He called for help. Another warden is coming to cut you off.',6)}
+  const v=Math.hypot(p.vx,p.vz),l=dist(q,o)||1,ux=v>1&&o.lost<.3?p.vx/v:(q.x-o.x)/l,uz=v>1&&o.lost<.3?p.vz/v:(q.z-o.z)/l;let b=null,bs=7;
+  for(const d of W._hide){if(d.k!='d')continue;const r=dist(d,q);if(r<1.5||r>10)continue;const s=r-3*((d.x-q.x)*ux+(d.z-q.z)*uz)/r+.3*dist(d,h);if(s<bs){bs=s;b=d}}
+  if(!b)b=ahead(W,q,ux,uz,4);
+  if(!h.cut||dist(h.cut,b)>1.6){h.cut=b;h.path=route(W,h,b);h.look=2.4;h.base=null;h.face=q;h.sway=.9}}
+// One warden has every ceiling camera on his phone. Now and then he stops and flicks through a few. The red light
+// (live) is on for a second before he really looks. Someone seen running, jumping or stealing gets a visitor.
+const SHOWS=8,camSees=(W,c,p)=>dist(c,p)<SHOWS&&Math.abs(adiff(c.a,facing(c,p)))<.9&&clear(W,p,c,false);
+function phone(W,o,dt,vis){
+  const p=W.p,off=()=>{o.phone=false;o.cam=-1;o.camT=15+pr()*9};const pr=()=>{W._pr=W._pr*16807%2147483647;return W._pr/2147483647};
+  if(!o.phone){if((o.camT-=dt)>0||vis||o.wary>0)return false;o.phone=true;o.shots=3;o.camT=0;o.cam=-1}
+  if(vis){off();return false}
+  if((o.camT-=dt)<=0){if(!o.shots--){off();return false}let n=Math.floor(pr()*W.cctv.length);if(n==o.cam)n=(n+1)%W.cctv.length;o.cam=n;o.camT=3;o.caught=0;ev(W,'cam',{i:n,guard:o.id})}
+  const c=W.cctv[o.cam],busy=W.crack||(W.job&&W.job.step!='photo'&&W.job.step!='sketch')||p.taking>0||p.air>0||p.speed>2.1;
+  if(o.camT<2&&busy&&!p.stall&&!p.pose&&!smoked(W,p)&&camSees(W,c,p)){o.caught+=dt;if(o.caught>.5){
+    const h=W.gs.filter(g=>g!=o&&g.kind=='owl'&&g.st=='patrol').sort((a,b)=>dist(a,p)-dist(b,p))[0]||o;off();sfx(W,'radio');ev(W,'radio',{x:p.x,z:p.z,cam:W.cctv.indexOf(c),guard:h.id});
+    say(W,'Caught on camera: '+c.n+'. A warden is on his way there.');investigate(W,h,p,3);h.wary=Math.max(h.wary,8);h.goal={x:p.x,z:p.z};return h!=o}}
+  return true}
 function guard(W,o,dt){
-  const p=W.p,x0=o.x,z0=o.z,owl=o.kind=='owl';o.speed=0;
-  if(smoked(W,o)&&o.st!='patrol'){o.grab=0;return}
-  const ch=o.st=='chase',d=dist(o,p),level=Math.abs(o.y-floorY(W,p.x,p.z))<.7;
-  const vis=owl&&(!p.pose||ch)&&sees(W,o,p,ch?false:true);
-  if(vis){
-    o.sus=Math.min(1,o.sus+dt/(.5+1.3*Math.min(1,d/o.range))*(p.sneak?.7:1)*(o.ease?.6:1));
-    if(!ch&&o.sus>.4&&(o.st=='patrol'||!o.goal||dist(o.goal,p)>1)){investigate(W,o,p,2.6);o.goal={x:p.x,z:p.z}}
-  }else if(!ch)o.sus=Math.max(0,o.sus-dt*.45);
+  const p=W.p,x0=o.x,z0=o.z,owl=o.kind=='owl';o.speed=0;o.seen+=dt;o.wary=Math.max(0,o.wary-dt);
+  if(o.daze>0){o.daze-=dt;o.grab=0;o.a+=Math.sin(W.t*5)*dt*.8;return}
+  const fog=o.st!='patrol'&&smoked(W,o)?.35:1; // groping about in the smoke
+  const ch=o.st=='chase',d=dist(o,p),level=Math.abs(o.y-floorY(W,p.x,p.z))<.7,shut=p.stall,fooled=(p.pose||!!shut)&&p.cover;
+  const vis=owl&&!fooled&&sees(W,o,p,ch?false:true);let arm=GRAB;
+  const mind=()=>{o.mem={x:p.x,z:p.z,vx:p.vx,vz:p.vz}};
+  if(vis){o.seen=0;mind();
+    o.sus=Math.min(1,o.sus+dt/(.5+1.3*Math.min(1,d/o.range))*(p.sneak&&!p.pose?.7:1)*(o.phone?.4:1)*(o.ease?.6:1)*(o.wary&&!o.search?1.25:1));
+    if(!ch&&o.sus>(o.wary?.3:.4)&&(o.st=='patrol'||!o.goal||dist(o.goal,p)>1)){investigate(W,o,p,2.6);o.goal={x:p.x,z:p.z}}
+  }else if(owl&&!ch&&!p.pose&&p.speed>1.9&&!p.air&&level&&d<1.9*hush(W,.7)&&clear(W,o,p)&&!smoked(W,o)&&!smoked(W,p)){
+    o.sus=Math.max(o.sus,Math.min(.8,o.sus+dt*(o.ease?.6:1.2)));if(o.st=='patrol')investigate(W,o,p,2.6);turn(o,facing(o,p),dt*6) // somebody is running right behind him
+  }else if(!ch&&!o.search)o.sus=Math.max(0,o.sus-dt*(o.st=='look'?.04:o.seen<1.5?0:.14)*(o.ease?1.8:1));
   if(o.st=='look')o.alert+=dt;
-  if(!ch&&vis&&o.sus>=1&&o.alert>.55){o.st='chase';o.lost=0;o.rep=0;o.run=0;W.seen++;sfx(W,'spot');ev(W,'spotted',{x:o.x,z:o.z});say(W,'Spotted! Run, get out of sight, then strike a pose.')}
+  if(o.search){o.hunt-=dt; // a hunter beside a statue looks twice
+    if(fooled&&p.pose&&!o.ease&&d<2&&level&&Math.abs(adiff(o.a,facing(o,p)))<1&&clear(W,o,p)&&!smoked(W,o)&&!smoked(W,p)){
+      if(o.peer<.9&&o.peer+dt>=.9)say(W,'He is staring right at you. Hold still, or get ready to run.');
+      o.peer+=dt*(o.face&&dist(o.face,p)<.8?1:.5);o.sus=Math.max(o.sus,.4+.6*Math.min(1,o.peer/PEER));
+      if(o.peer>=PEER){p.cover=false;o.sus=1;o.grab=-.35;say(W,'He saw you blink. Jump down and run!')}
+    }else o.peer=Math.max(0,o.peer-dt*.5)}
+  if(!ch&&vis&&o.sus>=1&&o.alert>.55){o.st='chase';o.search=o.phone=false;o.spots=null;o.help=null;o.lost=0;o.rep=0;o.guess=false;o.call=W.gs.filter(g=>g.kind=='owl').length<4?4:1.2;W.seen++;sfx(W,'spot');ev(W,'spotted',{x:o.x,z:o.z});
+    say(W,shut?'He knows you are in there. Get out and run!':p.pose?'He knows you are no statue. Jump down and run!':'Spotted! Run, get out of sight, and keep going.')}
+  if(o.st!='chase')o.run=Math.max(0,o.run-dt*.4);
   if(o.st=='chase'){
-    if(vis){o.lost=0;o.goal={x:p.x,z:p.z}}else o.lost+=dt;
-    o.rep-=dt;o.run+=dt;const pace=CHASE*(o.ease?.82:1)*(1-clamp((o.run-2)*.1,0,.32)); // owls get out of breath
-    if(vis&&d<2&&openLine(W,o,p)){turn(o,Math.atan2(p.z-o.z,p.x-o.x),dt*9);const s=Math.min(pace*dt,Math.max(0,d-.3));o.x+=(p.x-o.x)/(d||1)*s;o.z+=(p.z-o.z)/(d||1)*s;o.path=[];o.rep=0}
-    else{if(o.rep<=0&&o.goal){o.path=route(W,o,o.goal);o.rep=.25}walk(W,o,pace,dt)}
-    if(o.lost>1.5){o.st='look';o.look=3;o.sus=.3;o.base=null;o.alert=0;o.goal=null}
+    if(vis){o.lost=0;o.guess=false;o.goal={x:p.x,z:p.z}}
+    else{o.lost+=dt;if(o.lost<.25&&!fooled){mind();o.goal={x:p.x,z:p.z}} // he saw which way you turned
+      else if(!o.guess){o.guess=true;const m=o.mem||p,v=Math.hypot(m.vx||0,m.vz||0);o.goal=v>.5?ahead(W,m,m.vx/v,m.vz/v,2.4):{x:m.x,z:m.z};o.rep=0}}
+    if((o.call-=dt)<=0){o.call=1;callHelp(W,o)}
+    o.rep-=dt;o.run+=dt;const pace=CHASE*fog*(o.ease?.82:1)*(1-clamp((o.run-1.5)*.1,0,.4)); // owls get out of breath
+    if(vis&&!p.pose&&!shut&&d<2&&openLine(W,o,p)){turn(o,facing(o,p),dt*9);const s=Math.min(pace*dt,Math.max(0,d-.3));o.x+=(p.x-o.x)/(d||1)*s;o.z+=(p.z-o.z)/(d||1)*s;o.path=[];o.rep=0}
+    else if(o.goal){let g=o.goal;
+      const by=stand(W,g,o);if(by!=g)g=by; // you are up on a plinth or behind a door: go and stand next to it
+      else if(vis&&d>2.2&&W.gs.some(c=>c!=o&&c.st=='chase'&&dist(c,o)<3&&dist(c,p)<d)){const v=Math.hypot(p.vx,p.vz);if(v>1)g=ahead(W,p,p.vx/v,p.vz/v,2.6)} // the second one heads you off
+      if(o.rep<=0){o.path=route(W,o,g);if(!o.path.length&&same(o,g)&&dist(o,g)>.05)o.path=[{x:g.x,z:g.z}];o.rep=.25}
+      if(walk(W,o,pace,dt)){if(vis){turn(o,facing(o,p),dt*9);arm=.95}else if(o.lost>.4)o.lost=9}}
+    if(o.lost>.6&&W.gs.some(c=>c!=o&&(c.st=='chase'||c.search)&&dist(c,o)<2.5&&dist(c,o.goal)<dist(o,o.goal)))o.lost=9; // no point in two of them looking in one place
+    if(o.lost>4.5){say(W,'They lost sight of you and are searching. Get well away.',5);hunt(W,o,Object.assign({},o.mem||o,{x:o.x,z:o.z}))}
   }else if(o.st=='look'){
-    if(vis&&o.sus>.4&&d<2.5){turn(o,Math.atan2(p.z-o.z,p.x-o.x),dt*5);o.look=2.6;o.base=null} // stop and stare
-    else if(walk(W,o,owl?LOOK:BLOOK,dt)){if(o.base===null)o.base=o.a;o.look-=dt;turn(o,o.base+Math.sin((2.6-o.look)*2.4)*1.1,dt*4);
-      if(o.look<=0){o.st='patrol';o.goal=null;o.path=route(W,o,wp(o,o.ri),true)}}
-  }else if(walk(W,o,o.v,dt)&&o.r.length>1){
-    o.wait-=dt;const n=wp(o,(o.ri+1)%o.r.length);if(o.wait<.5)turn(o,Math.atan2(n.z-o.z,n.x-o.x),dt*3);
-    if(o.wait<=0){o.ri=(o.ri+1)%o.r.length;o.wait=1;o.path=route(W,o,wp(o,o.ri),true)}}
+    if(o.help!==null){const c=W.gs.find(g=>g.id===o.help);if(!c||c.st!='chase')o.help=null}
+    const door=shut&&fooled&&o.face&&o.search&&same(o.face,shut)&&!o.path.length;
+    if(door&&(o.knock+=dt)-dt<=0){ev(W,'knock',{x:shut.x,z:shut.z,guard:o.id});sfx(W,'knock');say(W,W.job?'Knock, knock! Stop drawing and sit very still.':'Knock, knock! Sit very still.')}
+    if(door&&o.knock>2.4){if(W.job&&!o.ease){W.job=null;p.cover=false;p.stall=null;shut.shut=false;o.sus=1;o.grab=-.9;sfx(W,'door');say(W,'He heard the pencil and opened the door. Run!')}
+      else{o.look=0;o.knock=-99;say(W,'He thinks it is taken. That was close.')}}
+    if(vis&&o.sus>.4&&d<2.5){turn(o,facing(o,p),dt*5);o.look=2.6;o.base=null;o.face=p.pose?{x:p.x,z:p.z}:null} // stop and stare
+    else if(walk(W,o,(owl?o.help!==null?2.2:o.search?2.2:LOOK:BLOOK)*fog,dt)){if(o.base===null){o.base=o.face?facing(o,o.face):o.a;o.t0=o.look}
+      o.look-=dt;turn(o,o.base+Math.sin((o.t0-o.look)*2.4)*(o.sway||1.1),dt*4);
+      if(o.look<=0&&!nextSpot(W,o)){
+        if(owl&&!o.search&&!o.peeked&&o.sus>.45&&o.mem){o.peeked=true;o.spots=pick(W,o,o.mem,o.ease?1:2,5)} // he is sure he saw something
+        if(!nextSpot(W,o)){if(o.search&&o.hunt>1.5){o.look=Math.min(2.5,o.hunt);o.base=null;o.face=null;o.sway=1.4;o.hunt=0}else calm(W,o)}}}
+  }else if(W.phoner==o.id&&phone(W,o,dt,vis)){
+  }else if(walk(W,o,o.v*(o.wary?1.1:1),dt)&&o.r.length>1){
+    o.wait-=dt;const n=wp(o,(o.ri+1)%o.r.length);if(o.wait<.5)turn(o,facing(o,n),dt*3);else if(o.wary)o.a+=Math.cos((o.wait-.5)*4.2)*dt*1.4;
+    if(o.wait<=0){o.ri=(o.ri+1)%o.r.length;o.wait=o.wary?2:1;o.path=route(W,o,wp(o,o.ri),true)}}
   o.y=floorY(W,o.x,o.z);o.speed=dt>0?Math.hypot(o.x-x0,o.z-z0)/dt:0;
-  // Being touched is not the end at once: there is a moment to wriggle free.
-  if(d<GRAB&&level&&(!p.pose||o.st=='chase')&&clear(W,o,p)){
-    if(owl&&o.st!='chase'){o.sus=Math.min(1,o.sus+dt/.4);if(o.st=='patrol')investigate(W,o,p,2.6);turn(o,Math.atan2(p.z-o.z,p.x-o.x),dt*6)}
-    else{o.grab+=dt;if(o.grab>.28){W.status='caught';W.job=null;sfx(W,'lose');ev(W,'caught')}}
-  }else o.grab=Math.max(0,o.grab-dt)}
+  // Being touched is not the end at once: there is a moment to wriggle free. A warden's arm reaches the top of a plinth.
+  if(p.pose||shut)arm=1.15;
+  if(d<arm&&level&&(owl?!fooled:!p.pose&&!shut&&p.air<.35)&&clear(W,o,p)){
+    if(owl&&o.st!='chase'){o.sus=Math.min(1,o.sus+dt/.4);if(o.st=='patrol')investigate(W,o,p,2.6);turn(o,facing(o,p),dt*6)}
+    else{o.grab+=dt*(fog<1?.5:1);if(o.grab>.28){W.status='caught';W.job=null;sfx(W,'lose');ev(W,'caught')}}
+  }else o.grab=o.grab<0?Math.min(0,o.grab+dt):Math.max(0,o.grab-dt)}
 
-// ---------- the magpie ----------
+// ---------- the thief ----------
 const ROUND={C:.42,v:.4,s:.4,o:.46,w:.38};
 function push(W,p){ // slide out of whatever we overlap, deepest first
   for(let n=0;n<4;n++){let bd=1e-5,bx=0,bz=0;const tx=Math.floor(p.x),tz=Math.floor(p.z);
@@ -246,52 +353,86 @@ function push(W,p){ // slide out of whatever we overlap, deepest first
     if(bd<=1e-5)break;p.x+=bx;p.z+=bz}}
 function magpie(W,dt,inp){
   const p=W.p;let mx=inp.mx||0,mz=inp.mz||0,m=Math.hypot(mx,mz);if(m>1){mx/=m;mz/=m;m=1}if(m<.12)m=0;
-  p.sneak=!!inp.sneak;p.carry=W.loot.reduce((n,l)=>n+(l.got?1:0),0);
-  if(p.pose){p.poseT+=dt;const o=p.on,k=Math.min(1,dt*14);p.x+=(o.x-p.x)*k;p.z+=(o.z-p.z)*k;p.vx=p.vz=0;if(m>.35&&p.poseT>.3)p.pose=false}
-  if(!p.pose){
+  p.sneak=!!inp.sneak;p.carry=W.van?p.bag.length:W.loot.reduce((n,l)=>n+(l.got?1:0),0);
+  if(p.stall){p.poseT+=dt;const o=p.stall,k=Math.min(1,dt*14);p.x+=(o.x-p.x)*k;p.z+=(o.z-p.z)*k;p.vx=p.vz=p.speed=0;turn(p,Math.atan2(o.dz,o.dx),dt*12);if(m>.35&&p.poseT>.3&&!W.job)leave(W)}
+  if(p.pose){p.poseT+=dt;const o=p.on,k=Math.min(1,dt*14);p.x+=(o.x-p.x)*k;p.z+=(o.z-p.z)*k;p.vx=p.vz=0;if(m>.35&&p.poseT>.3)p.pose=p.cover=false}
+  if(!p.pose&&!p.stall){
     if(m>.35){W.crack=null;W.job=null}
-    const top=(p.sneak?SNEAK:WALK)*(1-p.carry*[.018,.011,.005][lv(W,'bag')]),go=m&&!W.crack&&!W.job,tx=go?mx*top:0,tz=go?mz*top:0,k=1-Math.exp(-dt*(go?16:20));
+    const top=(p.sneak?SNEAK:WALK)*(1-p.carry*(W.van?2:1)*[.018,.011,.005][lv(W,'bag')]),go=m&&!W.crack&&!W.job,tx=go?mx*top:0,tz=go?mz*top:0,k=1-Math.exp(-dt*(go?16:20));
     p.vx+=(tx-p.vx)*k;p.vz+=(tz-p.vz)*k;if(!go&&Math.hypot(p.vx,p.vz)<.05)p.vx=p.vz=0;
     const x0=p.x,z0=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;push(W,p);
     if(dt>0){const rx=(p.x-x0)/dt,rz=(p.z-z0)/dt,r=Math.hypot(rx,rz),v=Math.hypot(p.vx,p.vz);p.speed=Math.min(r,top);if(r<v){p.vx=rx;p.vz=rz}}
     if(go)turn(p,Math.atan2(mz,mx),dt*14);
     if(W.crack||W.job){const l=W.loot[(W.crack||W.job).id];turn(p,Math.atan2(l.z-p.z,l.x-p.x),dt*12)}
-    p.foot+=dt*(p.speed/WALK);if(p.speed>.3&&p.foot>.33){p.foot=0;
-      if(!p.sneak){sfx(W,'step');noise(W,p.x,p.z,FOOT*(at(W,Math.floor(p.x),Math.floor(p.z))==','?.42:1)*(1-.18*lv(W,'claw'))*Math.min(1,.3+.7*p.speed/WALK))}}
+    if(!p.air)p.foot+=dt*(p.speed/WALK);if(!p.air&&p.speed>.3&&p.foot>.33){p.foot=0;
+      if(!p.sneak){sfx(W,'step');noise(W,p.x,p.z,FOOT*hush(W,.42)*Math.min(1,.3+.7*p.speed/WALK))}}
   }else p.speed=0;
+  if(p.vy||p.air){p.air+=p.vy*dt-JG*dt*dt/2;p.vy-=JG*dt;if(p.air<=0){p.air=p.vy=p.foot=0;sfx(W,'land');
+    noise(W,p.x,p.z,(p.sneak||p.pose?1.6:2.5+.5*p.speed/WALK)*hush(W,.6))}}
   if(p.on&&!p.pose&&dist(p,p.on)>ROUND.o+RAD)p.on=null;
   const up=p.on&&dist(p,p.on)<ROUND.o?MH.PLINTH:0;p.lift+=(up-p.lift)*Math.min(1,dt*14);if(Math.abs(p.lift)<.002)p.lift=0;
   p.y=floorY(W,p.x,p.z)+p.lift}
+// Seconds until an ability is ready again: W.cd. Pressing too soon costs nothing. The jump's wait starts on landing.
+const ready=(W,k)=>{if(W.cd[k]>0){ev(W,'notyet',{name:k});return false}W.cd[k]=W.cdMax[k];return true};
+function jump(W){const p=W.p;if(W.status!='play'||p.pose||p.stall||W.crack||W.job||p.air||p.vy||!ready(W,'jump'))return false;p.vy=JV;p.taking=0;sfx(W,'jump');return true}
+// A pose fools the wardens only if none of them saw it begin, is chasing, or had you in sight a moment ago.
+function strike(W,door){const p=W.p;let who=0;
+  for(const o of W.gs){if(o.kind!='owl')continue;const now=sees(W,o,p,o.st!='chase');if(!now&&o.st!='chase'&&!(o.seen<1.5&&o.sus>.12))continue;
+    who=Math.max(who,now?2:1);if(now){o.sus=Math.max(o.sus,.45);if(o.st=='patrol')investigate(W,o,p.on||p,2.6);o.goal={x:p.x,z:p.z}}}
+  if(W.cams.some(c=>!c.cool&&sees(W,c,p)))who=2;
+  p.cover=!who;if(who&&door)say(W,'They saw you go in. That door will not help.');else if(who)say(W,who==2?'They saw you climb up. That statue fools nobody.':'They were right behind you. They will not fall for a statue.')}
+function leave(W){const p=W.p,s=p.stall;if(!s)return;s.shut=false;p.stall=null;p.cover=false;p.on=null;sfx(W,'door')}
 function near(W){
-  const p=W.p;if(p.pose||W.crack||W.job||W.status!='play')return null;let b=null,bs=9;const y=floorY(W,p.x,p.z);
+  const p=W.p;if(p.pose||W.crack||W.job||W.status!='play')return null;let b=null,bs=9;const y=floorY(W,p.x,p.z),full=W.van&&p.bag.length>=W.cap;
+  if(p.stall){const s=p.stall,l=W.photo!==null&&W.loot[W.photo];return l?{type:'sketch',id:l.id,x:s.x,z:s.z,y:s.y,label:'Sketch it'}:{type:'stall',id:W.stalls.indexOf(s),x:s.x,z:s.z,y:s.y,label:'Open the door'}}
+  if(W.van&&dist(W.ex,p)<1.6&&Math.abs(W.ex.y-y)<.7){const o={type:'van',x:W.ex.x,z:W.ex.z,y:W.ex.y};if(p.bag.length)return Object.assign(o,{label:'Throw it in'});if(W.loot.some(l=>l.prize&&l.van))return Object.assign(o,{label:'Drive off'})}
+  for(let i=0;i<W.stalls.length;i++){const s=W.stalls[i];if(!s.shut&&dist(s,p)<.75)return{type:'stall',id:i,x:s.x,z:s.z,y:s.y,label:'Shut the door'}}
   const seek=(o,type,label,range,fx,fz)=>{if(Math.abs(o.y-y)>.7)return;const d=Math.hypot(fx-p.x,fz-p.z);if(d>range)return;
     const s=d-.35*Math.cos(adiff(p.a,Math.atan2(o.z-p.z,o.x-p.x)))+(type=='pose'?.35:0);if(s<bs){bs=s;b={type,x:o.x,z:o.z,y:o.y,label};if(o.id!==undefined)b.id=o.id}};
   for(const l of W.loot)if(l.got){ // an empty frame can still be filled
     if(l.state=='empty'&&MH.games){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5;if((p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,'paint','Hang a copy',1.15,fx,fz)}}
+  else if(needsPhoto(l)){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5,ready=W.sketch&&W.sketch.id==l.id;if((ready||W.photo!==l.id)&&(p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,ready?'cut':'photo',!ready?'Take a photo':full?'Your bag is full':'Swap it',1.15,fx,fz)}
   else{
-    if(l.k=='f'){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5;if((p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,'loot','Take',1.15,fx,fz)}
-    else if(l.k=='S')seek(l,'safe','Crack the safe',1.4,l.x,l.z);else seek(l,'loot','Take',1.3,l.x,l.z)}
+    const Take=full?'Your bag is full':'Take';
+    if(l.k=='f'){const fx=l.x+l.nx*.5,fz=l.z+l.nz*.5;if((p.x-fx)*l.nx+(p.z-fz)*l.nz>0)seek(l,'loot',Take,1.15,fx,fz)}
+    else if(l.k=='S')seek(l,'safe',full?Take:'Crack the safe',1.4,l.x,l.z);else seek(l,'loot',Take,1.3,l.x,l.z)}
   if(W.sw&&W.power)seek(W.sw,'switch','Cut the power',1.3,W.sw.x,W.sw.z);
   for(const o of W.plinths)seek(o,'pose','Pose',1.15,o.x,o.z);
   return b}
-function got(W,l){l.got=true;W.cash+=l.v;W.p.taking=0;W.p.carry++;sfx(W,'take');ev(W,'got',{id:l.id});say(W,l.prize?`${l.n}! That’s the prize. Now find the rope.`:`${l.n}, ${l.v} coins`)}
+// ---------- the van ----------
+// On the big maps nothing counts until it lies in the van: p.bag holds loot ids, W.cap is how many fit.
+const needsPhoto=l=>l.master&&!!MH.games;
+function full(W){if(!W.van||W.p.bag.length<W.cap)return false;say(W,'Your bag is full. Throw it all in the van first.',2);return true}
+function vanAct(W){const p=W.p;
+  if(p.bag.length){const ids=p.bag;let sum=0;p.bag=[];p.carry=0;for(const id of ids){const l=W.loot[id];l.van=true;W.vanN++;sum+=l.v+(l.bonus||0)}W.cash+=sum;
+    sfx(W,'thud');ev(W,'van',{ids,sum});noise(W,p.x,p.z,3,false);const pr=ids.some(id=>W.loot[id].prize);say(W,pr?'The prize is in the van. Drive off, or go back for more.':`In the van: ${sum} coins.`);return}
+  if(W.loot.some(l=>l.prize&&l.van)){W.status='won';sfx(W,'win');ev(W,'won')}}
+function got(W,l){l.got=true;W.p.taking=0;sfx(W,'take');ev(W,'got',{id:l.id});
+  if(W.van){W.p.bag.push(l.id);W.p.carry=W.p.bag.length;say(W,l.prize?`${l.n}! That’s the prize. Now get it to the van.`:`${l.n}. Bag: ${W.p.bag.length} of ${W.cap}`);return}
+  W.cash+=l.v;W.p.carry++;say(W,l.prize?`${l.n}! That’s the prize. Now find the rope.`:`${l.n}, ${l.v} coins`)}
 // ---------- stealing mini-games ----------
 // With MH.games loaded, act() beside a piece sets W.job={id,game,step,seed,ease}. main.js plays that game and reports
 // finishJob(W,score,extra), where a score below 0 is a botched attempt, or cancelJob(W). A painting takes two games:
 // step 'grab' empties the frame, then W.job becomes a new object with step 'copy', which hangs the dummy.
 // Leaving early keeps the painting and leaves the frame empty. Without MH.games, holding to take works as before.
 const gameFor=l=>{const g=MH.games;if(!g||!g.pick||!l||l.k=='S')return null;const k=g.pick(l);return k===undefined?null:k};
-const ease=W=>clamp(.55-W.i*.08+lv(W,'talon')*.2,0,1);
+const rank=W=>W.L.main?3:W.i; // the big maps are open from the start, so their games are of middling difficulty
+const ease=W=>clamp(.55-rank(W)*.08+lv(W,'talon')*.2,0,1);
 const copyJob=(W,l)=>W.job={id:l.id,game:'copycat',step:'copy',seed:l.seed,ease:ease(W)};
 function cancelJob(W){W.job=null}
 function jobNoise(W,r){if(W.job&&r>0)noise(W,W.p.x,W.p.z,Math.min(7,+r),r>2)}
 function finishJob(W,score,extra){
   const j=W.job;if(!j||W.status!='play'||typeof score!='number'||score!==score)return;const l=W.loot[j.id];
-  if(score<0){jobNoise(W,5.5);W.job=null;sfx(W,'miss');say(W,j.step=='copy'?'The copy is ruined, and the frame is still empty.':'It slipped, and everyone heard it.');return}
-  score=Math.min(1,score);if(score<.4)jobNoise(W,3.4);W.job=null;
+  if(score<0){if(j.step!='photo'&&j.step!='sketch')jobNoise(W,5.5);W.job=null;sfx(W,'miss');say(W,j.step=='photo'?'All thumb. Try the photo again.':j.step=='sketch'?'The paper tore. Try again.':j.step=='cut'?'RIP! That was loud. The painting is still up.':j.step=='copy'?'The copy is ruined, and the frame is still empty.':'It slipped, and everyone heard it.');return}
+  score=Math.min(1,score);const x=extra||{},art=x=>({picks:Array.isArray(x.picks)?x.picks.slice(0,5):[],tilt:clamp(+x.tilt||0,-.6,.6)});
+  if(j.step=='photo'){W.job=null;if(l.got)return;W.photo=l.id;W.photoQ=score;sfx(W,'click');ev(W,'photo',{id:l.id,score});say(W,'Got the photo. Now find a bathroom, shut the door and draw it.');return}
+  if(j.step=='sketch'){W.job=null;if(!W.p.stall||W.photo!==l.id)return;W.photo=null;W.sketch=Object.assign({id:l.id,score},art(x));sfx(W,'click');ev(W,'sketch',{id:l.id,score});say(W,score>=.7?'That could fool its own mother. Go and swap it.':score>=.4?'Not bad. From far away. Go and swap it.':'Is that a potato? Oh well. Go and swap it.');return}
+  if(j.step=='cut'){if(l.got||!W.sketch||W.sketch.id!=l.id||full(W)){W.job=null;return}if(score<.4)jobNoise(W,3.4);W.job=null;const s=W.sketch,b=Math.round(l.v*.25*s.score/5)*5;W.sketch=null;
+    l.state='fake';l.fake={score:s.score,picks:s.picks,tilt:s.tilt};l.bonus=b;got(W,l);return}
+  if(score<.4)jobNoise(W,3.4);W.job=null;
   if(j.step=='grab'){if(l.got)return;l.state='empty';got(W,l);copyJob(W,l);return}
   if(j.step=='copy'){if(l.state!='empty')return}else if(l.got)return;
-  const x=extra||{},b=Math.round(l.v*.25*score/5)*5;l.state='fake';l.fake={score,picks:Array.isArray(x.picks)?x.picks.slice(0,5):[],tilt:clamp(+x.tilt||0,-.6,.6)};l.bonus=b;W.cash+=b;
+  const b=Math.round(l.v*.25*score/5)*5;l.state='fake';l.fake=Object.assign({score},art(x));l.bonus=b;if(!W.van||l.van)W.cash+=b;
   if(j.step=='copy'){sfx(W,'click');say(W,score>=.7?'Nobody will spot that copy.':score>=.4?'It will do from a distance.':'It is a terrible copy. Hurry away.')}else got(W,l)}
 // Wardens notice a frame or dummy when it is in their light, once each: they come and look, and never chase because of it.
 function notice(W,o){
@@ -308,45 +449,52 @@ function act(W){
   if(W.status!='play'||W.job)return;const p=W.p,c=W.crack;
   if(c){const l=W.loot[c.id];if(Math.abs(adiff(c.a,c.n))<c.w){c.i++;l.dial=c.i;sfx(W,'click');if(c.i>=3){W.crack=null;got(W,l)}else{c.sp*=-1.12;c.n=c.a+Math.sign(c.sp)*Math.PI*(.6+rnd(W)*.7)}}
     else{sfx(W,'miss');c.i=l.dial=Math.max(0,c.i-1);noise(W,p.x,p.z,3.2,true);say(W,'The dial slipped, and that was loud.',2)}return}
-  if(p.pose){p.pose=false;return}
+  if(p.pose){p.pose=p.cover=false;return}
   const n=near(W);if(!n)return;
+  if((n.type=='loot'||n.type=='safe'||n.type=='cut')&&full(W))return;
+  if(n.type=='van')return vanAct(W);
+  if(n.type=='stall'){if(p.stall)return leave(W);const s=W.stalls[n.id];p.stall=s;p.on=null;strike(W,true);s.shut=true;p.poseT=0;p.vx=p.vz=0;sfx(W,'door');ev(W,'stall',{i:n.id});return}
+  const job=(game,step,more)=>{const l=W.loot[n.id];W.job=Object.assign({id:l.id,game,step,seed:l.seed,ease:ease(W)},more)};
+  if(n.type=='photo')return job('snap','photo');if(n.type=='sketch')return job('sketch','sketch',{photo:W.photoQ});if(n.type=='cut')return job('cut','cut',{picks:W.sketch.picks});
   if(n.type=='paint')copyJob(W,W.loot[n.id]);
   if(n.type=='loot'){const l=W.loot[n.id],game=gameFor(l);if(game!==null)W.job={id:l.id,game,step:l.k=='f'?'grab':'take',seed:l.seed,ease:ease(W)}}
-  if(n.type=='safe')W.crack={id:n.id,a:0,n:2.4,w:.3+lv(W,'talon')*.09,i:W.loot[n.id].dial||0,sp:2.4+W.i*.1}; // finished notches are remembered
+  if(n.type=='safe')W.crack={id:n.id,a:0,n:2.4,w:.3+lv(W,'talon')*.09,i:W.loot[n.id].dial||0,sp:2.4+rank(W)*.1}; // finished notches are remembered
   if(n.type=='switch'){W.power=false;sfx(W,'click');sfx(W,'beam');say(W,'The steady beam is down.');beams(W)}
-  if(n.type=='pose'){p.on=W.plinths.find(o=>o.x==n.x&&o.z==n.z);p.pose=true;p.poseT=0;sfx(W,'click')}}
-function toss(W,yaw){const p=W.p;if(W.status!='play'||!W.throwN||p.pose||W.crack||W.job)return;
+  if(n.type=='pose'){p.on=W.plinths.find(o=>o.x==n.x&&o.z==n.z);strike(W);p.pose=true;p.poseT=0;sfx(W,'click')}}
+function toss(W,yaw){const p=W.p;if(W.status!='play'||!W.throwN||p.pose||p.stall||W.crack||W.job||!ready(W,'toss'))return;
   const a=yaw===undefined||yaw===null?p.a:yaw;let x=p.x,z=p.z;for(let d=0;d<5.2;d+=.1){const nx=p.x+Math.cos(a)*d,nz=p.z+Math.sin(a)*d;if(solid(W,Math.floor(nx),Math.floor(nz)))break;x=nx;z=nz}
   W.throwN--;W.thrown.push({x:p.x,z:p.z,y:p.y+.7,t:0,x0:p.x,z0:p.z,y0:p.y+.7,x1:x,z1:z,y1:floorY(W,x,z)+.08})}
-function smoke(W){const p=W.p;if(W.status!='play'||!W.smokeN)return;W.smokeN--;W.clouds.push({x:p.x,z:p.z,y:floorY(W,p.x,p.z),t:4.5});sfx(W,'puff');
-  for(const o of W.gs)if(o.st=='chase'&&dist(o,p)<6){o.st='look';o.path=[];o.look=3;o.sus=0;o.base=null;o.goal=null;o.alert=0}}
+function smoke(W){const p=W.p;if(W.status!='play'||!W.smokeN||!ready(W,'smoke'))return;W.smokeN--;W.clouds.push({x:p.x,z:p.z,y:floorY(W,p.x,p.z),t:4.5});sfx(W,'puff');
+  let n=0;for(const o of W.gs)if(o.st!='patrol'&&dist(o,p)<6){o.daze=o.st=='chase'?1.6:.8;o.grab=0;if(o.st=='chase'){n++;hunt(W,o,{x:p.x,z:p.z})}}
+  if(n)say(W,'They cannot see through the smoke. Go, they will search here first.')}
 
 // ---------- one tick ----------
 function tick(W,dt,inp){
-  const p=W.p;W.t+=dt;beams(W);magpie(W,dt,inp);
+  const p=W.p;W.t+=dt;for(const k in W.cd)if(W.cd[k]>0&&!(k=='jump'&&(p.air||p.vy)))W.cd[k]=Math.max(0,W.cd[k]-dt);beams(W);magpie(W,dt,inp);
   const n=inp.hold&&!p.pose&&!W.crack&&!W.job?near(W):null;
-  if(n&&n.type=='loot'&&gameFor(W.loot[n.id])===null){if(p._tid!==n.id){p._tid=n.id;p.taking=0}p.taking+=dt/(.85-.2*lv(W,'talon'));if(p.taking>=1)got(W,W.loot[n.id])}else p.taking=Math.max(0,p.taking-dt*4);
+  if(n&&n.type=='loot'&&gameFor(W.loot[n.id])===null){if(p._tid!==n.id){p._tid=n.id;p.taking=0}p.taking+=dt/(.85-.2*lv(W,'talon'));if(p.taking>=1){if(full(W))p.taking=0;else got(W,W.loot[n.id])}}else p.taking=Math.max(0,p.taking-dt*4);
   if(W.crack)W.crack.a+=W.crack.sp*dt;
   if(W.keyAt&&!W.key&&dist(W.keyAt,p)<.75&&Math.abs(W.keyAt.y-p.y)<.7){W.key=true;sfx(W,'key');say(W,'You have the key. Which door does it fit?')}
   if(!W._open)for(const d of W.doors)if(dist(d,p)<1.35&&Math.abs(d.y-p.y)<.7){if(W.key){W._open=true;W.doors.forEach(e=>e.open=true);sfx(W,'door');say(W,'The door is open.');break}else{say(W,'Locked. There is a key somewhere.',4);break}}
   W._nt=(W._nt||0)+dt;const look=W._nt>=.1;if(look)W._nt-=.1;
   for(const o of W.gs){if(look&&o.kind=='owl')notice(W,o);guard(W,o,dt);if(W.status!='play')return}
   for(const c of W.cams){c.a=c.a0+Math.sin(W.t*.7)*.75;c.cool=Math.max(0,c.cool-dt);
-    if(!c.cool&&!p.pose&&sees(W,c,p)){c.sus+=dt/1.1;if(c.sus>=1){c.cool=5;c.sus=0;alarm(W,'The mechanical eye saw you. Wardens are coming.')}}else c.sus=Math.max(0,c.sus-dt)}
-  for(const l of W.las){l.cool-=dt;if(!l.on||l.cool>0||Math.abs(l.y-p.y)>.9)continue;
+    if(!c.cool&&!(p.pose&&p.cover)&&sees(W,c,p)){c.sus+=dt/1.1;if(c.sus>=1){c.cool=5;c.sus=0;alarm(W,'The mechanical eye saw you. Wardens are coming.')}}else c.sus=Math.max(0,c.sus-dt)}
+  for(const l of W.las){l.cool-=dt;if(!l.on||l.cool>0||p.air>.4||Math.abs(l.y-p.y)>.9)continue;
     const vx=l.x2-l.x1,vz=l.z2-l.z1,k=clamp(((p.x-l.x1)*vx+(p.z-l.z1)*vz)/(vx*vx+vz*vz),0,1);
     if(Math.hypot(l.x1+vx*k-p.x,l.z1+vz*k-p.z)<.22){l.cool=2.5;sfx(W,'beam');alarm(W,'You broke a beam. Wardens are coming.')}}
   for(const q of W.thrown){q.t=Math.min(1,q.t+dt/.5);q.x=q.x0+(q.x1-q.x0)*q.t;q.z=q.z0+(q.z1-q.z0)*q.t;q.y=q.y0+(q.y1-q.y0)*q.t+Math.sin(q.t*Math.PI)*.9;if(q.t>=1){sfx(W,'clink');noise(W,q.x1,q.z1,6.5,true)}}
   if(W.thrown.length)W.thrown=W.thrown.filter(q=>q.t<1);
   for(const r of W.rings)r.t+=dt*1.8;if(W.rings.length)W.rings=W.rings.filter(r=>r.t<1);
   for(const c of W.clouds)c.t-=dt;if(W.clouds.length)W.clouds=W.clouds.filter(c=>c.t>0);
-  if(dist(W.ex,p)<.85&&Math.abs(W.ex.y-p.y)<.7){if(W.loot.find(l=>l.prize).got){W.status='won';sfx(W,'win');ev(W,'won')}else say(W,'Not without the prize: '+W.L.prize+'.',5)}}
+  if(W.cctv.length){const o=W.gs.find(g=>g.id===W.phoner);for(let i=0;i<W.cctv.length;i++)W.cctv[i].live=!!(o&&o.phone&&o.cam==i)}
+  if(!W.van&&dist(W.ex,p)<.85&&Math.abs(W.ex.y-p.y)<.7){if(W.loot.find(l=>l.prize).got){W.status='won';sfx(W,'win');ev(W,'won')}else say(W,'Not without the prize: '+W.L.prize+'.',5)}}
 const NONE={mx:0,mz:0,sneak:false,hold:false};
 function step(W,dt,inp){dt=clamp(dt||0,0,.1);const n=Math.max(1,Math.ceil(dt/.034));for(let i=0;i<n&&W.status=='play';i++)tick(W,dt/n,inp||NONE)}
-function result(W){const taken=W.loot.filter(l=>l.got).length,total=W.loot.length,unseen=!W.seen,fast=W.t<W.L.par;
+function result(W){const taken=W.loot.filter(l=>W.van?l.van:l.got).length,total=W.loot.length,unseen=!W.seen,fast=W.t<W.L.par;
   return{stars:1+(taken==total?1:0)+(unseen?1:0),cash:W.cash,taken,total,unseen,fast,sum:W.cash+(unseen?150:0)+(fast?100:0)}}
-MH.core={create,step,act,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,
+MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,
   // extras for tests
   route,sees,walkable,adiff,clear,push, // clear(W,a,b,false) ignores floor levels, push(W,p) slides p out of walls
-  K:{WALK,SNEAK,RAD,FOOT,BEAM,BEAMON,GRAB}};
+  K:{WALK,SNEAK,RAD,FOOT,BEAM,BEAMON,GRAB,PEER,JV,JG}};
 })();
