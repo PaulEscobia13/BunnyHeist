@@ -52,6 +52,7 @@ const TWEAK={6:{day:{2:[0,-4],3:[0,4],4:[1,0],8:[0,3]},night:{2:[0,-4],3:[-1,4],
 // A small round is a shorter one, by number of players: with two of you, five minutes are plenty.
 const LEN={2:300,3:360};
 const SOLO={6:{day:{n:4,len:360,crowd:19,bal:[14,64,40,28,1.8]},night:{n:4,len:360,crowd:19,bal:[13,64,40,28,1.8]}},7:{day:{n:4,len:360,crowd:19,bal:[13,64,40,28,1.8]},night:{n:4,len:360,crowd:19,bal:[12,70,40,28,1.8]}}};
+const maxGuards=n=>n>3?2:1; // when a room chooses its roles
 // The table for a team of any size: somebody may leave.
 const table=(big,ns,nt)=>{const T=(big?BIG:BAL)[ns],k=Object.keys(T).map(Number),m=clamp(nt,Math.min(...k),Math.max(...k)),b=(T[m]||T[k[0]]).slice();b[0]*=1+(nt-m)*(nt>m?.12:1/m);return b};
 // Extra places on each level (the big ones bring their own): two drop baskets, and the lock-up for levels without a jail.
@@ -108,9 +109,9 @@ function create(o){
   const list=[],ids=new Set();for(const p of Array.isArray(o.players)?o.players.slice(0,8):[]){if(!p||p.pid===undefined||p.pid===null||ids.has(String(p.pid)))continue;ids.add(String(p.pid));list.push(p)}
   const alone=o.solo===true&&SOLO[G.level]?SOLO[G.level][G.time]:null,want=alone?alone.n:num(o.fill)?clamp(Math.floor(o.fill),2,8):o.solo===true?5:0,free=shuffle(G,NAMES.slice());
   for(let i=1;list.length<want;i++)if(!ids.has('bot'+i))list.push({pid:'bot'+i,name:free.pop(),bot:true,want:'any'});
-  const n=list.length,ns=n>5?2:1;
+  const n=list.length,ns=num(o.guards)&&n>1?clamp(Math.floor(o.guards),1,maxGuards(n)):n>5?2:1;
   const role=new Map(),left=()=>list.filter(p=>!role.has(p));
-  // roles are drawn at random; nobody chooses. (want is for the tests: the server never passes it on.)
+  // drawn at random, unless the room chooses its roles: then the server passes on who wants what, and how many Sergeants that makes
   const sg=[...left().filter(p=>p.want=='sergeant'),...shuffle(G,left().filter(p=>p.want!='sergeant'&&p.want!='thief')),...left().filter(p=>p.want=='thief')];
   for(const p of sg){if([...role.values()].filter(r=>r=='sergeant').length>=ns)break;if(!role.has(p))role.set(p,'sergeant')}
   G.len=G.left=alone?alone.len:big&&LEN[n]||roundOf(G.level);
@@ -120,7 +121,8 @@ function create(o){
   G.players.forEach((p,i)=>{p.i=i;p.key=p.role=='sergeant'});
   const th=G.players.filter(p=>p.role=='thief'),bal=alone?alone.bal:table(big,ns,th.length);
   const tw=big&&!alone&&TWEAK[G.level][G.time][n]||[0,0];
-  G.quota=num(o.quota)?o.quota:Math.min(bal[0]+(big?tw[0]:bal[0]<9?0:{1:n>5?-1:0,4:1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
+  if(big&&num(o.guards))bal[0]*=ns==1&&th.length>4?1.11:ns==2&&th.length<4?.86:1; // teams that only a room that chooses its roles can have
+  G.quota=num(o.quota)?o.quota:Math.min(Math.round(bal[0])+(big?tw[0]:bal[0]<9?0:{1:n>5?-1:0,4:1,5:1}[G.level]||0),G.loot.reduce((n,l)=>n+l.worth,0)-1); // cramped and roomy buildings differ
   [G.dry,G.bank,G.shut,G.peer]=num(o.dry)?[o.dry,o.bank||35,o.shut||15,o.peer||2]:bal.slice(1);G.dry+=tw[1]; // after a theft your paws are covered in paint, and the whole team shares one towel
   if(th.length==1)th[0].pins=G.jail?0:1; // nobody can let a lone thief out
   const looks=shuffle(G,Array.from({length:LOOKN},(_,i)=>[i%WHO.length,(i/WHO.length)|0]));let li=0;
@@ -757,5 +759,5 @@ function apply(view,s){
     stashed:m.quota?m.quota[0]:0,quota:m.quota?m.quota[1]:0,carry:m.c&&m.c.length?m.c[0]:null,bag:m.c||[],photo:m.ph===undefined?null:m.ph,sketch:m.sk?sketchOf(view,m.sk):null,stall:m.sa===undefined?null:m.sa,desk:!!m.dk,queue:m.qu===undefined?null:m.qu,phone:m.cam===undefined?null:m.cam,heat:(m.heat||0)/100,pins:m.pins||0,wet:m.wet||0,study:(m.sd||0)/100,rope:!!m.rope,states:m.s||'',team:(m.team||[]).map(q=>({pid:q[0],eid:q[1],state:['free','locked','out','prison'][q[2]]})),
     whistles:m.w||0,checks:m.ck||'',clues:(m.cl||[]).map(c=>({kind:c[0],value:c[0]=='who'?WHO[c[1]]:c[1]})),trails:(m.tr||[]).map(t=>{const o=[];for(let i=0;i<t.length;i+=2)o.push({x:t[i]/10,z:t[i+1]/10});return o})};
   view.events=m.ev.filter(q=>q.n>view.en);if(view.events.length)view.en=view.events[view.events.length-1].n;view.events=view.events.map(({num,...q})=>num===undefined?q:{...q,n:num});return view}
-MH.party={create,step,over,results,JAIL,setBot,away,leave,LEN,input,action,near,hall,camSees,viewFor,common,snapshot,apply,move,leap,fall,picks,places,roundOf,inStall,SOLO,MAPS,STROLL,ROUND,WHO,HUES,BAL,BIG,TWEAK,CROWD,CROWDS,STATES:STN,TUNE:S};
+MH.party={maxGuards,create,step,over,results,JAIL,setBot,away,leave,LEN,input,action,near,hall,camSees,viewFor,common,snapshot,apply,move,leap,fall,picks,places,roundOf,inStall,SOLO,MAPS,STROLL,ROUND,WHO,HUES,BAL,BIG,TWEAK,CROWD,CROWDS,STATES:STN,TUNE:S};
 })();

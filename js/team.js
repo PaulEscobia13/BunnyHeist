@@ -41,15 +41,16 @@ ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
 <div class="row"><button data-m="create" class="${code?'':'go'}" ${busy?'disabled':''}>Make a room</button><button data-m="quick" ${busy?'disabled':''}>Play with anyone</button><button data-m="close">Back</button></div>`;
 // The room is built once and then only touched where something changed: no blink, no lost tap, focus and scroll stay.
 let errT=0,errWas='',wish={},rm=null; // wish: what you just tapped, shown at once until the server says the same (or has had time enough)
-const mineNow=m=>{const t=performance.now();for(const k of ['name','ready'])if(wish[k]&&(wish[k].v===m[k]||t-wish[k].t>4000))delete wish[k];return{name:wish.name?wish.name.v:m.name,ready:wish.ready?wish.ready.v:m.ready}};
+const mineNow=m=>{const t=performance.now();for(const k of ['name','ready','want'])if(wish[k]&&(wish[k].v===(k==='want'?m[k]||null:m[k])||t-wish[k].t>4000))delete wish[k];return{name:wish.name?wish.name.v:m.name,ready:wish.ready?wish.ready.v:m.ready,want:(wish.want?wish.want.v:m.want)||null}};
 const put=(e,t)=>{if(e.textContent!==t)e.textContent=t},flag=(e,k,v)=>{v=String(v);if(e.getAttribute(k)!==v)e.setAttribute(k,v)},veil=(e,v)=>{if(e.hidden!==v)e.hidden=v};
-const split=n=>{const s=n>5?2:1,t=n-s;return`${n} players: ${s} ${s===1?'Sergeant':'Sergeants'}, ${t} ${t===1?'thief':'thieves'}.`};
+const split=n=>{const s=n>5?2:1,t=n-s;return`${n} players: ${s} ${s===1?'guard':'guards'}, ${t} ${t===1?'thief':'thieves'}.`};
+const JOB={thief:['ears','Thief'],sergeant:['guard','Guard']};
 const PAW=['#ff7d6b','#2fd0c4','#ffc94d','#7fa8f0','#c78bea','#8fd36b','#ff9fc4','#e79a55'],SEATS=8;
 function buildRoom(){editing=false;
   const ui=K.stage(`<div class="rm" role="region" aria-labelledby="dt"><header><h2 id="dt"></h2><div class="code"><small>Room code</small><b></b></div><button data-m="share"></button></header>
 <div class="mid"><p class="err" role="alert" hidden></p><ul class="who" aria-label="Players"></ul></div>
-<footer><p class="now" aria-live="polite"><span></span><b id="tmLeft"></b></p><div class="row"><button data-m="ready" class="go"></button><button data-m="share" class="go" hidden></button><button data-m="leave">Leave room</button>${K.fullBtn()}</div><p class="lot"></p></footer></div>`),q=s=>ui.querySelector(s);
-  rm={ui,box:q('.rm'),title:q('h2'),code:q('.code b'),share:q('header button'),call:q('.go[data-m=share]'),err:q('.err'),who:q('.who'),now:q('.now span'),left:q('#tmLeft'),ready:q('[data-m=ready]'),lot:q('.lot'),rows:new Map(),free:[]};
+<footer><div class="roles"><div class="dn mode" role="group" aria-label="Roles"><button data-m="random">Random roles</button><button data-m="choose">Choose roles</button></div><div class="mine" role="group" aria-label="Your role" hidden><span>I want to be</span>${Object.entries(JOB).map(([k,[i,t]])=>`<button data-m="want" data-v="${k}">${ic(i)}<span>${t}</span></button>`).join('')}</div></div><p class="now" aria-live="polite"><span></span><b id="tmLeft"></b></p><div class="row"><button data-m="ready" class="go"></button><button data-m="share" class="go" hidden></button><button data-m="leave">Leave room</button>${K.fullBtn()}</div><p class="lot"></p></footer></div>`),q=s=>ui.querySelector(s);
+  rm={ui,box:q('.rm'),title:q('h2'),code:q('.code b'),share:q('header button'),call:q('.go[data-m=share]'),err:q('.err'),who:q('.who'),now:q('.now span'),left:q('#tmLeft'),ready:q('[data-m=ready]'),lot:q('.lot'),mode:q('.mode'),mine:q('.mine'),rows:new Map(),free:[]};
   for(let i=0;i<SEATS;i++){const li=document.createElement('li');li.className='free';li.innerHTML=`<i class="paw">${ic('act')}</i><b>Free</b>`;rm.free.push(li);rm.who.append(li)}}
 // Your own name: tap it and it turns into a box, right there. Messages about the others never touch the box.
 let editing=false;
@@ -68,13 +69,20 @@ function drawRoom(){const r=N.room,m=me();if(!r||!m)return;if(err!==errWas){errW
   r.players.forEach((p,i)=>{let li=rm.rows.get(p.pid);const own=p.pid===N.me,ready=own?my.ready:p.ready,no=Math.max(0,(parseInt(p.pid.slice(1))||1)-1);
     if(!li){li=document.createElement('li');li.innerHTML=`<i class="paw" style="background:${PAW[no%PAW.length]}">${ic('act')}</i>${own?`<button class="nm" data-m="rename"><span></span>${ic('pencil')}</button>`:'<b></b>'}<small></small>`;if(own)li.classList.add('own');rm.rows.set(p.pid,li)}
     if(rm.who.children[i]!==li)rm.who.insertBefore(li,rm.who.children[i]||null);
+    const want=r.pick?own?my.want:p.want||null:null,face=want?JOB[want][0]:'act';if(li.dataset.i!==face){li.dataset.i=face;li.firstChild.innerHTML=ic(face)}
     if(li.classList.contains('on')!==!!ready)li.classList.toggle('on',!!ready);
     if(own){const b=li.children[1];put(b.firstChild,my.name);flag(b,'aria-label',`Your name is ${my.name}. Change it`)}else put(li.children[1],p.name);
-    if(!li.classList.contains('bad'))put(li.lastChild,own?ready?'You: ready':'You: not ready':!p.on?'Away':p.playing?'Playing':ready?'Ready':'Getting ready')});
+    if(!li.classList.contains('bad'))put(li.lastChild,!own&&!p.on?'Away':!own&&p.playing?'Playing':r.pick?(want?JOB[want][1]:'Any role')+(ready?', ready':''):own?ready?'You: ready':'You: not ready':ready?'Ready':'Getting ready')});
+  drawRoles(r,my,lonely);
   rm.free.forEach((li,i)=>veil(li,i>=Math.max(0,(r.max||SEATS)-n)));
-  const count=startsAt&&!lonely&&r.state!=='play';put(rm.now,r.state==='play'?'A round is running. You join the next one.':lonely?r.pub?'Waiting for one more bunny to join.':'You need one more bunny. Share the code!':count?'Doors open in ':my.ready?'Waiting for everyone to be ready.':'The round starts when everyone is ready.');if(!count)put(rm.left,'');
+  const count=startsAt&&!lonely&&r.state!=='play';put(rm.now,r.state==='play'?'A round is running. You join the next one.':lonely?r.pub?'Waiting for one more bunny to join.':'You need one more bunny. Share the code!':r.lack&&r.pick?r.lack==='thief'?'Somebody has to be a thief.':'Somebody has to be the guard.':count?'Doors open in ':my.ready?'Waiting for everyone to be ready.':'Starts when everyone is ready.');if(!count)put(rm.left,'');
   put(rm.ready,my.ready?'Not ready yet':'I am ready');const had=document.activeElement===rm.ready||document.activeElement===rm.call;veil(rm.ready,lonely);veil(rm.call,!lonely);veil(rm.share,lonely);if(fresh||had)(lonely?rm.call:rm.ready).focus({preventScroll:true}); // alone, the thing to do is to share
-  put(rm.lot,(lonely?'':split(n)+' ')+'You get a random disguise and role.');tick1()}
+  put(rm.lot,r.pick?'No wish? Then you get what is left. Disguises are random.':(lonely?'':split(n)+' ')+'You get a random disguise and role.');tick1()}
+// Random roles or chosen ones: whoever has been in the room longest switches, everybody picks for themselves
+function drawRoles(r,my){const boss=r.host===N.me&&!r.pub&&r.state==='lobby';veil(rm.mode,!boss||r.pick===undefined);veil(rm.mine,!r.pick);if(rm.box.classList.contains('pick')!==!!r.pick)rm.box.classList.toggle('pick',!!r.pick);
+  for(const b of rm.mode.children)flag(b,'aria-pressed',(b.dataset.m==='choose')===!!r.pick);
+  const taken=r.players.filter(p=>p.pid!==N.me&&p.want==='sergeant').length>=(r.guards||1);
+  for(const b of rm.mine.querySelectorAll('button')){const k=b.dataset.v,full=k==='sergeant'&&taken&&my.want!==k;flag(b,'aria-pressed',my.want===k);if(b.disabled!==full)b.disabled=full;put(b.lastChild,full?'Guard taken':JOB[k][1])}}
 function tick1(){const e=screen==='room'&&startsAt&&rm&&rm.now.textContent.startsWith('Doors')&&document.getElementById('tmLeft');if(e){const s=String(Math.max(0,Math.ceil((startsAt-performance.now())/1000)));if(e.textContent!==s)e.textContent=s}} // only the number changes, so a tap is never lost
 
 const resTitle=()=>!res?'The round is over':res.winner==='thieves'?'The thieves got away':'The Sergeants kept the art';
@@ -101,11 +109,13 @@ async function go(kind){if(busy)return;const n=clean(name);if(!n)return missing(
 function share(){const url=location.origin+location.pathname+'?room='+N.code,done=()=>{note='Copied';draw();setTimeout(()=>{note='';if(screen==='room')draw()},1800)};
   if(navigator.share&&K.touch)navigator.share({title:'BunnyHeist',text:'Join my room: '+N.code,url}).catch(()=>{});
   else if(navigator.clipboard)navigator.clipboard.writeText(url).then(done,()=>{err='Copying was blocked. Tell your friends the code instead.';draw()});else{err='Tell your friends the code: '+N.code;draw()}}
-function click(m){err=m==='share'?err:'';
+function click(m,b){err=m==='share'?err:'';
   if(m==='open')open();else if(m==='close'){close();H.menu()}else if(m==='create'||m==='quick'||m==='join')go(m);
   else if(m==='share')share();else if(m==='rename')rename();
   else if(m==='ready'){const p=me();if(p){H.fill();const v=!mineNow(p).ready;wish.ready={v,t:performance.now()};N.ready(v);draw()}}
   else if(m==='room'){H.menu();screen='room';drawn='';draw()}
+  else if(m==='random'||m==='choose')N.set({pick:m==='choose'});
+  else if(m==='want'){const p=me(),k=b&&b.dataset.v;if(p&&JOB[k]){const v=mineNow(p).want===k?null:k;wish.want={v,t:performance.now()};N.set({role:v});MH.audio.play('pop');draw()}}
   else if(m==='leave'){close();N.leave();H.menu()}
   else if(m==='resume')H.resume();else if(m==='again')H.start(level);else if(m==='home'){close();N.leave();H.menu()}}
 function start(i,time){close();level=i;when=time;if(!N.solo({level:i,time,who:H.who(),name:name.trim()||'Bunny',role:'sergeant'}))return H.menu();N.pause(false)}

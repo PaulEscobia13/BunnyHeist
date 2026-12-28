@@ -244,7 +244,7 @@ const net=MH.net={state:'off',local:false,code:null,me:null,ping:0,room:null,
   run(s){const q=round;if(q&&q.G&&s>0){q.acc+=s;turns(q)}},
   resume(){if(net.local)endSolo();token=saved();if(!token)return Promise.resolve(false);if(ws&&ws.readyState===1){raw({t:'resume',token});return Promise.resolve(true)}return connect()},
   ready:b=>{raw({t:'ready',b:!!b})},
-  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name} in the lobby, or while you wait for a running round to end
+  set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name}, {role:'thief'|'sergeant'|null}, {pick:bool} (the first one in a room of friends only) in the lobby, or while you wait for a running round to end
   leave(){if(net.local)return endSolo();raw({t:'leave'});hangUp()},
   send(i){const q=round;if(!q||!i)return;let mx=+i.mx||0,mz=+i.mz||0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}q.inp={mx,mz,a:isN(i.a)?clamp(adiff(0,i.a),-4,4):0,sneak:!!i.sneak};pump()},
   action(a){if(!round||!a)return 0;

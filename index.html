@@ -245,6 +245,8 @@ body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) an
 .rm .nm::after{content:"";position:absolute;inset:0;border-radius:11px}.rm .nm:hover::after{background:#ffffff59}.rm .nm:focus-visible{outline:0}.rm .nm:focus-visible::after{outline:4px solid #fff;outline-offset:3px}.rm .nm .ic{position:absolute;right:6px;top:6px;width:24px;height:24px}
 .rm .who li b,.rm .nm span{font:800 16px/1.12 Figtree,system-ui,sans-serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere}.rm .who li.free b{display:block}
 .who li.ed{grid-template-columns:1fr!important}.who li.ed .paw{display:none}.who li.ed input{font:800 16px/1.2 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:10px;padding:4px 8px;height:38px;width:100%;user-select:text;-webkit-user-select:text}.who li.ed input:focus-visible{outline:3px solid var(--coral);outline-offset:0}.who li.bad small{color:#a8122b;font-weight:800}
+.roles{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 16px}.roles:not(:has(>:not([hidden]))),.roles [hidden]{display:none}.roles .dn button,.mine button{min-height:44px;font-size:16px}.mine{display:flex;align-items:center;gap:8px;font-weight:800}
+.mine button{display:flex;align-items:center;gap:6px;padding:4px 14px 4px 10px;border-radius:14px}.mine .ic{width:24px;height:24px}.mine button[aria-pressed=true]{background:var(--mint);box-shadow:inset 0 0 0 2.5px var(--ink)}
 .rm footer{flex:none;display:grid;justify-items:center;text-align:center;gap:10px}.rm .now{font-weight:800;min-height:1.4em}.rm .now b{font:400 22px/1 var(--fun)}.rm .row{justify-content:center}.rm .row .go{font-size:26px;min-height:58px;border-width:4px;border-radius:20px}.rm .lot{font-size:15px;color:#54232f}
 
 /* ---------- fitting every screen ---------- */
@@ -309,6 +311,7 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 @media(max-height:499px) and (max-width:620px) and (orientation:landscape){.rm .row button{padding-inline:6px;font-size:13px}.rm .row .go{font-size:15px}.rm .now{font-size:14px}}
 @media(max-height:660px) and (orientation:portrait){#ui.stage{padding:8px 10px 16px}.rm{gap:7px;padding:8px 10px;border-width:4px;border-radius:22px}.rm .who li{min-height:46px}.rm .row{gap:6px}.rm .row button{padding-inline:9px;font-size:14px;min-height:44px}.rm .row .go{font-size:19px;min-height:46px}.rm .now{font-size:14px;min-height:0;line-height:1.2}.rm .lot{font-size:13px;line-height:1.2}}
 @media(max-height:520px) and (orientation:portrait),(max-width:300px){.rm .lot,.rm h2{display:none}.rm header{grid-template-columns:auto auto}.rm .code{grid-column:1;grid-row:1}.rm .code b{font-size:26px;padding:2px 6px 4px 10px;letter-spacing:.06em}}@media(max-width:300px){.rm .code b{font-size:20px;letter-spacing:.02em}.rm header button{padding-inline:7px;font-size:14px}}
+@media(max-width:480px),(max-height:499px){.roles{gap:6px 10px}.roles .dn button,.mine button{min-height:40px;font-size:15px;padding-block:2px}.roles .dn button{padding-inline:10px}.mine{gap:6px;font-size:14px}.mine button{padding:2px 10px 2px 7px}.mine .ic{width:20px;height:20px}}@media(max-height:499px){.roles .dn,.mine button{border-width:3px}.mine>span{display:none}.roles .dn button,.mine button{min-height:36px}}@media(max-height:700px){.rm.pick .lot{display:none}}
 /* small and upright, with all the buttons: smaller museums, no small icons */
 @media(max-width:340px),(max-height:600px) and (max-width:480px){.dn.rl .ic{display:none}.dn.rl button{padding-inline:6px}.maps .pic{height:62px;object-fit:cover}.foot{gap:8px}}
 @media(max-height:500px) and (orientation:portrait){.maps .pic{height:32px}}
@@ -349,20 +352,20 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('load').remove();document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=6b9ed1b0"></script>
-<script src="js/maps.js?v=6b9ed1b0"></script>
-<script src="js/core.js?v=6b9ed1b0"></script>
-<script src="js/party.js?v=6b9ed1b0"></script><script src="js/replay.js?v=6b9ed1b0"></script>
-<script src="js/fun.js?v=6b9ed1b0"></script>
+<script src="js/art.js?v=9cb767a1"></script>
+<script src="js/maps.js?v=9cb767a1"></script>
+<script src="js/core.js?v=9cb767a1"></script>
+<script src="js/party.js?v=9cb767a1"></script><script src="js/replay.js?v=9cb767a1"></script>
+<script src="js/fun.js?v=9cb767a1"></script>
 <script>document.querySelector("#load b").textContent=MH.fun?.line("loading",Date.now()%997)||"Ironing the ears..."</script>
-<script src="js/minigames.js?v=6b9ed1b0"></script>
-<script src="js/world.js?v=6b9ed1b0"></script>
-<script src="js/actors.js?v=6b9ed1b0"></script>
-<script src="js/audio.js?v=6b9ed1b0"></script>
-<script src="js/cctv.js?v=6b9ed1b0"></script>
-<script src="js/wiggle.js?v=6b9ed1b0"></script>
-<script src="js/ui.js?v=6b9ed1b0"></script>
-<script src="js/net.js?v=6b9ed1b0"></script>
-<script src="js/team.js?v=6b9ed1b0"></script>
-<script src="js/main.js?v=6b9ed1b0"></script>
+<script src="js/minigames.js?v=9cb767a1"></script>
+<script src="js/world.js?v=9cb767a1"></script>
+<script src="js/actors.js?v=9cb767a1"></script>
+<script src="js/audio.js?v=9cb767a1"></script>
+<script src="js/cctv.js?v=9cb767a1"></script>
+<script src="js/wiggle.js?v=9cb767a1"></script>
+<script src="js/ui.js?v=9cb767a1"></script>
+<script src="js/net.js?v=9cb767a1"></script>
+<script src="js/team.js?v=9cb767a1"></script>
+<script src="js/main.js?v=9cb767a1"></script>
 </body></html>

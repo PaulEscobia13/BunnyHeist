@@ -284,10 +284,20 @@ async function start(opt) {
       case 'quick': case 'create': case 'join': return enter(c, m);
       case 'resume': return resume(c, m);
       case 'ready': if (c.me) { c.me.ready = m.b === true; lobby(c.room); } return;
-      case 'set': if (c.me && (c.room.state === 'lobby' || !c.me.playing)) { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) { p.who = cleanWho(m.who); p.any = false; } lobby(c.room); } return; // whoever plays keeps the name for the round
+      case 'set': if (c.me && (c.room.state === 'lobby' || !c.me.playing)) { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) { p.who = cleanWho(m.who); p.any = false; } if ('role' in m || 'pick' in m) roles(c, m); lobby(c.room); } return; // whoever plays keeps the name for the round
       case 'leave': if (c.me) { const r = c.room, p = c.me; p.conn = null; c.me = c.room = null; remove(r, p); c.ws.send({ t: 'left' }); } return;
       default: return strike(c);
     }
+  }
+  // Random roles, or everybody says what they want to be. The first one in the room decides which; rooms with strangers are always random.
+  const wants = (list, w) => list.filter(p => p.want === w).length, guardsFor = r => P.maxGuards ? P.maxGuards(r.players.size) : 1, bossOf = r => [...r.players.values()].find(p => p.conn);
+  function roles(c, m) {
+    const r = c.room, p = c.me;
+    if ('pick' in m && !r.pub && r.state === 'lobby' && bossOf(r) === p && r.pick !== (m.pick === true)) { r.pick = m.pick === true; for (const q of r.players.values()) q.ready = false; } // time to choose
+    if (!('role' in m) || !r.pick) return;
+    const w = m.role === 'thief' || m.role === 'sergeant' ? m.role : null;
+    if (w === 'sergeant' && p.want !== w && wants([...r.players.values()], w) >= guardsFor(r)) return fail(c, 'guards', 'Somebody else is the Guard already.');
+    p.want = w;
   }
   function strike(c) { if ((c.bad = (c.bad || 0) + 1) > 10) c.ws.close(1008, 'nonsense'); }
 
@@ -308,12 +318,12 @@ async function start(opt) {
         if (rooms.size >= cfg.maxRooms) return fail(c, 'busy', 'The museum is full right now. Try again in a few minutes.');
         if (c.host.rooms.take() < 0) return fail(c, 'slow', 'Too many new rooms from here. Wait a little.');
         let code; do { code = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(code));
-        r = { code, pub: m.t === 'quick', state: 'lobby', players: new Map(), G: null, round: 0, turn: crypto.randomInt(4), startAt: 0, mode: 0, phase: Math.random(), born: now() };
+        r = { code, pub: m.t === 'quick', state: 'lobby', pick: false, lack: '', players: new Map(), G: null, round: 0, turn: crypto.randomInt(4), startAt: 0, mode: 0, phase: Math.random(), born: now() };
         rooms.set(code, r);
       }
     }
     let i = 1; while (r.players.has('p' + i) || (r.G && r.seats.has('p' + i))) i++;
-    const p = { pid: 'p' + i, name: cleanName(m.name), who: m.who ? cleanWho(m.who) : anyWho(), any: !m.who, ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
+    const p = { pid: 'p' + i, name: cleanName(m.name), who: m.who ? cleanWho(m.who) : anyWho(), any: !m.who, want: null, ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
     r.players.set(p.pid, p); tokens.set(p.token, { r, p }); attach(c, r, p); lobby(r);
   }
   function attach(c, r, p) {
@@ -343,15 +353,20 @@ async function start(opt) {
   function lobby(r) { // work out the countdown, then tell everyone
     if (r.state === 'lobby') {
       const on = [...r.players.values()].filter(p => p.conn), k = on.filter(p => p.ready).length;
-      const mode = k < MIN ? 0 : k === on.length ? (r.pub && k < 4 ? 2 : 1) : r.pub && k * 2 >= on.length ? 3 : 0;
+      r.lack = '';
+      if (r.pick) {
+        let n = guardsFor(r); for (const p of r.players.values()) if (p.want === 'sergeant' && --n < 0) p.want = null; // somebody left, so there is one Guard too many
+        const t = wants(on, 'thief'), s = wants(on, 'sergeant'); if (on.length >= MIN) r.lack = t === on.length ? 'sergeant' : s === on.length ? 'thief' : '';
+      }
+      const mode = k < MIN || r.lack ? 0 : k === on.length ? (r.pub && k < 4 ? 2 : 1) : r.pub && k * 2 >= on.length ? 3 : 0;
       if (mode !== r.mode) { r.mode = mode; r.startAt = mode ? now() + cfg.count[mode - 1] : 0; }
     }
     r.dirty = true;
   }
   function tellLobby(r) {
     r.dirty = false;
-    const players = [...r.players.values()].map(p => ({ pid: p.pid, name: p.name, who: p.who, ready: p.ready, on: !!p.conn, playing: r.state === 'play' && p.playing }));
-    for (const p of r.players.values()) if (p.conn) p.conn.ws.send({ t: 'lobby', code: r.code, pub: r.pub, state: r.state, max: SEATS, need: Math.max(0, MIN - players.filter(q => q.on).length), startIn: r.state === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now()) / 100) / 10) : null, players });
+    const host = bossOf(r), players = [...r.players.values()].map(p => ({ pid: p.pid, name: p.name, who: p.who, want: r.pick ? p.want : null, ready: p.ready, on: !!p.conn, playing: r.state === 'play' && p.playing }));
+    for (const p of r.players.values()) if (p.conn) p.conn.ws.send({ t: 'lobby', code: r.code, pub: r.pub, state: r.state, pick: r.pick, lack: r.lack, host: host ? host.pid : null, guards: guardsFor(r), max: SEATS, need: Math.max(0, MIN - players.filter(q => q.on).length), startIn: r.state === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now()) / 100) / 10) : null, players });
   }
 
   // ----- rounds -----
@@ -362,7 +377,8 @@ async function start(opt) {
     // Two museums, each by day and by night. Rounds change museum every time, and go through all four before one comes back.
     const maps = P.MAPS || [1, 2], k = r.turn++, level = maps[k % maps.length], time = k % 4 === 1 || k % 4 === 2 ? 'day' : 'night';
     for (const p of go) if (p.any) p.who = anyWho(); // another one every round
-    r.G = P.create({ level, time, seed: crypto.randomInt(1, 2 ** 31 - 1), players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who })) });
+    const s = wants(go, 'sergeant'), any = wants(go, null), chosen = r.pick ? { guards: Math.max(s, 1, Math.min(go.length > 5 ? 2 : 1, s + any)) } : {};
+    r.G = P.create({ level, time, seed: crypto.randomInt(1, 2 ** 31 - 1), ...chosen, players: go.map(p => ({ pid: p.pid, name: p.name, who: p.who, ...(r.pick && p.want ? { want: p.want } : {}) })) });
     r.seats = new Set(go.map(p => p.pid)); r.state = 'play'; r.round++; r.startAt = 0; r.mode = 0; r.errs = 0; r.began = now();
     for (const p of r.players.values()) { p.playing = go.includes(p); p.ready = false; p.away = false; p.queue = []; p.hop = 0; p.seq = 0; p.starve = 0; p.lastAct = 0; p.last = { mx: 0, mz: 0, a: 0, sneak: false, jump: false }; }
     for (const p of go) begin(r, p);
