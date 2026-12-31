@@ -11,6 +11,8 @@
 //   always solid, so nobody walks in or out by himself. Prisoners are put inside, and put down in front of the door again when they get out.
 //   power: the switchboard {x,z,a,n,room}, written like the desk: stand in the middle of the tile and look along a.
 //   low: 'G' tiles [x,z,height] that can be jumped over, one tile thick. Edges between two floors can always be jumped.
+//   chute: the two garbage hatches {x,z,dx,dz,n}: the floor tile in front, (dx,dz) from the wall into the room, n = the room.
+//   bin: the dumpster they both end in {x,z,dx,dz}: the middle of its two 'G' tiles, (dx,dz) from the wall into the street.
 //   master: paintings [x,z] that need a photo and a sketch. pics: 'x z' -> picture seed. party.c: the broom cupboard.
 //   roof: [x0,z0,x1,z1,kind,height], looks: [x0,z0,x1,z1,style], props: things for world.js to draw.
 window.MH=window.MH||{};
@@ -47,7 +49,7 @@ window.MH.MAPS=[
   'k 32 32,w 32 19,D 33 13,D 33 14,X 11 38,'+V('V',12,38,15,39)+','+V('T',3,38,6,39)+','+
   'C 14 11,C 24 11,C 24 18,C 19 24,C 14 30,C 26 24,C 26 30,C 36 25,C 41 28,C 36 19,C 40 20,C 7 10,'+
   'G 41 36,G 41 37,G 33 39,G 34 39,G 42 39,'+                   // cellar: generator, crates, boiler
-  'G 18 34,G 9 34,G 1 34,G 19 39,'+                              // benches and lamps
+  'G 18 34,G 9 34,G 1 34,G 19 39,G 11 34,G 12 34,'+              // benches, lamps and the dumpster
   'o 8 31,o 1 23,o 7 17,o 1 9,o 7 2,o 14 1,o 24 1,o 31 1,o 12 9,o 26 13,o 17 17,o 21 12,o 27 20,o 18 32,o 20 23,o 24 28,o 31 29,o 29 14,o 35 31,o 42 23,o 35 17,o 42 19,o 35 8,o 37 6',
  g:[{r:[[22,2],[29,5],[22,5],[14,2]],v:1.2},{r:[[9,3],[2,5],[2,2]],v:1.1,ease:1},{r:[[5,19],[6,12],[2,10],[5,24],[8,29],[5,26]],v:1.1,ease:1},
   {r:[[13,9],[26,9],[26,19],[16,19]],v:1.25},{r:[[31,10],[30,19],[30,24],[24,31],[24,23],[30,24]],v:1.2},{r:[[39,30],[39,23],[38,18],[35,13],[39,23],[35,28]],v:1.2}],
@@ -60,6 +62,7 @@ window.MH.MAPS=[
  cctv:[{x:9,z:32,a:-2.2,n:'Cloakroom'},{x:9,z:8,a:2.2,n:'Foyer'},{x:1,z:6,a:-.35,n:'Long gallery west'},{x:25,z:1,a:2.5,n:'Balcony'},{x:32,z:1,a:2.5,n:'Long gallery east'},
   {x:27,z:8,a:2.5,n:'Sculpture court'},{x:15,z:22,a:.75,n:'Porcelain hall'},{x:32,z:23,a:2.4,n:'Terrace'},{x:32,z:9,a:1.8,n:'Costume passage'},
   {x:42,z:20,a:-2.3,n:'Vault'},{x:42,z:31,a:-2.4,n:'Packing room'},{x:20,z:34,a:2.7,n:'Street'}],
+ bin:{x:11.5,z:34,dx:0,dz:1},chute:[{x:1,z:16,dx:1,dz:0,n:'Foyer'},{x:34,z:23,dx:1,dz:0,n:'Packing room'}],
  master:[[16,0],[5,0],[0,13],[24,21],[43,26]],
  party:{b:[[1,8],[42,30],[11,31]],c:[42,11]},
  roof:[[1,34,20,39,'open'],[22,34,29,39,'flat',3.9],[39,1,43,9,'flat',4.4],[11,17,13,20,'flat',3.3],[11,22,13,24,'flat',3.3],[32,35,42,39,'flat',2.1]],
@@ -104,13 +107,13 @@ window.MH.MAPS=[
   'C 46 19,C 47 19,C 46 20,C 47 20,C 51 19,C 52 19,C 51 20,C 52 20,C 48 28,C 49 28,'+ // moat towers, sphinx
   'C 11 2,C 11 6,C 23 2,C 23 6,C 15 2,C 19 2,C 15 7,C 19 7,'+               // Marly horses and trees
   'C 29 7,C 32 7,C 10 23,C 34 14,C 34 22,o 15 30,'+                                // winged guardians, the king on his horse, court trees
-  'o 8 1,o 7 7,o 10 8,o 24 8,o 17 1,o 27 7,o 35 1,o 31 23,o 9 11,o 13 10,o 35 10,o 35 25,o 17 16,o 21 20,o 28 11,'+
+  'o 8 1,o 7 7,o 10 8,o 24 8,o 13 1,o 27 7,o 35 1,o 31 23,o 9 11,o 13 10,o 35 10,o 35 25,o 17 16,o 21 20,o 28 11,'+
   'o 38 14,o 42 14,o 38 1,o 45 5,o 45 8,o 51 13,o 45 26,o 52 30,o 48 23,o 12 28,o 1 28,o 16 33,o 25 33,o 29 33,o 35 32,o 2 35,o 17 38,o 24 38,o 33 35,o 41 38,o 42 25',
  glass:[[30,3,32,3],[33,8,33,8],[36,6,36,8],[4,4,4,4],[47,10,48,11],[5,30,5,30],[5,32,5,32],[40,26,40,27],[40,31,40,32],[19,18,19,18],   // round sofa, fountain, rail, jewel cases, spiral stair
   [15,14,23,14],[15,22,23,22],[15,15,15,16],[15,20,15,21],[23,15,23,16],[23,20,23,21],   // the pyramid, ways in west and east
   [19,11,20,12],[19,24,20,25],[27,18,28,19],                                             // the three small pyramids
   [11,12,12,12],[12,13,12,13],[26,11,27,11],[26,12,26,12],[26,24,27,24],[26,23,26,23],   // pools
-  [7,10,7,12],[7,16,7,20],[7,24,7,26],[4,10,4,10],[4,26,4,26]],                          // railings to the street, a lamp and a bench
+  [7,10,7,12],[7,16,7,20],[7,24,7,26],[4,10,4,10],[4,26,4,26],[2,10,3,10]],              // railings to the street, a lamp, a bench and the dumpster
  g:[{r:[[29,24],[13,25],[13,11],[24,10],[25,20]],v:1.25},{r:[[4,36],[29,37],[36,36],[20,36]],v:1.3},
   {r:[[8,29],[12,32],[18,31],[29,30],[35,30],[25,31],[17,29],[11,33]],v:1.2},{r:[[39,33],[38,26],[41,25],[42,33],[34,36],[41,36]],v:1.15},
   {r:[[41,20],[40,10],[42,3],[46,4],[42,2],[34,4],[41,4],[40,13]],v:1.25},{r:[[17,6],[23,4],[17,4],[11,4],[4,2],[2,6],[8,4],[14,3]],v:1.2}],
@@ -125,6 +128,7 @@ window.MH.MAPS=[
  cctv:[{x:1,z:26,a:-1.2,n:'Street'},{x:36,z:10,a:2.5,n:'Pyramid court'},{x:1,z:38,a:-.2,n:'Grande Galerie west'},{x:42,z:35,a:2.9,n:'Grande Galerie east'},{x:13,z:33,a:-2.7,n:'Salle des Etats'},
   {x:15,z:33,a:-.6,n:'Red room'},{x:36,z:33,a:-2.4,n:'Daru staircase'},{x:42,z:28,a:2.4,n:'Galerie d\'Apollon'},{x:38,z:21,a:-.9,n:'Goddess bay'},{x:52,z:14,a:-2.5,n:'Cour Carree'},
   {x:52,z:23,a:-2.75,n:'Moat'},{x:52,z:25,a:2.6,n:'Crypt'},{x:24,z:1,a:2.6,n:'Cour Marly'},{x:1,z:8,a:-.7,n:'Napoleon rooms'},{x:26,z:8,a:-.8,n:'Cour Khorsabad'}],
+ bin:{x:2.5,z:10,dx:0,dz:1},chute:[{x:17,z:1,dx:0,dz:1,n:'Cour Marly'},{x:52,z:10,dx:-1,dz:0,n:'Cour Carree'}],
  master:[[3,31],[14,30],[17,27],[21,27],[28,39],[11,39]],
  pics:{'3 31':100,'14 30':101,'17 27':102,'21 27':103,'28 39':104,'11 39':105},
  party:{b:[[1,33],[52,14],[26,1]],c:[36,24]},

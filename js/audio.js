@@ -1,8 +1,10 @@
 // BunnyHeist audio: everything is synthesised with WebAudio. Fails silently where audio is blocked.
+// Muting is one switch for all of it: the way out closes at once, nothing new is made, and then the whole engine sleeps. The choice is kept, and shared with other tabs of the game.
 window.MH=window.MH||{};
 (()=>{
-let ac=null,master,mus,bed,party,fx,wet,trem,noiseB,pluckB,L={},muted=false,state=null,tempo=100,next=0,beat=0,quiet=0;
+let ac=null,master,mus,bed,party,fx,wet,trem,noiseB,pluckB,L={},muted=false,hushed=0,sleepT=0,state=null,tempo=100,next=0,beat=0,quiet=0;
 const last={},out={},TRIM={jump:3,land:3,spot:2.4,click:4,miss:2.2,clink:2.6,hoo:1.6,puff:2.2,step:4,key:1.8,door:1.6,beam:1.8,win:.9,lose:.8,photo:2.4,pencil:3,flush:2.2,knock:2,van:1.8,phone:2.4,munch:2.6,pop:2.6,stamp:1.8,throw:2.4,clang:1.6,radio:2,thud:1.8,alert:1.6,poweroff:1.6,poweron:1.8,spark:2.2,jingle:2.2,hop:2.6,prison:1.05,tape:2.6,wiggle:2.4,popfree:2},safe=f=>(...a)=>{try{return f(...a)}catch{}};
+const KEEP='bunnyheist-sound',kept=()=>{try{return localStorage.getItem(KEEP)==='off'}catch{return false}};muted=kept();
 const hz=m=>440*2**((m-69)/12);
 
 function build(){
@@ -61,7 +63,7 @@ function tick(t,len){const e=beat%8,bar=(beat>>3)%8,pass=(beat>>6)%3,[root,ch]=C
   if((e==3||e==6)&&bar%2==0||(bar%2&&e==1))ch.forEach(m=>osc(L.chase,hz(m),t,.13,.075,'sawtooth'));
 }
 const MIX={calm:{base:1,calm:1,calmV:1},alert:{base:1,calm:.5,calmV:.35,alert:1,alertV:1},chase:{base:.7,alert:.7,alertV:.45,chase:1}},SPD={calm:98,alert:108,chase:138};
-function music(s){if(!ac)return;s=MIX[s]?s:null;const now=ac.currentTime;
+function music(s){if(!ac||muted)return;s=MIX[s]?s:null;const now=ac.currentTime;
   if(s!==state){const m=MIX[s]||{},slow=s=='chase'?.12:s?.7:.35;for(const k in L)L[k].gain.setTargetAtTime(m[k]||0,now,slow);if(s&&!state&&now>quiet){beat=0;next=now+.08;tempo=SPD[s]}state=s;if(!s)quiet=now+1.6}
   if(ac.state!='running'||(!s&&now>quiet))return;
   if(next<now-.25)next=now+.03;
@@ -78,7 +80,7 @@ function jig(t){const e=dBeat%8,b=(dBeat>>3)%4,[root,ch]=OOM[b];fx=party;
   for(const [B,x,m,d] of KAZ)if(B==b&&x==e){const l=d*.25,f=hz(m);osc(fx,f*.94,t,l,.1,'sawtooth',f*1.01,.02);osc(fx,f*2,t,l,.045,'square',f*2.03,.02)}
   if(b==3&&e==7)osc(fx,240,t,.2,.3,'sine',900,.02)} // boing, and again
 // call it every frame while somebody near is dancing; v: how loud, 0 to 1. It fades by itself a moment after the last call.
-function dance(v=1){if(!ac||ac.state!='running')return;const now=ac.currentTime;v=Math.max(0,Math.min(1,+v||0));if(v<=0)return;
+function dance(v=1){if(!ac||muted||ac.state!='running')return;const now=ac.currentTime;v=Math.max(0,Math.min(1,+v||0));if(v<=0)return;
   if(now-dHeard>.6){dBeat=0;dNext=now+.05;dVol=0}dHeard=now;
   if(Math.abs(v-dVol)>.03||!dVol){dVol=v;for(const [p,x] of [[party,v*.7],[bed,1-.85*v]]){p.gain.cancelScheduledValues(now);p.gain.setTargetAtTime(x,now,.08)}clearTimeout(dance.t);watch()}
   if(dNext<now-.2)dNext=now+.02;while(dNext<now+.14){jig(dNext);dNext+=.25;dBeat++}}
@@ -127,11 +129,19 @@ const S={
  wiggle(t,x=0){const f=150+190*Math.max(0,Math.min(1,+x||0));foot^=1;osc(fx,f,t,.09,.24,'sine',f*(foot?2.1:1.8),.01);osc(fx,f*1.9,t+.08,.11,.12,'sine',f*1.15,.012);hiss(fx,t,.08,.12,foot?1100:850,1,'bandpass',.015,1900)}, // cloth and a soft boing; x: how full the bar is, 0 to 1, higher and higher
  popfree(t){hiss(fx,t,.16,.35,1200,1.2,'bandpass',.02,4600);osc(fx,260,t+.1,.09,.5,'sine',1150,.005);hiss(fx,t+.11,.02,.3,3000,1);osc(fx,420,t+.2,.34,.16,'sine',1500,.03);[79,84,88].forEach((m,i)=>vibe(fx,m,t+.34+i*.07,.17,.6))}, // rip, pop, wheee
 };
+// what is still ringing is cut off within a hundredth of a second; coming back takes a little longer, so that it does not click
+function shut(){if(!ac)return;const t=ac.currentTime,p=master.gain;p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.linearRampToValueAtTime(muted?0:.8,t+(muted?.012:.06));clearTimeout(sleepT);
+  if(muted)sleepT=setTimeout(safe(()=>{if(muted)ac.suspend()}),2600);else wake()} // by then every sound that had begun is over, so nothing old comes back later
+const wake=()=>{if(ac&&!muted&&ac.state!='running')ac.resume?.()?.catch?.(()=>{})};
+function setMuted(b,told){b=!!b;const was=muted;muted=b;if(!told)try{localStorage.setItem(KEEP,b?'off':'on')}catch{}
+  if(was!==b){if(!b){if(!ac)build();if(ac)next=ac.currentTime+.05}shut()}try{A.onmute?.(b)}catch{}}
+addEventListener('storage',safe(e=>{if(e.key===KEEP||e.key===null)setMuted(kept(),1)})); // muted in another tab: here too
 const A=MH.audio={
- unlock:safe(()=>{if(!ac)build();if(ac&&ac.state!='running')ac.resume?.()?.catch?.(()=>{})}),
- play:safe((n,x)=>{if(!ac||ac.state!='running'||!Object.hasOwn(S,n))return;const t=ac.currentTime;if(t-(last[n]??-1)<.04)return;last[n]=t;fx=out[n];S[n](t+.005,x)}),
+ unlock:safe(()=>{if(muted)return;if(!ac)build();wake()}),
+ play:safe((n,x)=>{if(!ac||muted||hushed||ac.state!='running'||!Object.hasOwn(S,n))return;const t=ac.currentTime;if(t-(last[n]??-1)<.04)return;last[n]=t;fx=out[n];S[n](t+.005,x)}),
  music:safe(music),dance:safe(dance),
- setMuted:safe(b=>{muted=!!b;if(ac)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)}),
+ setMuted:safe(b=>setMuted(b)),onmute:null, // onmute(muted): the page draws its buttons again
+ quietly(f){hushed++;try{return f()}finally{hushed--}}, // whatever f does makes no sound
  get muted(){return muted},names:Object.keys(S),get context(){return ac}
 };
 })();

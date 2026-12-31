@@ -44,6 +44,16 @@ const PIC={
  pencil:'<path class="y" d="M4 20l1.2-5L16 4.2a2 2 0 0 1 2.8 0l1 1a2 2 0 0 1 0 2.8L9 18.8z"/><path d="M14 6.5l3.5 3.5M5.2 15L9 18.8"/>',safe:'<path class="w" d="M4 4h16v15H4zM7 19v2M17 19v2"/><circle class="y" cx="12" cy="11.5" r="4"/><path d="M12 8.5v6M9 11.5h6"/>',
  swap:'<path d="M4 9h13M13.5 5L18 9l-4.5 4M20 16H7M10.5 12.5L6 16l4.5 4"/>',van:'<path class="w" d="M2.5 6h12v11h-12zM14.5 9.5h4l3 4V17h-7z"/><circle class="r" cx="7" cy="17.5" r="2.4"/><circle class="r" cx="17.5" cy="17.5" r="2.4"/>',truck:'<path class="r" d="M2.5 7h12v10h-12zM14.5 9.5h4l3 4V17h-7z"/><circle class="w" cx="7" cy="17.5" r="2.4"/><circle class="w" cx="17.5" cy="17.5" r="2.4"/><path d="M5 10.5h7"/>',
  phone:'<path class="w" d="M7 2.5h10v19H7z"/><path d="M10.5 18.5h3"/><circle class="r" cx="12" cy="9.5" r="2.5"/>',tick:'<path d="M5 13l5 5L20 6"/>',cross:'<path d="M6 6l12 12M18 6L6 18"/>',prev:'<path stroke-width="3.5" d="M15 5l-7 7 7 7"/>',next:'<path stroke-width="3.5" d="M9 5l7 7-7 7"/>',up:'<path class="r" stroke-width="2" d="M12 2.5l8 10h-4.8V21H8.8v-8.5H4z"/>',coin:'<circle class="y" cx="12" cy="12" r="9"/><path d="M12 7.5v9M9.5 10l2.5-2.5L14.5 10"/>',how:'<path d="M8 9c0-5.5 8.5-5 8.5-.5 0 3-4.5 3.5-4.5 6.5"/><circle class="f" cx="12" cy="19" r="1.7"/>',friends:'<circle class="r" cx="8" cy="8.5" r="3.5"/><circle class="y" cx="16.5" cy="9.5" r="3"/><path d="M2 20c0-4 2.5-6 6-6s6 2 6 6M15 14.5c4-.8 7 1.5 7 5.5"/>'};
+Object.assign(PIC,{ // emotes, hostages, hatches, hosts
+ wave:'<path class="f" d="M11 12.5c3.2 0 5.200 2.400 5.200 4.700S14 20.500 11 20.500s-5.200-1-5.200-3.300 2-4.700 5.200-4.700z"/><circle class="f" cx="4.600" cy="12" r="1.800"/><circle class="f" cx="8.200" cy="8.200" r="2"/><circle class="f" cx="13" cy="7.800" r="2"/><circle class="f" cx="16.800" cy="11.300" r="1.800"/><path d="M16.500 3.500c2.300.7 4 2.300 4.700 4.600M2 7c.5-1.900 1.600-3.200 3.300-4"/>',
+ clap:'<path class="w" d="M4 14.500L10.500 8c1.300-1.300 3.200.5 2 1.900L9.800 13l5.700-1.300c1.900-.4 2.500 2.200.7 2.700l-1 .3c1.300 1.200.7 2.500-.2 3-1.500 2.700-4.500 4-7.500 3C4.500 19.700 2.800 17 4 14.500z"/><path class="y" d="M13.700 8.800l2.500-2.300c1.400-1.300 3.200.6 1.900 2l-1.300 1.300 2.300-.4c1.800-.3 2.300 2.100.6 2.600"/><path d="M10 4.500L9 2M14 4l.7-2.500M20.500 5l1.700-1.700"/>',
+ laugh:mug('<path d="M6.500 15.600l2-1.700 2 1.700M13.500 15.600l2-1.700 2 1.700" fill="none" stroke="#fff" stroke-width="1.400" stroke-linecap="round" stroke-linejoin="round"/>','<path fill="#ff7d6b" d="M8.800 18.300h6.400c0 2-1.400 3.200-3.200 3.200s-3.200-1.200-3.200-3.200z"/>'),
+ cry:mug('<path d="M6.500 14.300c1 1.300 2.800 1.300 3.800 0M13.700 14.300c1 1.300 2.800 1.300 3.800 0" fill="none" stroke="#fff" stroke-width="1.400" stroke-linecap="round"/>','<path d="M10 20.300c1.200-1.300 2.800-1.300 4 0"/>','<path fill="#7fd0f5" stroke="#2b0a16" stroke-width="1" d="M5.500 17c1.500 2 1.900 4.300 0 4.300S3.900 19 5.500 17zM18.500 17c1.500 2 1.900 4.300 0 4.300s-1.600-2.300 0-4.300z"/>'),
+ faint:mug('<path d="M7 13.500l2.800 2.800M9.800 13.500L7 16.300M14.200 13.500l2.800 2.800M17 13.500l-2.800 2.800" fill="none" stroke="#fff" stroke-width="1.400" stroke-linecap="round"/>','<path d="M9.500 18.800h5"/><path fill="#ff7d6b" d="M11.800 18.800h2.600v1.900a1.300 1.300 0 0 1-2.600 0z"/>','<path fill="#ffc94d" stroke="#2b0a16" stroke-width="1" stroke-linejoin="round" d="M20.800 7.500l.8 1.800 1.900.2-1.400 1.300.4 1.900-1.700-1-1.700 1 .4-1.900-1.400-1.300 1.900-.2z"/>'),
+ hostage:'<path class="w" d="M9.700 8.500C8 6 8 2 9.500 2s2 3 1.800 5.500zM14.300 8.500C16 6 16 2 14.500 2s-2 3-1.800 5.500z"/><circle class="w" cx="12" cy="11" r="4.500"/><path class="r" d="M8 22c0-4 1-6.500 4-6.500s4 2.500 4 6.500z"/><path d="M8.500 18C5.500 17 4 14 4 10M15.500 18c3-1 4.500-4 4.500-8"/><circle class="f" cx="10.300" cy="10.800" r=".6"/><circle class="f" cx="13.700" cy="10.800" r=".6"/>',
+ bin:'<path class="r" d="M5.500 8.500h13l-1.300 13H6.800z"/><path d="M10 12l.4 6M14 12l-.4 6"/><path class="y" d="M3.500 5h17v3.500h-17z"/><path d="M9.500 5V2.800h5V5"/>',
+ crown:'<path class="y" d="M3.500 18.500L2.500 7l5.300 4L12 4l4.200 7 5.300-4-1 11.500z"/><path d="M4 21.300h16"/>',
+ watch:'<path class="w" d="M2 12c2.500-4.300 6-6.500 10-6.500s7.500 2.200 10 6.500c-2.500 4.300-6 6.500-10 6.500S4.500 16.300 2 12z"/><circle class="f" cx="12" cy="12" r="3"/>'});
 PIC.starO=PIC.star;
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${PIC[n]||PIC.star}</svg>`;
 const stars=n=>`<span class="stars" role="img" aria-label="${n} of 3 stars">${[0,1,2].map(i=>`<span class="${i<n?'':'n'}">${ic('star')}</span>`).join('')}</span>`;
@@ -73,12 +83,17 @@ const words=s=>!touch?String(s):String(s).replace(/\s*\(F( or click)?\)/g,'').re
 
 // ---------- panels ----------
 function setMode(m){mode=m;$('#load')?.remove();if(m!='play'){placeCard(false);hush();body.classList.remove('wig','shout')}body.classList.toggle('playing',m=='play');if(m!='play')release()}
-function show(cls,html){setMode('panel');ui.className=cls;ui.innerHTML=html;ui.hidden=false;shownAt=performance.now()}
-function hide(){ui.hidden=true;ui.innerHTML='';ui.className=''}
+// ---------- the sound button ----------
+// In a round it is #bM. On every other screen the round's buttons are away and there was no way to be quiet, so a second one lives in the corner, and one in the head of every card.
+function paintSound(){const m=!!MH.audio?.muted;for(const b of document.querySelectorAll('#bM,.snd')){set(b,ic(m?'off':'on')+(b.id=='bM'?'<kbd>M</kbd>':''),1);b.setAttribute('aria-label','Sound');b.setAttribute('aria-pressed',!m);b.title=m?'Sound is off':'Sound is on'}}
+const SND='<button class="snd" data-a="mute"></button>';
+function where(k){body.dataset.ui=k;paintSound()} // which screen is up, for the corner
+function show(cls,html){setMode('panel');where(cls);ui.className=cls;ui.innerHTML=html;ui.hidden=false;shownAt=performance.now()}
+function hide(){where('');ui.hidden=true;ui.innerHTML='';ui.className=''}
 const focusMain=()=>(ui.querySelector('.go')||ui.querySelector('button'))?.focus({preventScroll:true});
-function dialog(title,html,quiet,same,cls=''){const was=shownAt;show('over',`<div class="card ${cls}${same?' still':''}" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${title}</h2>${html}</div>`);ui.scrollTop=0;if(!quiet)focusMain();if(same)shownAt=was}
+function dialog(title,html,quiet,same,cls=''){const was=shownAt;show('over',`<div class="card ${cls}${same?' still':''}" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${title}</h2>${html}${SND}</div>`);paintSound();ui.scrollTop=0;if(!quiet)focusMain();if(same)shownAt=was}
 const controls=()=>`<dl class="ctl">${(touch?[['<kbd class="b">Stick</kbd>','Walk'],['<kbd class="b">Drag</kbd>','Look around'],[cap('E'),'Steal, open, pose'],[cap('Shift'),'Walk with no sound'],[cap('Space'),'Hop over beams. Landing is loud'],[cap('F'),'Throw something noisy'],[cap('Q'),'Vanish. Once per job']]
- :[['<kbd>Mouse</kbd>','Look around'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk with no sound'],[kbd('E'),'Steal, open, pose'],[kbd('Space'),'Hop over beams. Landing is loud'],[kbd('F'),'Throw something noisy'],[kbd('Q'),'Smoke. Once per job'],[kbd('B'),'Dance. For no reason'],[kbd('X'),'Back out of a stealing game'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+ :[['<kbd>Mouse</kbd>','Look around'],[kbd('W','A','S','D'),'Walk'],[kbd('Shift'),'Hold to walk with no sound'],[kbd('E'),'Steal, open, pose'],[kbd('Space'),'Hop over beams. Landing is loud'],[kbd('F'),'Throw something noisy'],[kbd('Q'),'Smoke. Once per job'],[kbd('B'),'Emotes: dance, wave, laugh...'],[kbd('X'),'Back out of a stealing game'],[kbd('P','R','M'),'Pause, restart, sound']]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 const daresHTML=W=>W.dares?.length?`<ul class="dares" aria-label="Dares">${W.dares.map(d=>`<li class="${d.done?'d':d.failed?'x':''}"><i>${d.done?ic('tick'):d.failed?ic('cross'):''}</i><span>${esc(d.t)}${d.of>1&&!d.failed&&!d.done?` (${Math.min(d.n|0,d.of)}/${d.of})`:''}</span><small>${d.done?'+':''}${d.coins|0} coins</small></li>`).join('')}</ul>`:'';
 
 const mainMaps=()=>levels().map((l,i)=>l.main?i:-1).filter(i=>i>=0);
@@ -91,8 +106,8 @@ function menu(s){
     :`<div class="list">${small.map(i=>(l=>`<button data-l="${i}" ${open(i)?'':'disabled'}>${ic(open(i)?'art':'key')}<b>${esc(l.n)}</b><small>${open(i)?esc(l.d):'Finish the job before this one'}</small><span class="r">${open(i)?stars(best[i]?.s||0):''}</span></button>`)(LV[i])).join('')}</div>`,
    cast:()=>`<div class="cast" role="radiogroup" aria-label="Choose your bunny">${cast().map((c,i)=>`<button role="radio" data-c="${i}" class="${c.special?'sp':''}" aria-checked="${c==me}" tabindex="${c==me?0:-1}">${portrait(c)}<b>${esc(c.name)}</b>${c.special?`<em aria-hidden="true">${ic('star')}<span>Special</span></em>`:''}</button>`).join('')}</div><p class="line" aria-live="polite">${esc(me.line)}</p>`,
    shop:()=>`<p class="purse">${ic('coin')}${save.cash|0} coins</p><div class="list">${UP.map(([k,n,d,,p])=>{const v=save.up?.[k]||0,c=price(save,k);return`<button data-u="${k}" ${c==null||save.cash<c?'disabled':''}>${ic(p)}<b>${n}</b><small>${d}</small><span class="r"><span class="cost">${c==null?'All yours':c+' coins'}</span><span class="pips" role="img" aria-label="Level ${v} of 2"><i class="${v>0?'d':''}"></i><i class="${v>1?'d':''}"></i></span></span></button>`}).join('')}</div>`,
-   how:()=>cop?`<div class="sheet"><ol class="plan"><li>${ic('art')}Look for fake art</li><li>${ic('phone')}Watch the cameras</li><li>${ic('run')}Spot who runs or jumps</li><li>${ic('whistle')}Whistle at the thief</li><li>${ic('key')}Carry them to jail</li></ol>${MH.team.controls('sergeant')}</div>`:`<div class="sheet"><ol class="plan"><li>${ic('camera')}Photo a big painting</li><li>${ic('pencil')}Sketch it on the toilet</li><li>${ic('swap')}Swap them</li><li>${ic('van')}Throw it in the van</li></ol><p>Caught? Then you go to jail. You can break out, but it is really hard.</p>${controls()}</div>`};
-  show('menu',`<div class="m" data-time="${night?'night':'day'}"><header class="top"><img class="logo" src="icon-192.png?v=2" alt="" width="76" height="76"><h1 aria-label="BunnyHeist">Bunny<i>Heist</i></h1></header>
+   how:()=>cop?`<div class="sheet"><ol class="plan"><li>${ic('art')}Look for fake art</li><li>${ic('phone')}Watch the cameras</li><li>${ic('run')}Spot who runs or jumps</li><li>${ic('whistle')}Whistle at the thief</li><li>${ic('key')}Shut the cuffs</li><li>${ic('key')}Carry them to jail</li></ol><button class="go" data-a="practice">Try the mini-games</button>${MH.team.controls('sergeant')}</div>`:`<div class="sheet"><ol class="plan"><li>${ic('camera')}Photo a big painting</li><li>${ic('pencil')}Sketch it on the toilet</li><li>${ic('swap')}Swap them</li><li>${ic('van')}Throw it in the van or down a chute</li></ol><p>Caught? Then you go to jail. You can break out, but it is really hard. Or a friend snatches a guard’s key and opens the door.</p><button class="go" data-a="practice">Try the mini-games</button>${controls()}</div>`};
+  body.dataset.tab=tab;show('menu',`<div class="m" data-time="${night?'night':'day'}"><header class="top"><img class="logo" src="icon-192.png?v=2" alt="" width="76" height="76"><h1 aria-label="BunnyHeist">Bunny<i>Heist</i></h1></header>
 <div class="tabs" role="tablist" aria-label="Menu">${T.map(([k,p,n])=>`<button role="tab" id="t-${k}" data-t="${k}" aria-controls="pane" aria-selected="${tab==k}" tabindex="${tab==k?0:-1}">${ic(p)}${n}</button>`).join('')}</div>
 <div id="pane" role="tabpanel" aria-labelledby="t-${tab}">${pane[tab]()}</div>
 <div class="foot">${mains.length?`<div class="opts">${both?`<div class="dn rl" role="group" aria-label="Alone, play as">${[['thief','ears','Thief'],['guard','guard','Guard']].map(([k,p,n])=>`<button data-r="${k}" aria-pressed="${cop==(k=='guard')}">${ic(p)}<span>${n}</span></button>`).join('')}</div>`:''}<div class="dn" role="group" aria-label="Time of day">${[['day','sun','Day'],['night','moon','Night']].map(([k,p,n])=>`<button data-n="${k}" aria-pressed="${night==(k=='night')}">${ic(p)}<span>${n}</span></button>`).join('')}</div></div>`:''}<button class="go play" data-l="${nx}">Play</button>${MH.team?.ready()?'<button class="fr" data-m="open">With friends</button>':''}${fullBtn()}</div></div>`);
@@ -118,7 +133,7 @@ const levelName=W=>(W.L?.n||levels()[W.i]?.n||'')+(W.L?.main?W.time=='day'?', da
 
 function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;
   if(ui.className=='over'&&performance.now()-shownAt<350)return; // a key still held from play must not press the button
-  const d=b.dataset;MH.audio?.unlock();if(d.m){refocus='';return MH.team?.click(d.m,b)}
+  const d=b.dataset;MH.audio?.unlock();if(d.a=='mute')return h.mute?.();if(d.a=='practice')return MH.practice?.open();if(d.m){refocus='';return MH.team?.click(d.m,b)}
   if(d.t){tab=d.t;refocus='#t-'+tab;MH.audio?.play('pop');h.tab?.(tab);menu();return}
   if(d.p!=null){MH.audio?.play('pop');return choose(+d.p)}
   if(d.c!=null)return pick(+d.c);
@@ -213,7 +228,7 @@ function say(t){t=words(t);if(!t||mode!='play'&&!cur)return;const L=cur?.L||leve
 // ---------- DOM HUD ----------
 const memo=new WeakMap(),set=(el,v,html)=>{if(memo.get(el)!==v){memo.set(el,v);if(html)el.innerHTML=v;else el.textContent=v}};
 let el={},was=null,idleT=0,dareT=0,G0=null,goalT=0,spin=0;
-const PLACE={bolt:'Power',van:'Van',rope:'Rope',door:'Door',camera:'Photo',swap:'Swap',star:'Prize',art:'Art',safe:'Safe',key:'Key',pencil:'Sketch',friend:'Friend',bag:'Basket'};
+const PLACE={bolt:'Power',van:'Van',rope:'Rope',door:'Door',camera:'Photo',swap:'Swap',star:'Prize',art:'Art',safe:'Safe',key:'Key',pencil:'Sketch',bin:'Chute',friend:'Friend',bag:'Basket'};
 // the one thing to do now: MH.fun decides, this is what we say without it
 function goalOf(W){let G=null;try{G=MH.fun?.goal?.(W)}catch{}if(G?.t)return G;
   const pz=prizeOf(W),bag=W.p.bag||[],van=W.van||null;
@@ -229,7 +244,7 @@ function bagHTML(loot,bag,cap,photo,sketch){const find=id=>loot.find(l=>l.id===i
 // what the thieves need: points in the van, striped what is in your own bag
 function need(have,all,bag){const e=$('#need');if(!e)return;if(!all){if(!e.hidden)e.hidden=true;return}
   const go=have>=all,k=have+'/'+all+'/'+bag;if(e.hidden)e.hidden=false;if(e._k===k)return;e._k=k;e.classList.toggle('go',go);if(!e.firstChild.innerHTML)e.firstChild.innerHTML=ic('van');
-  e.querySelector('p').innerHTML=go?`<b>${have} of ${all}</b> Enough! Drive off`:`<b>${have} of ${all}</b> points to win${bag?`, +${bag} in your bag`:''}`;e.querySelector('s').style.width=Math.min(100,have/all*100)+'%';e.querySelector('u').style.width=Math.max(0,Math.min(100-have/all*100,bag/all*100))+'%'}
+  e.querySelector('p').innerHTML=go?`<b>${have} of ${all}</b> Enough! Get out`:`<b>${have} of ${all}</b> points to win${bag?`, +${bag} in your bag`:''}`;e.querySelector('s').style.width=Math.min(100,have/all*100)+'%';e.querySelector('u').style.width=Math.max(0,Math.min(100-have/all*100,bag/all*100))+'%'}
 const noBag=()=>{if(!el.sl.hidden)el.sl.hidden=true};
 function hudDom(W,view,dt){
   const got=W.loot.filter(l=>l.got),clock=fmt(W.t-(W.drawT||0));if((goalT-=dt)<=0||!G0){goalT=.2;G0=goalOf(W)}
@@ -245,7 +260,6 @@ function hudDom(W,view,dt){
   if(!touch){el.sc.hidden=el.tc.hidden=false;set(el.tc,cnt(W.throwN,'trinket','F','trinkets'),1);el.tc.classList.toggle('none',!W.throwN);set(el.sc,cnt(W.smokeN,'smoke','Q','smoke puffs'),1);el.sc.classList.toggle('none',!W.smokeN)}
   else{set(el.tT,`${ic('trinket')}Trinket<i>${W.throwN}</i>`,1);set(el.tS,`${ic('smoke')}Smoke<i>${W.smokeN}</i>`,1);el.tT.classList.toggle('dim',!W.throwN);el.tS.classList.toggle('dim',!W.smokeN);el.tA.classList.toggle('hot',!!(MHnear||W.crack||W.p.pose||W.p.stall))}
   if(el.kc.hidden==!!W.key)el.kc.hidden=!W.key;
-  const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m);
   cools(W.cd,W.cdMax,'toss','smoke');react(W,chase,got,dt)}
 
 // ---------- cooldowns ----------
@@ -258,7 +272,7 @@ const cools=(cd={},max={},one,two)=>{for(const [k,b,c] of [[one,el.tT,el.tc],[tw
 
 // ---------- stickers, stamps and shakes ----------
 // pop(kind,big,small): kind '' yellow, 'good' mint, 'bad' red with a shake, 'stamp'
-let popN=0;
+let popN=0;const DOWN=['Straight down the chute!','Mind the banana peels!','Everybody heard that!','It landed on something soft'];
 let popAt=-9999; // while a big word is up, the prompt under it waits
 function pop(kind,big,small){if(mode!='play')return;const b=$('#pops'),d=document.createElement('div');d.className='pop '+(kind||'');d.innerHTML=`<b>${esc(big)}</b>${small?`<small>${esc(small)}</small>`:''}`;
   while(b.firstChild)b.firstChild.remove();b.append(d);dareT=0;popAt=performance.now();setTimeout(()=>d.remove(),1700);if(kind=='bad')jolt()}
@@ -271,6 +285,7 @@ function react(W,chase,got,dt){ // watch the game and shout about it
   if(W.p.speed>.1||W.job||W.p.pose||chase)idleT=0;else if((idleT+=dt)>22){idleT=-20;if($('#say').hidden)say(joke('idle'))}
   if(!p)return;
   if(now.dares>p.dares){const d=W.dares.filter(d=>d.done).pop();MH.audio?.play('stamp');pop('stamp','Dare done!',`+${d?.coins|0} coins`)}
+  else if(now.van>p.van&&W.clang?.t>0)pop('good','CLANG!',DOWN[now.van%DOWN.length]);
   else if(now.van>p.van)pop('good','THUNK!',joke('van','Straight into the van!'));
   else if(now.got>p.got)pop('',['YOINK!','MINE!','GOT IT!'][now.got%3],joke('stolen',got[got.length-1]?.n));
   else if(now.photo!=null&&now.photo!==p.photo)pop('','CLICK!','Now find a toilet');
@@ -365,9 +380,9 @@ const GL={};function glyph(n){ // the same icons on the canvas
   if(!PIC[n]||PIC[n].includes('<g'))return null;if(!GL[n]){const L=[];for(const m of PIC[n].matchAll(/<(path|circle)([^>]*)>/g)){const at=k=>(m[2].match(new RegExp('(?:^|\\s)'+k+'="([^"]*)"'))||[])[1],P=new Path2D(m[1]=='path'?at('d'):undefined);if(m[1]=='circle')P.arc(+at('cx'),+at('cy'),+at('r'),0,TAU);L.push([P,at('class'),+at('stroke-width')||2.4])}GL[n]=L}
   return()=>{g.lineCap=g.lineJoin='round';for(const [P,c,w] of GL[n]){if(c){g.fillStyle={f:INK,w:CREAM,r:CORAL,y:GOLD}[c];g.fill(P)}if(c!='f'){g.lineWidth=w;g.strokeStyle=INK;g.stroke(P)}}}}
 function pin(W,view){const G=G0,o=G?.at;if(o&&touch&&!onScreen(view.project(o.x,(o.y??W.p.y)+2,o.z),70))return; // the label's own arrow says enough on a phone
-  if(!o||W.crack||W.job||W.p.stall||W.p.held||hyp(o,W.p)<(MHnear?3:1.4))return;const go=G.icon=='van'||G.icon=='rope';marker(W,view,o,PLACE[G.icon]||'Go',go?MINT:GOLD,go?1.8:2.1,G.icon)}
+  if(!o||W.crack||W.job||W.p.stall||W.p.held||hyp(o,W.p)<(MHnear?3:1.4))return;const go=G.icon=='van'||G.icon=='rope'||G.icon=='bin';marker(W,view,o,PLACE[G.icon]||'Go',go?MINT:GOLD,go?1.8:2.1,G.icon)}
 
-const ASK={power:'Cut the power',snatch:'Snatch his key',photo:'Take a photo',stall:'Shut the door',sketch:'Start sketching',cut:'Swap it',van:'Throw it in',safe:'Crack the safe',paint:'Hang a copy',switch:'Cut the power',pose:'Pose as a statue',loot:'Steal it',out:'Open the door'},UPTO={photo:2.4,cut:2.4,paint:2.5,stall:2.1,sketch:1.9,van:2.3,switch:1.9,pose:1.7,safe:1.7};
+const ASK={chute:'Throw it down',slide:'Slide out',power:'Cut the power',snatch:'Snatch his key',photo:'Take a photo',stall:'Shut the door',sketch:'Start sketching',cut:'Swap it',van:'Throw it in',safe:'Crack the safe',paint:'Hang a copy',switch:'Cut the power',pose:'Pose as a statue',loot:'Steal it',out:'Open the door'},UPTO={photo:2.4,cut:2.4,paint:2.5,stall:2.1,sketch:1.9,van:2.3,switch:1.9,pose:1.7,safe:1.7};
 function prompts(W,view){if(performance.now()-popAt<1100)return;const p=W.p,n=view.near,at=(o,up)=>{const q=view.project(o.x,(o.y??p.y)+up,o.z);return q&&!q.behind?q:{x:vw/2,y:vh*.45}};
   if(W.crack||W.job)return;
   if(p.held&&W.arrest){const a=W.arrest,cell=p.held=='cell',q=at(p,cell?1.45:2.3);if(!cell)return a.all>.7?bubble(q.x,q.y,[{k:K('E')},'to skip']):0;return a.wait>0?bubble(q.x,q.y,[`Next try in ${Math.ceil(a.wait)}`]):bubble(q.x,q.y,[{k:K('E')},'to break out'],a.tries==1?'Your last try':`${a.tries} tries left`)}
@@ -405,6 +420,7 @@ function minimap(W,view){if(phoneOn||card?.big)return;const R=mapR,cx=vw-sa.r-R,
   for(const d of W.doors)if(!d.open){g.strokeStyle='#d9a441';g.lineWidth=.35;g.beginPath();if(d.axis=='x'){g.moveTo(d.x-.5,d.z);g.lineTo(d.x+.5,d.z)}else{g.moveTo(d.x,d.z-.5);g.lineTo(d.x,d.z+.5)}g.stroke()}
   for(const l of W.las)if(l.on){g.strokeStyle=RED;g.lineWidth=.2;g.beginPath();g.moveTo(l.x1,l.z1);g.lineTo(l.x2,l.z2);g.stroke()}
   const stalls=W.stalls||[];for(const t of stalls){const w=t.w||1,d=t.d||1,a=t.dx?d:w,b=t.dx?w:d;g.fillStyle=t.shut?CORAL:'#7fd0f5';g.fillRect(t.x-a/2+.08,t.z-b/2+.08,a-.16,b-.16)}
+  (W.chutes||[]).forEach((c,i)=>{if(!near(c))return;const hot=W.clang&&W.clang.id===i&&W.clang.t>0;g.save();g.translate(c.x,c.z);g.rotate(-rot);const k=Math.max(2.1,13/s)/24;g.scale(k,k);g.fillStyle=hot?RED:MINT;g.beginPath();g.arc(0,0,15,0,TAU);g.fill();ring(3);g.translate(-12,-12);glyph('bin')();g.restore()}); // a small bin at every hatch, red when it has just clanged
   if(W.truck&&near(W.truck)){g.fillStyle=CORAL;g.strokeStyle=INK;g.lineWidth=.16;g.beginPath();g.arc(W.truck.x,W.truck.z,.8,0,TAU);g.fill();g.stroke()}
   const seen=view.team?.view?.watched;(W.cctv||[]).forEach((c,i)=>{if(!near(c))return;const live=c.live||seen?.includes(i);g.fillStyle=live?RED:'#7d6570';if(live&&!calm.matches&&time%.8<.4){g.globalAlpha=.35;g.beginPath();g.arc(c.x,c.z,1.3,0,TAU);g.fill();g.globalAlpha=1}g.beginPath();g.arc(c.x,c.z,live?.42:.28,0,TAU);g.fill()});
   const fan=(o,c)=>{if(!o.range||!near(o))return;g.fillStyle=c;g.beginPath();g.moveTo(o.x,o.z);for(let i=0;i<=8;i++){const a=o.a+o.half*(i/4-1),d=sight(W,o.x,o.z,a,o.range);g.lineTo(o.x+Math.cos(a)*d,o.z+Math.sin(a)*d)}g.fill()};
@@ -425,7 +441,7 @@ function minimap(W,view){if(phoneOn||card?.big)return;const R=mapR,cx=vw-sa.r-R,
 
 function frame(W,view){const now=performance.now(),dt=clamp((now-last)/1000,0,.1);last=now;time+=dt;
   const t=view?.touch??touch;if(t!==touch){touch=!!t;body.classList.toggle('touch',touch);vw=0;if(mode=='panel'&&ui.className=='menu')menu()}
-  size(view?.w||innerWidth,view?.h||innerHeight);if(mode!='play'||!W)return;
+  size(view?.w||innerWidth,view?.h||innerHeight);if(view?.practice&&mode=='practice')placeCard(!!view.game,view.game?.big);if(mode!='play'||!W)return;
   {const c=W.p.held=='carried'&&!!MH.wiggle?.on;if(body.classList.contains('wig')!=c)body.classList.toggle('wig',c);body.classList.toggle('shout',c&&!!view.team)}slip(W,view,dt);
   if(view.team){if(sayT>0&&(sayT-=dt)<=0)$('#say').hidden=true;$('#talk').hidden=false;teamHud(W,view,dt);return}
   if(cur!==W)play(W);
@@ -453,7 +469,7 @@ function room(){const m=mode=='panel'&&(ui.className=='menu'||ui.className=='sta
 function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('2d');
   el={ob:$('#obj b'),os:$('#obj small'),st:$('#state'),vig:$('#vig'),tc:$('#tc'),sc:$('#sc'),kc:$('#kc'),bP:$('#bP'),bM:$('#bM'),tT:$('#tT'),tS:$('#tS'),tN:$('#tN'),tJ:$('#tJ'),tA:$('#tA'),tC:$('#tC'),cc:$('#cc'),lv:$('#leave'),gi:$('#gi'),way:$('#way'),sl:$('#slots'),da:$('#dares'),ph:$('#phone')};
   el.lv.onpointerdown=e=>{e.preventDefault();if(!card?.big)h.leave?.()};el.lv.onclick=e=>{el.lv.blur();if(!e.detail||card?.big)h.leave?.()}; // on the drawing board a hand may brush past it, so it wants a real tap
-  el.bP.innerHTML=ic('pause');el.kc.innerHTML=ic('key')+'<span>Key</span>';el.tT.innerHTML=ic('trinket')+'Trinket';el.tS.innerHTML=ic('smoke')+'Smoke';el.tN.innerHTML=ic('sneak')+'Sneak';el.tA.innerHTML=ic('act')+'Act';set(el.tJ,ic('jump')+'Jump',1);el.tC.innerHTML=ic('phone')+'Cams';el.tC.setAttribute('aria-label','Cams: watch the security cameras');el.cc.innerHTML=ic('phone')+'<kbd>C</kbd>';$('#dc').innerHTML=ic('dance')+'<kbd>B</kbd>';$('#tD').innerHTML=ic('dance');for(const b of document.querySelectorAll('#spy button'))b.onclick=()=>{b.blur();h.watch?.(+b.dataset.w)};$('#nub').innerHTML=ic('ears');
+  el.bP.innerHTML=ic('pause');el.kc.innerHTML=ic('key')+'<span>Key</span>';el.tT.innerHTML=ic('trinket')+'Trinket';el.tS.innerHTML=ic('smoke')+'Smoke';el.tN.innerHTML=ic('sneak')+'Sneak';el.tA.innerHTML=ic('act')+'Act';set(el.tJ,ic('jump')+'Jump',1);el.tC.innerHTML=ic('phone')+'Cams';el.tC.setAttribute('aria-label','Cams: watch the security cameras');el.cc.innerHTML=ic('phone')+'<kbd>C</kbd>';$('#dc').innerHTML=ic('dance')+'<kbd>B</kbd>';const tD=$('#tD');tD.innerHTML=ic('dance')+'<span>Emotes</span><kbd>B</kbd>';tD.setAttribute('aria-label','Emotes');tD.onclick=()=>{tD.blur();h.emote?.()};for(const b of document.querySelectorAll('#spy button'))b.onclick=()=>{b.blur();h.watch?.(+b.dataset.w)};$('#nub').innerHTML=ic('ears');
   touch=matchMedia('(pointer:coarse)').matches;body.classList.toggle('touch',touch);
   addEventListener('pointerdown',e=>{if(e.pointerType=='touch')body.classList.add('touch');else if(e.pointerType=='mouse')body.classList.remove('touch')},true);
   for(const t of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(t,()=>{const b=ui.querySelector('[data-a=full]');if(b)b.textContent=fullLabel()});
@@ -463,7 +479,17 @@ function init(handlers){h=handlers||{};ui=$('#ui');ov=$('#ov');g=ov.getContext('
   if(vv){vv.addEventListener('resize',clip);vv.addEventListener('scroll',clip);clip()}addEventListener('orientationchange',()=>setTimeout(()=>{vw=0},300));
   addEventListener('keydown',e=>{if(mode!='play'||e.repeat)return;const b={KeyF:el.tc,KeyQ:el.sc,KeyC:el.cc,KeyB:$('#dc')}[e.code];if(b)nope(b)});
   ui.addEventListener('click',click);ui.addEventListener('keydown',panelKeys);
-  el.bP.onclick=()=>{el.bP.blur();h.pause?.()};el.bM.onclick=()=>{el.bM.blur();MH.audio?.unlock();h.mute?.()};pad()}
+  el.bP.onclick=()=>{el.bP.blur();h.pause?.()};
+  const css=document.createElement('style');css.id='ui-css';css.textContent=CSS;document.head.append(css);
+  const co=document.createElement('div');co.id='corner';co.innerHTML=`<button data-a="practice">${ic('play')}<span><i>Try the </i>mini-games</span></button>${SND}`;body.append(co);
+  for(const b of [el.bM,...co.children])b.onclick=()=>{b.blur();MH.audio?.unlock();if(b.dataset.a=='practice')MH.practice?.open();else h.mute?.()};
+  if(!MH.practice?.open)co.firstChild.remove();if(MH.audio)MH.audio.onmute=paintSound;paintSound();pad()}
+const CSS=`#corner{position:fixed;top:var(--st);right:var(--sr);z-index:6;display:flex;gap:8px}.snd{padding:0;width:46px;display:grid;place-items:center}.snd .ic,#bM .ic{pointer-events:none}
+#corner [data-a]:not(.snd){display:flex;align-items:center;gap:8px;padding:4px 14px 4px 10px;background:var(--mint)}body:not([data-ui=menu]) #corner [data-a=practice]{display:none}
+#corner i{font-style:normal}#corner span::first-letter{text-transform:uppercase}@media(max-width:760px){#corner i{display:none}#corner span{display:inline-block}}@media(max-width:760px) and (orientation:portrait){body[data-ui=menu] #corner{left:var(--sl);justify-content:space-between}#corner [data-a=practice]{padding:2px 12px 2px 8px;font-size:15px}}@media(max-width:680px) and (max-height:499px) and (orientation:landscape){.tabs{margin-right:58px}body:not([data-tab=jobs]) #corner [data-a=practice]{display:none}} /* the menu is as wide as the screen here: never over its tabs */
+body.playing #corner,body[data-ui=over] #corner{display:none}body[data-ui=practice] #corner{z-index:8}body.film>#corner#corner#corner,body.film>#corner#corner#corner *{visibility:visible!important;pointer-events:auto!important}body.film>#corner#corner{display:flex;z-index:8;top:calc(max(10px,env(safe-area-inset-top)) + 58px)}
+.card>.snd{position:absolute;right:12px;top:10px}.card>h2:has(~.snd){padding-right:70px!important}
+#sys #bM{width:auto;min-width:46px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px}.touch #bM kbd{display:none}`;
 
 // ---------- what team.js draws with ----------
 function tag(q,text,col,arrow){if(phoneOn||!onScreen(q,20)||under(q))return;font(14,800);g.textAlign='center';g.textBaseline='middle';const w=g.measureText(text).width+18;box(q.x-w/2,q.y-25,w,26,13,INK);box(q.x-w/2+2.5,q.y-22.5,w-5,21,10.5,col);g.fillStyle=INK;g.fillText(text,q.x,q.y-11);if(arrow){g.fillStyle=col;g.beginPath();g.moveTo(q.x-9,q.y+4);g.lineTo(q.x+9,q.y+4);g.lineTo(q.x,q.y+15);g.closePath();ring(5);g.fill()}}
@@ -471,9 +497,9 @@ const stage=html=>{show('stage',html);ui.scrollTop=0;return ui}; // the online r
 const kit={ic,esc,set,dialog,stage,fullBtn,bubble,minimap,measure,pin:marker,tag,pop,belt,need,shake:jolt,joke,cool,nope,stars,fmt,say,face:id=>portrait(cast().find(c=>c.id==id)||cast()[0]),goal(G,p,yaw,sub){goalSet=true;goalChip(G,p,yaw,sub)},card:placeCard,get el(){return el},get touch(){return touch},level:n=>{stateN=n},
   show(){cur=null;map=null;hide();setMode('play');document.activeElement?.blur?.();$('#say').hidden=true;sayT=0;cardKey='';$('#coach').innerHTML='';$('#coach').classList.remove('ok');$('#tN').setAttribute('aria-pressed','false');body.classList.remove('crack');$('#pops').innerHTML='';was=null},
   coach(html,key){key=html?'t'+key:'';if(key==cardKey)return;cardKey=key;const c=$('#coach');c.innerHTML=html;c.hidden=!html},
-  mute(){const m=!!MH.audio?.muted;set(el.bM,ic(m?'off':'on'),1);if(el.bM.getAttribute('aria-pressed')!=String(!m))el.bM.setAttribute('aria-pressed',!m)}};
+  mute(){},SND,paintSound};
 
 // The round is over: everything that belongs to it goes away at once, open menus too. The film and the results come on an empty stage.
 function curtain(){placeCard(false);phone(false);hide();setMode('done');sayT=0;cardKey='';was=null;body.classList.remove('crack','phone','job','draw');$('#say').hidden=$('#coach').hidden=true;hush();$('#pops').innerHTML='';el.vig.classList.remove('on');for(const q of document.querySelectorAll('.blink'))q.remove();$('#last').hidden=true;g.clearRect(0,0,vw,vh)}
-MH.ui={init,kit,curtain,heard,pop,fade,sketched,phone,phoneAt,room,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
+MH.ui={practice(){hide();setMode('practice');where('practice')},init,kit,curtain,heard,pop,fade,sketched,phone,phoneAt,room,menu,play,pause,win,lose,frame,say,hide,isFull,fullHelp,UP,price,card:()=>card,get ctx(){return g},get mode(){return mode}};
 })();

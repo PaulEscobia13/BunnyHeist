@@ -6,6 +6,8 @@
 //   events(W,list)    W.events before they are drained
 //   goal(W)           -> {t,sub,at:{x,z,y}|null,icon}    solo
 //   teamGoal(view)    -> the same for a view made by MH.party.apply
+//   exit(view)        -> {x,z,y,chute,n}|null: where a thief should go with the loot now, the van or a garbage chute
+//   keeper(view)      -> the nearest guard with a key whom this thief can see, or null
 //   line(kind,seed)   -> a short funny line. Seeds that count up (1,2,3...) never repeat a line until all were used
 //   awards(results)   -> [{pid,title,why}]    rank(result) -> title
 // Icon names used in goals are in MH.fun.ICONS.
@@ -98,7 +100,7 @@ const DARES=[
  {id:'nod',lv:3,fam:['draw'],of:1,t:'Make a fake so good that a warden nods at it',can:(W,I)=>!!MH.games&&loot(W).some(l=>!l.got&&!l.prize&&I.ok(l)&&I.spots(l)),step(W,d){if(owls(W).some(o=>o.react&&o.react.kind=='nod'))d.v=1},event(W,d,e){if(e.type=='react'&&e.kind=='nod')d.v=1}},
  {id:'ghost',lv:3,fam:['end'],vs:['loud'],of:1,t:'Finish the job and never be spotted',can:W=>!W.seen,step(W,d,S){if(W.seen>0)d.fail=1;else if(S.won)d.v=1}},
  {id:'fast',lv:3,fam:['end'],vs:['slow'],of:1,t:W=>`Finish the job before ${clock(limit(W))}. Zoom`,can:W=>W.t<5,step(W,d,S){if(W.t-(W.drawT||0)>limit(W))d.fail=1; /* drawing takes no time */else if(S.won)d.v=1}},
- {id:'smoke',lv:3,fam:['end'],of:1,t:W=>W.van?'Drive off from inside your own smoke. So cool':'Climb out from inside your own smoke. So cool',can:W=>W.smokeN>0,step(W,d,S){const c=arr(W.clouds);if(S.won&&c.some(q=>dist(q,W.p)<2.2))d.v=1;else if(!W.smokeN&&!c.length)d.fail=1}},
+ {id:'smoke',lv:3,fam:['end'],of:1,t:W=>W.van?'Get away from inside your own smoke. So cool':'Climb out from inside your own smoke. So cool',can:W=>W.smokeN>0,step(W,d,S){const c=arr(W.clouds);if(S.won&&c.some(q=>dist(q,W.p)<2.2))d.v=1;else if(!W.smokeN&&!c.length)d.fail=1}},
  {id:'ugly',lv:3,fam:['end','draw'],of:2,t:'Leave a terrible copy, then get away with it',can:(W,I)=>!!MH.games&&left(W,I,l=>l.k=='f'&&!needsPhoto(W,l))>1,step(W,d,S){
    d.v=loot(W).some(l=>l.k=='f'&&l.got&&l.fake&&l.fake.score<.4)?1:0;if(d.v&&S.won)d.v=2}},
  {id:'potato',lv:3,fam:['end','draw'],of:2,t:'Swap a masterpiece for a terrible sketch and get away',can:(W,I)=>canDraw(W)&&left(W,I,l=>l.master)>0,step(W,d,S,dt,I){
@@ -145,16 +147,21 @@ function events(W,list){const m=W&&MEM.get(W);if(!m||!m.run||!Array.isArray(list
   for(const r of m.run)if(r.def.event&&!r.pub.done&&!r.pub.failed){for(const e of list)if(e)r.def.event(W,r.d,e);if(r.d.v>=r.pub.of)settle(r.pub,r.d)}}
 
 // ================= THE GOAL OF THE MOMENT =================
-const ICONS=['bolt','dance','art','bag','blend','camera','clock','door','eye1','friend','key','pencil','rope','run','safe','star','swap','van','whistle'];
+const ICONS=['bolt','dance','art','bag','blend','camera','clock','door','eye1','friend','hostage','bin','key','pencil','rope','run','safe','star','swap','van','whistle'];
 const G=(t,sub,at,icon)=>({t,sub:sub||'',at:at||null,icon});
 function fieldNow(W,p){ // refreshed when you change tile or a door opens
   const m=mem(W),k=fl(p.x)+fl(p.z)*W.w;if(m.fk!==k||m.fo!==!!W._open){m.fk=k;m.fo=!!W._open;m.f=field(W,p)}return m.f}
 function nearest(W,p,list,slot){ // the nearest by foot; it only changes its mind when another is clearly nearer
   const f=fieldNow(W,p),m=mem(W);let b=null,bd=Infinity,o=null,od=Infinity;for(const q of list){const d=steps(W,f,q);if(d<bd){bd=d;b=q}if(q===m[slot]){o=q;od=d}}
   if(o&&od<=bd+3){b=o;bd=od}m[slot]=b;return b?{o:b,d:bd}:null}
+// The ways out: the van and, in the big museums, the garbage chutes. The nearest one by foot, but not one with a guard next to it if there is another.
+function wayOut(W,p,van,cops){const l=arr(W.chutes),a=(van?[van]:[]).concat(l);if(!a.length)return null;let b=a;
+  if(l.length&&cops){const m=mem(W),shy=m.shy=m.shy||new Set();for(const o of a){const d=Math.min(99,...cops.map(g=>dist(g,o)));if(d<4)shy.add(o);else if(d>8)shy.delete(o)}b=a.filter(o=>!shy.has(o));if(!b.length)b=a}
+  const n=l.length&&nearest(W,p,b,'way'),o=n?n.o:b[0];return{x:o.x,z:o.z,y:o.y,chute:o!==van,n:o.n||'',shy:b.length<a.length}}
 const short=n=>{n=String(n||'it');return n.length>30?'the big one':n};
 const JOB={photo:['Hold still. Take the photo','Say cheese, painting','camera'],sketch:['Draw it from your photo','No hurry. Press Done when you like it','pencil'],cut:['Cut it out, then hang your sketch','Slow and steady','swap'],
-  grab:['Take it off the wall','Gently, gently','art'],copy:['Paint a quick copy','Close enough is good enough','pencil'],take:['Take it quietly','Shhh','art'],mould:['Squeeze the clay','Make it look like the real one','pencil'],wires:['Snip the wires','Not when it sparks!','bolt'],fuses:['Put the fuses in','Round goes in round','bolt'],jail:['Break out of jail','Really hard. Stay calm','key']};
+  grab:['Take it off the wall','Gently, gently','art'],copy:['Paint a quick copy','Close enough is good enough','pencil'],take:['Take it quietly','Shhh','art'],mould:['Squeeze the clay','Make it look like the real one','pencil'],wires:['Snip the wires','Not when it sparks!','bolt'],fuses:['Put the fuses in','Round goes in round','bolt'],jail:['Break out of jail','Really hard. Stay calm','key'],
+  cuff:['Cuff the thief','Be faster than them','key'],slip:['Slip out of the cuffs','Before both cuffs are shut','run']};
 const jobGoal=(j,o)=>{const q=JOB[j.step]||JOB.take;return G(q[0],q[1],o,q[2])};
 
 function goal(W){
@@ -163,10 +170,11 @@ function goal(W){
   const p=W.p,L=loot(W),prize=prizeOf(W),bag=bagOf(W),van=W.van||null,done=!prize||(van?prize.van:prize.got);
   const out=spot(W.ex)||spot(van),chased=arr(W.gs).some(o=>o.st=='chase'),find=id=>L.find(l=>l.id===id);
   const more=L.filter(l=>!l.got&&l!==prize).length,extra=more?`Or stay for ${s(more,'more piece')}`:'You took everything. Wow';
-  const leave=van?(bag.length?G('Throw it all in the van','Then drive off',out,'van'):G('Drive off!',extra,out,'van')):G('Climb the rope',extra,out,'rope');
+  const way=van?wayOut(W,p,W.ex||van):null,down=way&&way.chute,wat=way?spot(way):out,wic=down?'bin':'van';
+  const leave=van?(bag.length?G(down?'Throw it all down the chute':'Throw it all in the van',down?'Then slide out':'Then drive off',wat,wic):G(down?'Slide out!':'Drive off!',extra,wat,wic)):G('Climb the rope',extra,out,'rope');
   // trouble first
   if(chased){if(p.pose)return G('Jump down and run!','He knows you are not a statue',null,'run');
-    if(done&&!(van&&bag.length&&dist(p,out)>8)){leave.sub='Run! He is right behind you';return leave}
+    if(done&&!(van&&bag.length&&dist(p,wat)>8)){leave.sub='Run! He is right behind you';return leave}
     return G('Run! Get out of sight',W.smokeN?'Smoke helps a lot':'Turn corners. Do not stop',null,'run')}
   if(p.stall&&p.cover!==false&&arr(W.gs).some(o=>o.knock>0&&o.st=='look'&&dist(o,p)<2.5))return G(W.job?'Stop drawing! Sit still':'Sit very still','Somebody is knocking',null,'door');
   if(p.held=='carried'&&C().wiggle)return G('Wiggle free!','Before you are in jail',null,'run');
@@ -180,8 +188,8 @@ function goal(W){
   if(p.stall){const c=num(p.stall.x)?spot(centre(p.stall)):spot(p);return photo?G('Sketch it','The door is shut. Take your time',c,'pencil'):G('Open the door',sketch?'Then swap the painting for your sketch':'Look left, look right, go',c,'door')}
   if(done)return leave;
   const full=van&&bag.length>=capOf(W),load=van&&bag.length?`Bag: ${bag.length} of ${capOf(W)}`:'';
-  if(van&&bag.includes(prize.id))return G('Take the prize to the van','Everybody act normal',out,'van');
-  if(full)return G('Take your bag to the van','Your bag is full',out,'van');
+  if(van&&bag.includes(prize.id))return G(down?'Throw the prize down the chute':'Take the prize to the van','Everybody act normal',wat,wic);
+  if(full)return G(down?'Throw your loot down the chute':'Take your bag to the van','Your bag is full',wat,wic);
   if(sketch)return G('Swap it for your sketch',short(sketch.n),front(sketch),'swap');
   if(photo){const free=arr(W.stalls).filter(c=>!c.shut),c=nearest(W,p,(free.length?free:W.stalls).map((q,i)=>stallAt(W,q)),'stall');if(c)return G('Find a toilet cubicle','Shut the door and sketch your photo',spot(c.o),'door')}
   // what to steal next: something easy, then a masterpiece, then the prize. Whatever is close enough jumps the queue
@@ -198,11 +206,15 @@ function goal(W){
 function stallAt(W,q){const m=mem(q);return m.at||(m.at=centre(q))}
 
 const SCARF=['teal','coral','yellow','blue'];
-const WHO=v=>{const c=arr(MH.CAST).find(c=>c.id==v);return c?c.name:null};
+const P_WHO=w=>num(w)?arr(MH.party&&MH.party.WHO)[w]:w,WHO=v=>{const c=arr(MH.CAST).find(c=>c.id==v);return c?c.name:null};
+// the nearest guard with a key on the belt, if this thief can see one; and the spot behind that guard's back
+const caught=t=>t.state=='locked'||t.state=='prison',behind=g=>({x:g.x-Math.cos(g.a)*.8,z:g.z-Math.sin(g.a)*.8,y:g.y});
+function keeper(view){const m=view.me;return m.key||!C().clear?null:arr(view.ents).filter(e=>e.sgt&&e.key!==0&&dist(e,m)<20&&C().clear(view.W,m,e,false)).sort((a,b)=>dist(a,m)-dist(b,m))[0]||null}
 function teamGoal(view){
   const m=view&&view.me,W=view&&view.W;if(!m||!W)return G('','',null,'star');
   if(view.over){const r=view.results,w=r&&r.winner;return w?G((w=='thieves')==(m.role=='thief')?'Your team won!':'Your team lost','That was silly. Again?',null,'star'):G('Round over','',null,'star')}
-  if(m.prison)return G('You are in prison',m.watch!=null?'Watch a friend and cross your paws':'Think about what you did',null,'eye1');
+  if(m.job&&/^(cuff|slip)$/.test(m.job.step))return jobGoal(m.job,null);
+  if(m.prison)return G('Wait for a friend','A friend with a key can let you out',null,'friend');
   const L=arr(view.loot),p=m,c=view.cup,hurry=num(view.left)&&view.left<45,van=view.van||W.van||null,drop=W.ex&&van&&dist(W.ex,van)<5?W.ex:van;
   if(m.stun>0)return G('Oops. Wrong bunny','Everybody is laughing. Wait a moment',null,'clock');
   if(m.role=='sergeant'){
@@ -219,27 +231,36 @@ function teamGoal(view){
     if(!m.whistles)return find('Find a fake','It gives you one whistle back');
     const tr=arr(m.trails).filter(t=>t.length).pop();if(tr){const e=tr[tr.length-1];return G('Follow the paint prints','They are still wet',{x:e.x,z:e.z},'run')}
     const cl=arr(m.clues)[arr(m.clues).length-1];
+    if(m.look)return find('Find the thief and whistle',`Now: ${WHO(P_WHO(m.look.who))||'a bunny'}, ${SCARF[m.look.hue]||'funny'} scarf`,'whistle'); // both, from the visitor in toilet paper
     if(cl)return find('Find the thief and whistle',cl.kind=='who'&&WHO(cl.value)?`Clue: looks like ${WHO(cl.value)}`:`Clue: a ${SCARF[cl.value]||'funny'} scarf`,'whistle');
     return find('Look for fakes',hurry?'The time is almost up':'Then whistle at the thief');
     function find(t,sub,ic){const n=nearest(W,p,L.filter((l,i)=>ck[i]!='F'&&ck[i]!='k'&&!l.tape),'look');return G(t,sub,ic?null:n&&front(n.o),ic||'eye1')}}
   // thieves
   const eats=m.stall!==null&&m.stall!==undefined&&m.stall!==false,mates=arr(m.team);
   if(m.held=='carried')return G('Wiggle free!',m.wig>.7?'Almost out!':'Before you are in jail',null,'run');
-  if(m.held)return G('Break out of jail',num(view.last)?'This is the last chance!':num(m.tries)&&m.tries==1?'Your last try. Then it is prison':mates.some(t=>t.state=='free')?'Or wait for a friend':'Really hard. Stay calm',null,'key');
+  if(m.held&&m.spec)return G('Watching a friend','A friend with a key can let you out',null,'friend');
+  if(m.held)return G('Break out of jail',num(view.last)?'This is the last chance!':num(m.tries)&&m.tries==1?'Last try, or wait for a friend with a key':mates.some(t=>t.state=='free')?'Or wait for a friend with a key':'Really hard. Stay calm',null,'key');
   if(m.isLocked)return m.hold?G('Pick the lock','Nearly there',null,'key'):m.pins>0?m.locked>12?G('Pick the lock','You have a hairpin',spot(c),'key'):G('Wait for a quiet moment','You have a hairpin',null,'clock'):G('Wait for a friend','Count the brooms',null,'friend');
   if(m.out||(!eats&&arr(view.ents).length&&!view.ents.some(e=>e.id==m.eid)))return G('You got away!','Cheer for your friends',null,'star');
   const hot=m.heat>.6,q=`Loot: ${m.stashed||0} of ${m.quota||0}`,sub=hot?'Careful, act normal':hurry?`Hurry! ${q}`:q;
   const bag=Array.isArray(m.bag)?m.bag:m.carry!==null&&m.carry!==undefined?[m.carry]:[],cap=num(m.cap)?m.cap:van?3:1;
-  if(m.hold){const h=m.hold.type;return h=='drive'||h=='escape'?G('Go go go!','Do not move',null,h=='drive'?'van':'rope'):G('Hold on','Almost done',null,h=='van'||h=='stash'?'bag':'clock')}
+  if(m.hold){const h=m.hold.type;return h=='drive'||h=='escape'||h=='slide'?G('Go go go!','Do not move',null,h=='drive'?'van':h=='slide'?'bin':'rope'):G('Hold on','Almost done',null,h=='van'||h=='stash'||h=='chute'?'bag':h=='swap'?'swap':'clock')}
   if(m.job)return jobGoal(m.job,/^(sketch|jail|wires|fuses|mould)$/.test(m.job.step)?null:front(L[m.job.id]||m));
   const ph=num(m.photo)&&L[m.photo]?L[m.photo]:null,sk=m.sketch&&L[m.sketch.id]?L[m.sketch.id]:null;
   const real=l=>{if(l.tape||l.shut>0||l.back)return false;const i=L.indexOf(l),t=String(m.states||'')[i];return t?t=='r':l.look!='empty'&&l.look!='fake'};
+  if(num(m.host)){if(eats)return G('Swap clothes','Nobody can see you in here',null,'swap');const n=nearest(W,p,arr(view.stalls||W.stalls).filter(q=>!q.shut).map(q=>stallAt(W,q)),'stall');return n?G('Bring them to a cubicle','Then swap clothes. Be quick',spot(n.o),'hostage'):G('Wait for a free cubicle','Hold on to your visitor',null,'clock')}
   if(eats)return ph&&!sk?G('Sketch it','Before somebody knocks',spot(m),'pencil'):G('Open the door',sk?'Then swap the painting for your sketch':'Look innocent',spot(m),'door');
-  const store=()=>van?G('Throw it in the van',sub,spot(drop),'van'):arr(view.baskets).length?(b=>G('Hide it in a laundry basket',sub,spot(b&&b.o),'bag'))(nearest(W,p,view.baskets,'basket')):G('Hide the loot',sub,null,'bag');
-  if(m.rope){if(!van)return G('Climb the rope','That is enough loot. Go!',spot(W.ex),'rope');return bag.length?G('Throw it in the van','Then drive off',spot(drop),'van'):G('Get in and drive off','That is enough loot. Go!',spot(drop),'van')}
+  const way=van?wayOut(W,p,drop,arr(view.ents).filter(e=>e.sgt)):null,down=way&&way.chute,wat=way&&spot(way),wic=down?'bin':'van';
+  const store=()=>van?G(down?'Throw it down the chute':'Throw it in the van',sub,wat,wic):arr(view.baskets).length?(b=>G('Hide it in a laundry basket',sub,spot(b&&b.o),'bag'))(nearest(W,p,view.baskets,'basket')):G('Hide the loot',sub,null,'bag');
+  if(m.rope){if(!van)return G('Climb the rope','That is enough loot. Go!',spot(W.ex),'rope');return bag.length?G(down?'Throw it down the chute':'Throw it in the van',down?'Then slide out':'Then drive off',wat,wic):G(down?'Slide down the chute':'Get in and drive off','That is enough loot. Go!',wat,wic)}
   const enough=bag.reduce((n,id)=>{const l=L[id];return n+(l?l.master||l.k=='S'?3:l.k=='f'?2:1:0)},0)+(m.stashed||0)>=(m.quota||1e9);
   if(bag.length&&(enough||bag.length>=cap))return store();
-  if(mates.some(t=>t.state=='locked')&&c){const n=nearest(W,p,[c],'cup');if(n&&(n.d<14||mates.every(t=>t.state!='free')))return G('Let your friend out',m.key?'You have the key!':view.jail?'Jail food is terrible':'The broom cupboard is boring',spot(c),'friend')}
+  if(view.jail&&mates.some(caught)&&c){ // two steps: a guard's key, then the door
+    const g=keeper(view),alone=mates.every(t=>t.state!='free');
+    if(m.key){if(nearest(W,p,[c],'cup'))return G('Open the jail','Your key lets everybody out',spot(c),'friend')}
+    else if(g&&(alone||dist(g,p)<14))return G('Snatch a guard\'s key','Sneak up from behind',behind(g),'key');
+    else if(alone&&arr(view.ents).some(e=>e.sgt&&e.key!==0))return G('Snatch a guard\'s key','Find a guard. The map shows them',null,'key')}
+  else if(mates.some(caught)&&c){const n=nearest(W,p,[c],'cup');if(n&&(n.d<14||mates.every(t=>t.state!='free')))return G('Let your friend out','The broom cupboard is boring',spot(c),'friend')}
   if(sk&&real(sk))return G('Swap it for your sketch',sub,front(sk),'swap');
   if(ph&&real(ph)&&arr(view.stalls||W.stalls).length){const all=arr(view.stalls||W.stalls),n=nearest(W,p,all.filter(q=>!q.shut).map(q=>stallAt(W,q)),'stall');return n?G('Find a toilet cubicle',hot?sub:'Shut the door and sketch your photo',spot(n.o),'door'):G('Wait for a free cubicle','Cross your legs. Act normal',null,'clock')}
   if(m.wet>0&&bag.length)return store();
@@ -363,7 +384,8 @@ const RANKS=[ // the first that fits
  [r=>r.part>=.75,'Bag Full, Brain Empty'],[r=>r.part>=.5,'Loud but Lovely Crook'],[r=>r.part>=.25,'Clumsy but Rich'],[r=>r.taken>1,'Beginner Bunny Burglar'],[()=>1,'Accidental Thief']];
 function rank(r){r=r||{};const q={unseen:!!r.unseen,fast:!!r.fast,taken:N(r.taken),part:N(r.taken)/(N(r.total)||1),all:N(r.total)>0&&N(r.taken)>=r.total};return RANKS.find(k=>k[0](q))[1]}
 
-MH.fun={dares,tick,events,goal,teamGoal,line,awards,rank,ICONS,
+const exit=view=>{const W=view&&view.W,m=view&&view.me,van=view&&(view.van||W&&W.van);if(!W||!m||!van)return null;return wayOut(W,m,W.ex&&dist(W.ex,van)<5?W.ex:van,arr(view.ents).filter(e=>e.sgt))};
+MH.fun={exit,keeper,dares,tick,events,goal,teamGoal,line,awards,rank,ICONS,
   // for tests
   KINDS:Object.keys(LINES),LINES,DARES,clash,survey,field,steps};
 })();

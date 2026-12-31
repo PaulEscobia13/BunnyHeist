@@ -199,10 +199,21 @@ body:not(.playing) #hud,body:not(.playing) #pad,body:not(.playing) #vig,body:not
 @media(max-height:499px){#last{top:52px;font-size:30px;-webkit-text-stroke-width:6px}#last small{font-size:13px;margin-bottom:3px;padding:1px 9px}}@media(max-width:480px) and (orientation:portrait){#last{top:150px}}
 .blink{position:fixed;inset:0;z-index:3;background:var(--ink);pointer-events:none;animation:blink .7s ease-out forwards}@keyframes blink{0%,25%{opacity:1}100%{opacity:0}}
 /* ---------- dance, key, prison ---------- */
-body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) and (orientation:landscape){body:has(#coach:not([hidden])) #tD{display:none!important}}#tD .ic{pointer-events:none}
-#dc{position:absolute;left:0;bottom:calc(100% + 8px)}
+.job #tD,.spy #tD,.wig #tD,#dc{display:none!important}#sys #tD{width:100px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:15px}#tD>*{pointer-events:none}.touch #tD kbd{display:none}body:not(.touch) #sys #tD{width:auto;padding:4px 10px}#tD[aria-expanded=true]{background:var(--mint)}
+/* the emotes: six big pictures next to their button */
+#emo{position:fixed;z-index:3;display:grid;grid-template-columns:repeat(3,64px);gap:6px;padding:7px;background:var(--sun);border:var(--o);border-radius:20px;box-shadow:0 5px 0 var(--ink);animation:plop .18s ease-out}
+#emo button{position:relative;width:64px;height:62px;min-height:0;padding:2px 0;display:grid;place-content:center;justify-items:center;gap:1px;font-size:13px;line-height:1.1;border-width:2.5px;border-radius:14px;box-shadow:0 3px 0 var(--ink);touch-action:manipulation}#emo .ic{width:34px;height:34px;pointer-events:none}
+#emo kbd{position:absolute;left:-5px;top:-6px;min-width:22px;height:22px;padding:0;font-size:13px;box-shadow:none}.touch #emo kbd{display:none}body:not(.touch) #emo{grid-template-columns:repeat(6,68px)}body:not(.touch) #emo button{width:68px;height:68px}body:not(.playing) #emo,.job #emo,.phone #emo{display:none}
+@media(max-height:499px) and (orientation:landscape){.touch #emo button{height:52px}.touch #emo .ic{width:28px;height:28px}}
 #belt{width:38px;height:38px;border-radius:50%;background:var(--sun);border:2.5px solid var(--ink);display:grid;place-items:center;animation:plop .35s}#belt .ic{width:22px;height:22px}
-#spy{position:absolute;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);display:flex;align-items:center;gap:12px;padding:8px 10px;background:var(--coral);border:var(--o);border-radius:22px;pointer-events:auto;text-align:center;line-height:1.15}#spy b{display:block;font:400 22px/1.1 var(--fun)}#spy button{font:400 24px/1 var(--fun);flex:none}
+#spy{position:absolute;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:8px 12px;padding:8px 10px;background:var(--coral);border:var(--o);border-radius:22px;pointer-events:auto;text-align:center;line-height:1.15}#spy b{display:block;font:400 22px/1.1 var(--fun)}#spy span{font-size:15px}#spy button{font:400 24px/1 var(--fun)}#spy #spyX{font-size:19px;background:var(--sun);display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}#spy [data-w='-1']{grid-area:1/1}#spy p{grid-area:1/2}#spy [data-w='1']{grid-area:1/3}#spy #spyX{grid-area:1/4}
+#spy b,#spy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:560px){#spy{width:min(340px,calc(100% - 4px));grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:7px 8px 9px}#spy b{font-size:19px}#spy span{font-size:14px}#spy #spyX{grid-area:2/1/auto/span 3;min-height:44px}.spy #talk,.spy.touch #talk{bottom:calc(var(--sb) + 130px)!important}}
+@media(max-width:560px){#need p{white-space:normal}} /* "+5 in your bag" ran under the buttons */
+@media(max-width:560px){body:not(.touch) #tD kbd{display:none}}
+.race #leave{display:none!important} /* the cuffs: nobody can give up */
+/* in the cell there is nowhere to walk: three big buttons */
+.cell.touch #btns #tN,.cell.touch #btns #tJ,.cell.touch #base{display:none}.cell.touch #btns #tS{grid-area:1/2/auto/span 2}.cell.touch #btns #tA{grid-area:2/1/auto/span 3}
 .spy #bag,.spy #talk #coach,.spy.touch #btns,.spy.touch #base{display:none!important}.spy #talk,.spy.touch #talk{bottom:calc(var(--sb) + 92px)}
 /* ---------- no internet ---------- */
 #net{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:#2b0a1699;pointer-events:none}#net[hidden]{display:none}
@@ -211,6 +222,11 @@ body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) an
 .spin{width:44px;height:44px;border-radius:50%;border:7px solid var(--ink);border-top-color:var(--coral);animation:spin 1s linear infinite}@keyframes spin{to{rotate:360deg}}
 #net.ok{background:none;place-items:start center;padding-top:22vh}#net.ok>div{background:var(--mint)}
 @media(max-height:330px){#net>div{padding:10px 24px 12px;gap:4px}.spin{width:28px;height:28px;border-width:5px}}
+/* ---------- the host may remove somebody ---------- */
+.crown{position:absolute;left:50%;top:-13px;translate:-50% 0;rotate:-6deg}.crown .ic{width:25px!important;height:25px!important;stroke-width:2.6;opacity:1!important}.paw{position:relative}.who.kk{padding-top:4px}.who.kk li{position:relative}.who.kk .paw{width:34px;height:34px}.who.kk .paw>.ic{width:22px;height:22px}
+.kx{position:absolute;right:0;top:0;bottom:0;width:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:11px;background:none!important;box-shadow:none;display:grid;place-items:center;transition:none}.kx .ic{width:28px;height:28px;padding:4px;border-radius:50%;background:var(--coral);border:2.5px solid var(--ink);stroke-width:4}.kx:active:not(:disabled){transform:none;box-shadow:none}.kx:hover .ic{background:#ff917f}.kx:focus-visible{outline-offset:-4px;box-shadow:none}
+.who li.may b,.who li.may small{padding-right:34px}.who li.arm .kx{left:0;width:auto;z-index:1;background:var(--red)!important;color:#fff;padding:2px 8px}@media(max-width:480px),(max-height:499px){.kx{place-items:start end;padding:4px 4px 0 0}.kx .ic{width:26px;height:26px}.who li.may small{padding-right:0}.who li.arm .kx{place-items:center;padding:2px 6px}}@media(max-width:480px),(max-height:700px){.rm .who li.may b{-webkit-line-clamp:1;word-break:break-all}}@media(max-height:700px){.rm .kx .ic{width:23px;height:23px;padding:3px}}
+.arm .kx span{font:800 15px/1.12 Figtree,system-ui,sans-serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;animation:plop .2s}
 .who .was{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:700}.who .was svg{width:26px;height:26px}
 .phone #tag,.phone #sys,.phone #bag,.phone #coach,.phone #pops,.phone.touch #pad,.phone #vig{display:none}
 .phone #talk,.phone.touch #talk,.phone.touch:not(.job) #talk{left:var(--phl);right:var(--phr);bottom:var(--phb);top:auto;width:auto;transform:none}
@@ -234,7 +250,7 @@ body:not(.touch) #tD,.job #tD{display:none!important}@media(max-height:340px) an
 /* ---------- the room: one big ticket over the museum ---------- */
 #ui.stage{overflow:hidden;background:#2b0a1673;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:max(16px,var(--st)) max(16px,var(--sr)) max(26px,var(--sb)) max(16px,var(--sl))}
 .rm{width:min(880px,100%);max-height:100%;display:flex;flex-direction:column;gap:18px;padding:24px 32px 22px;background:var(--sun);border:6px solid var(--ink);border-radius:32px;box-shadow:0 10px 0 var(--ink)}
-.rm header{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px 18px}.rm h2{font-size:32px}.rm header button{justify-self:end}
+.rm header{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px 18px}.rm h2{font-size:32px}.rm .hb{justify-self:end;display:flex;gap:8px}body[data-ui=stage] #corner{display:none}
 .rm .code{display:grid;justify-items:center;gap:4px}.rm .code small{font-size:15px;font-weight:800}.rm .code b{font-size:68px;padding:8px 12px 12px 22px;letter-spacing:.16em}
 .rm .mid{flex:0 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:-3px;scrollbar-width:thin;scrollbar-color:var(--ink) transparent}
 .rm .who{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.rm .who li{grid-template-columns:auto minmax(0,1fr);background:var(--cream);min-height:78px;padding:8px 10px;gap:0 10px}.rm .who li.on{background:var(--mint)}
@@ -286,7 +302,7 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 @media(max-height:499px) and (max-width:680px) and (orientation:landscape){.job #obj{display:none}.m{width:100%;border-right:0;padding-right:12px}.maps b{font-size:16px}#coach,#say{font-size:14px;line-height:1.25}}
 /* very low, or low and narrow: the buttons stand in one row, words go under the label */
 @media(max-height:299px) and (orientation:landscape),(max-height:359px) and (max-width:680px) and (orientation:landscape){:root{--b:50px;--g:6px;--act:62px;--stick:104px}#nub{width:52px;height:52px;margin:-26px}
-#btns{grid-template-columns:repeat(4,var(--b)) 80px;align-items:end}#btns #tT{grid-area:1/1}#btns #tS,#btns #tC{grid-area:1/2}#btns #tN,#tS[hidden]+#tC[hidden]+#tN{grid-area:1/3}#btns #tJ{grid-area:1/4;height:var(--b)}#btns #tA{grid-area:1/5}#btns button{font-size:12px;border-radius:14px}#btns #tA .ic{width:26px;height:26px}#btns #tA{font-size:18px;border-radius:20px}
+#btns{grid-template-columns:repeat(4,var(--b)) 80px;align-items:end}#btns #tT{grid-area:1/1}#btns #tS,#btns #tC{grid-area:1/2}#btns #tN,#tS[hidden]+#tC[hidden]+#tN{grid-area:1/3}#btns #tJ{grid-area:1/4;height:var(--b)}#btns #tA,.cell.touch #btns #tA{grid-area:1/5}.cell.touch #btns #tT{grid-area:1/2}.cell.touch #btns #tS{grid-area:1/3/auto/span 2}#btns button{font-size:12px;border-radius:14px}#btns #tA .ic{width:26px;height:26px}#btns #tA{font-size:18px;border-radius:20px}
 .touch:not(.job) #tag{gap:5px 8px}#obj{padding-block:3px}#gi{width:34px;height:34px}#slots span{width:28px;height:28px}#slots .ic{width:18px;height:18px}#base{bottom:var(--sb)}#btns{bottom:var(--sb)}
 .touch #talk{right:calc(var(--sr) + 322px)}#coach,#say{font-size:14px;padding:4px 10px}#coach .k .ic{width:26px;height:26px}#dots{margin-top:3px}
 .m{--gap:7px;padding-top:8px;padding-bottom:10px}.maps .pic{min-height:56px;max-height:80px}.cast .mug{width:min(100%,40px);height:40px}.cast button{padding-bottom:3px}.top .logo{width:38px;height:38px}.top h1{font-size:22px}.tabs button{min-height:42px}.foot .play{min-height:44px}.line{font-size:14px;padding:2px 10px}}
@@ -301,13 +317,14 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
 /* the room upright: two seats side by side, the list scrolls if it must, the big button is always there */
 @media(max-width:760px),(max-aspect-ratio:1/1){.rm{gap:14px;padding:18px 18px 16px;border-radius:28px;width:min(620px,100%)}.rm .who{grid-template-columns:1fr 1fr;gap:9px}.rm header{grid-template-columns:1fr auto}.rm .code{grid-column:1/-1;grid-row:2}.rm h2{font-size:27px}.rm .code b{font-size:clamp(48px,16vw,76px)}.rm .who li{min-height:64px;padding:6px 8px;gap:0 8px}.rm .paw{width:38px;height:38px}.rm .paw .ic{width:24px;height:24px}}
 @media(max-height:700px) and (min-height:500px){.rm{gap:10px;padding-block:14px}.rm .code small{display:none}.rm .code b{font-size:44px;padding:4px 8px 7px 16px}.rm .who{gap:7px}.rm .who li{min-height:56px;padding-block:3px}.rm footer{gap:7px}.rm .row .go{min-height:48px;font-size:22px}}
+@media(max-width:480px) and (orientation:portrait),(max-height:499px) and (orientation:landscape){.rm .row [data-a=full]{display:none}} /* "I am ready" goes to full screen by itself */
 @media(max-width:400px){.rm{padding-inline:12px}.rm .row{gap:8px}.rm .row button{padding-inline:12px}.rm .nm .ic{width:20px;height:20px}.rm .who li b,.rm .nm span{font-size:15px}.rm .who li small{font-size:13px}.rm .paw{width:32px;height:32px}.rm .paw .ic{width:20px;height:20px}.rm .lot{font-size:14px;line-height:1.3}}
 /* the room sideways on a phone: the code and the buttons on the left, the seats on the right */
 @media(max-height:499px) and (orientation:landscape){#ui.stage{padding:8px max(8px,var(--sr)) 12px max(8px,var(--sl))}.rm{display:grid;width:min(860px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto minmax(0,1fr);gap:8px 14px;padding:10px 12px;border-width:4px;border-radius:22px;box-shadow:0 5px 0 var(--ink)}
 .rm header{grid-template-columns:1fr auto;gap:6px 8px}.rm h2{font-size:22px}.rm .code{grid-column:1/-1;grid-row:2}.rm .code small{display:none}.rm .code b{font-size:clamp(28px,13vh,54px);padding:3px 8px 6px 16px}.rm header button{min-height:42px;padding:4px 12px;font-size:15px}
 .rm .mid{grid-column:2;grid-row:1/span 2;align-content:center}.rm .who{grid-template-columns:1fr 1fr;gap:7px}.rm .who li{min-height:min(72px,18vh);padding:3px 8px;gap:0 8px}.rm .paw{width:32px;height:32px}.rm .paw .ic{width:21px;height:21px}.rm .who li b,.rm .nm span{font-size:14px}.rm .who li small{font-size:13px;line-height:1.2}.rm .nm .ic{width:20px;height:20px;right:4px;top:4px}
 .rm footer{align-content:end;gap:6px}.rm .now{font-size:15px;line-height:1.2;min-height:0}.rm .lot{font-size:13px;line-height:1.25}.rm .row{gap:7px;flex-wrap:nowrap}.rm .row button{min-height:44px;padding:4px 12px;font-size:15px}.rm .row .go{font-size:20px;min-height:46px;border-width:3px;border-radius:16px}}
-@media(max-height:330px) and (orientation:landscape){.rm .lot,.rm h2{display:none}.rm .code{grid-column:1;grid-row:1}.rm .code b{font-size:28px;letter-spacing:.08em;padding-left:10px}.rm .row button{padding-inline:7px;font-size:14px}.rm .row .go{font-size:17px}.rm .who li{min-height:44px}}
+@media(max-height:336px) and (orientation:landscape){.rm .lot,.rm h2{display:none}.rm .code{grid-column:1;grid-row:1}.rm .code b{font-size:28px;letter-spacing:.08em;padding-left:10px}.rm .row button{padding-inline:7px;font-size:14px}.rm .row .go{font-size:17px}.rm .who li{min-height:44px}}
 @media(max-height:499px) and (max-width:620px) and (orientation:landscape){.rm .row button{padding-inline:6px;font-size:13px}.rm .row .go{font-size:15px}.rm .now{font-size:14px}}
 @media(max-height:660px) and (orientation:portrait){#ui.stage{padding:8px 10px 16px}.rm{gap:7px;padding:8px 10px;border-width:4px;border-radius:22px}.rm .who li{min-height:46px}.rm .row{gap:6px}.rm .row button{padding-inline:9px;font-size:14px;min-height:44px}.rm .row .go{font-size:19px;min-height:46px}.rm .now{font-size:14px;min-height:0;line-height:1.2}.rm .lot{font-size:13px;line-height:1.2}}
 @media(max-height:520px) and (orientation:portrait),(max-width:300px){.rm .lot,.rm h2{display:none}.rm header{grid-template-columns:auto auto}.rm .code{grid-column:1;grid-row:1}.rm .code b{font-size:26px;padding:2px 6px 4px 10px;letter-spacing:.06em}}@media(max-width:300px){.rm .code b{font-size:20px;letter-spacing:.02em}.rm header button{padding-inline:7px;font-size:14px}}
@@ -329,14 +346,15 @@ body:not(.touch) #dares{display:grid;background:var(--cream);border:var(--o);bor
  <div id="tag"><div id="obj"><span id="gi" aria-hidden="true"></span><div><b></b><small></small></div><span id="way" hidden></span></div><div id="state" role="status" data-s="0"></div>
   <div id="need" hidden><span class="nv" aria-hidden="true"></span><div><p></p><i aria-hidden="true"><s></s><u></u></i></div></div>
   <div id="got"><div id="slots" role="img" hidden></div><i id="belt" role="img" hidden></i><ul id="dares" aria-label="Dares" hidden></ul></div></div>
- <div id="sys"><button id="bP" aria-label="Pause"></button><button id="bM" aria-label="Sound" aria-pressed="true"></button><button id="tD" aria-label="Dance"></button></div>
+ <div id="sys"><button id="bP" aria-label="Pause"></button><button id="bM" aria-label="Sound" aria-pressed="true"></button><button id="tD" aria-label="Emotes"></button></div>
  <div id="bag"><div id="tc"></div><div id="sc"></div><div id="cc" hidden></div><div id="kc" hidden></div><div id="dc"></div></div>
- <div id="spy" hidden><button data-w="-1" aria-label="Previous friend">&lt;</button><p><b>You are in prison</b><span></span></p><button data-w="1" aria-label="Next friend">&gt;</button></div>
+ <div id="spy" hidden><button data-w="-1" aria-label="Previous friend">&lt;</button><p aria-live="polite"><b></b><span></span></p><button data-w="1" aria-label="Next friend">&gt;</button><button id="spyX"></button></div>
  <button id="leave"></button>
  <div id="talk"><div id="say" role="status" hidden></div><div id="coach" aria-live="polite" hidden></div></div>
 </div>
 <div id="pad"><div id="zone"><div id="base"><div id="nub"></div></div></div>
  <div id="btns"><button id="tT"></button><button id="tS"></button><button id="tC" hidden></button><button id="tN" aria-pressed="false"></button><button id="tJ"></button><button id="tA" class="go"></button></div></div>
+<div id="emo" hidden></div>
 <div id="wig"></div>
 <div id="pops" aria-hidden="true"></div>
 <div id="heard" role="alert" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 13a7.5 7.5 0 0 1 15 0c0 5-5 6-5.500 10-.4 3.500-5 4.500-7 1.500M12.500 13.500a4 4 0 0 1 7.500-1c.5 3-3 3-3 6"/><path d="M4.500 8.500a11 11 0 0 0-1 8M28 8.500a11 11 0 0 1 1 8"/></svg><b>The guard heard that!</b></div>
@@ -352,20 +370,22 @@ MH.supported=!!(window.THREE&&gl);
 if(!MH.supported){document.getElementById('nogl').hidden=false;document.getElementById('load').remove();document.getElementById('why').textContent=window.THREE?'This browser has WebGL switched off or does not support it. Turn on hardware acceleration, or open the game in another browser.':'The 3D library could not be loaded. Check your connection, then reload the page.'}
 }
 </script>
-<script src="js/art.js?v=9cb767a1"></script>
-<script src="js/maps.js?v=9cb767a1"></script>
-<script src="js/core.js?v=9cb767a1"></script>
-<script src="js/party.js?v=9cb767a1"></script><script src="js/replay.js?v=9cb767a1"></script>
-<script src="js/fun.js?v=9cb767a1"></script>
+<script src="js/art.js?v=09498193"></script>
+<script src="js/maps.js?v=09498193"></script>
+<script src="js/core.js?v=09498193"></script>
+<script src="js/party.js?v=09498193"></script><script src="js/replay.js?v=09498193"></script>
+<script src="js/fun.js?v=09498193"></script>
 <script>document.querySelector("#load b").textContent=MH.fun?.line("loading",Date.now()%997)||"Ironing the ears..."</script>
-<script src="js/minigames.js?v=9cb767a1"></script>
-<script src="js/world.js?v=9cb767a1"></script>
-<script src="js/actors.js?v=9cb767a1"></script>
-<script src="js/audio.js?v=9cb767a1"></script>
-<script src="js/cctv.js?v=9cb767a1"></script>
-<script src="js/wiggle.js?v=9cb767a1"></script>
-<script src="js/ui.js?v=9cb767a1"></script>
-<script src="js/net.js?v=9cb767a1"></script>
-<script src="js/team.js?v=9cb767a1"></script>
-<script src="js/main.js?v=9cb767a1"></script>
+<script src="js/minigames.js?v=09498193"></script>
+<script src="js/world.js?v=09498193"></script>
+<script src="js/actors.js?v=09498193"></script>
+<script src="js/audio.js?v=09498193"></script>
+<script src="js/cctv.js?v=09498193"></script>
+<script src="js/wiggle.js?v=09498193"></script>
+<script src="js/ui.js?v=09498193"></script>
+<script src="js/net.js?v=09498193"></script>
+<script src="js/team.js?v=09498193"></script>
+<script src="js/emotes.js?v=09498193"></script>
+<script src="js/practice.js?v=09498193"></script>
+<script src="js/main.js?v=09498193"></script>
 </body></html>

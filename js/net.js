@@ -7,6 +7,7 @@
 // Events: available(bool) state(text) lobby(room) start({level,time,round,me,again}) view(view) event(one of view.events)
 //   lobby's room.need is how many more people are needed before a round can start (nobody plays alone, and no computer helps out)
 //   ack({id,ok,why,action}) end(results or null) lost() back() slow({since}) fine({away}) closed({code,text}: not after your own leave()) error({code,text})
+//   closed also when the host removed you: kick(pid) does that, for the first one in a room of friends (room.host), to anybody who came in later
 //   slow: no news from the server for 2.5 s, or no internet at all (since: performance.now() of the last news). fine: it is back, after
 //   'away' seconds. In between net.slow is true. Neither comes in a solo round; closed() also ends it. Dead lines are redialled by themselves.
 // solo({level,time,who,name,role:'sergeant'}) -> bool plays a round on this device, with no network: same events, same calls. net.local is
@@ -70,6 +71,9 @@ const QUIET=2500,DEAD=6000; // ms without news: tell the player, then hang up an
 let heard=0,slowAt=0,looked=0;
 let stopDial=null,ws=null,token=null,opening=null,wantOpen=false,lostAt=0,tries=0,retryT=0,pingT=0,actId=0,waiting=new Map();
 const store=v=>{try{v?sessionStorage.setItem(KEY,v):sessionStorage.removeItem(KEY)}catch{}};
+// This browser's own random number, so that a room knows somebody the host has removed. Nothing else is in it.
+let dev='';const device=()=>{if(dev)return dev;const K='dibs-dev',ok=v=>/^[a-z0-9]{8,40}$/.test(v||'');try{const v=localStorage.getItem(K);if(ok(v))return dev=v}catch{}
+  const b=new Uint8Array(12);try{crypto.getRandomValues(b)}catch{b.forEach((_,i)=>b[i]=Math.random()*256)}dev=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');try{localStorage.setItem(K,dev)}catch{}return dev};
 const saved=()=>{try{return sessionStorage.getItem(KEY)}catch{return null}};
 function raw(o){if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}return false}
 function connect(){
@@ -123,7 +127,7 @@ function hangUp(){wantOpen=false;if(stopDial)stopDial();clearTimeout(retryT);con
 async function enter(m){
   if(net.local)endSolo();
   if(net.code)return emit('error',{code:'inroom',text:'You are already in a room.'});
-  if(!await connect())return net.local?0:emit('error',{code:'offline',text:'Could not reach the game server.'});raw(m)}
+  if(!await connect())return net.local?0:emit('error',{code:'offline',text:'Could not reach the game server.'});raw({...m,dev:device()})}
 function got(m){switch(m.t){
   case'joined':heard=now();token=m.token;store(token);net.code=m.code;net.me=m.pid;if(lostAt){lostAt=0;emit('back')}break;
   case'lobby':net.room=m;if(round&&m.state==='lobby'){stopRound();emit('end',null)} // it finished while we were cut off
@@ -132,7 +136,7 @@ function got(m){switch(m.t){
   case'v':if(round&&m.r===round.r)snap(m);break;
   case'ack':{const a=waiting.get(m.id);waiting.delete(m.id);if(a)emit('ack',{id:m.id,ok:!!m.ok,why:m.why,action:a});break}
   case'end':stopRound();setState('lobby');emit('end',m.results);break;
-  case'left':break;
+  case'left':if(m.why==='kicked'&&net.code){store(null);reset();setState('online');emit('closed',{code:0,text:'The host removed you from the room.'})}break; // the line stays, so another room is one tap away
   case'pong':{const r=now()-m.c;if(r>=0&&r<6e4)net.ping=Math.round(net.ping?net.ping*.7+r*.3:r);break}
   case'err':if(m.code==='gone'){store(null);reset();setState('online');emit('closed',{code:0,text:m.text})}else emit('error',{code:m.code,text:m.text});break}}
 
@@ -168,7 +172,7 @@ function snap(m){
 // Start from what the server says and play the inputs it has not used yet on top.
 function reconcile(q,v,ack){
   const me=v.me,e=self(v),was=q.own;while(q.pend.length&&q.pend[0].seq<=ack)q.pend.shift();
-  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,over:!!me.over,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,slow:me.load!==null&&me.load!==undefined?P().JAIL.slow*(me.loadSlow?MH.core.WIG.slow:1):1,stuck:!!(me.isLocked||me.desk||me.stun||me.job||me.hold&&me.hold.type!=='snatch'),busy:!!(e&&e.stage)};
+  const o=q.own={x:me.x,z:me.z,a:me.a,vx:me.vx||0,vz:me.vz||0,speed:e?e.speed:0,air:me.air||0,vy:me.vy||0,over:!!me.over,st:e?e.stage:0,on:null,stall:me.stall===undefined?null:me.stall,slow:me.slow>0?me.slow:1,stuck:!!(me.isLocked||me.desk||me.stun||me.job||me.hold&&me.hold.type!=='snatch'),busy:!!(e&&e.stage)};
   if(e&&e.up){let d=1;for(const c of v.W.plinths){const k=Math.hypot(c.x-o.x,c.z-o.z);if(k<d){d=k;o.on=c}}}
   if(!was){q.prev={x:o.x,z:o.z,a:o.a,air:o.air};for(const p of q.pend)walk(q,o,p);return}
   for(const p of q.pend)walk(q,o,p);
@@ -245,6 +249,7 @@ const net=MH.net={state:'off',local:false,code:null,me:null,ping:0,room:null,
   resume(){if(net.local)endSolo();token=saved();if(!token)return Promise.resolve(false);if(ws&&ws.readyState===1){raw({t:'resume',token});return Promise.resolve(true)}return connect()},
   ready:b=>{raw({t:'ready',b:!!b})},
   set:o=>{raw(Object.assign({},o,{t:'set'}))}, // {name}, {role:'thief'|'sergeant'|null}, {pick:bool} (the first one in a room of friends only) in the lobby, or while you wait for a running round to end
+  kick(pid){raw({t:'kick',pid:String(pid)})},
   leave(){if(net.local)return endSolo();raw({t:'leave'});hangUp()},
   send(i){const q=round;if(!q||!i)return;let mx=+i.mx||0,mz=+i.mz||0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}q.inp={mx,mz,a:isN(i.a)?clamp(adiff(0,i.a),-4,4):0,sneak:!!i.sneak};pump()},
   action(a){if(!round||!a)return 0;

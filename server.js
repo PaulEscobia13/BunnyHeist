@@ -13,6 +13,7 @@ const MIN = 2;                           // people needed for a round: thieves a
 const AWAY = 10, GONE = 45;              // seconds without any input (a sleeping phone): the bunny potters about, then the seat is given up
 const LETTERS = 'CDFGHJKMNPRTVWXY';      // room codes: no lookalikes, and no vowels so no words
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const KICKED = 'The host removed you from the room.';
 const JUMP = 6;                          // starved ticks we fill in with the last input
 const now = () => performance.now();
 const isObj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
@@ -34,6 +35,8 @@ function cleanName(s) {
   s = s.replace(/(\p{M}{2})\p{M}+/gu, '$1'); // no towers of accents
   return Array.from(s).slice(0, 16).join('').slice(0, 32).trim() || 'Bunny';
 }
+// A random number the browser made up for itself, so that somebody who was removed cannot walk straight back in. It says nothing about who that is.
+const cleanDev = s => typeof s === 'string' && /^[a-z0-9]{8,40}$/.test(s) ? s : '';
 const cleanWho = s => typeof s === 'string' && /^[a-z][a-z0-9_-]{0,15}$/.test(s) ? s : 'dibs';
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0;
 function cleanAction(a) { // a flat object of short strings, finite numbers and booleans, or null
@@ -285,6 +288,7 @@ async function start(opt) {
       case 'resume': return resume(c, m);
       case 'ready': if (c.me) { c.me.ready = m.b === true; lobby(c.room); } return;
       case 'set': if (c.me && (c.room.state === 'lobby' || !c.me.playing)) { const p = c.me; if ('name' in m) p.name = cleanName(m.name); if ('who' in m) { p.who = cleanWho(m.who); p.any = false; } if ('role' in m || 'pick' in m) roles(c, m); lobby(c.room); } return; // whoever plays keeps the name for the round
+      case 'kick': return c.me && kick(c, m);
       case 'leave': if (c.me) { const r = c.room, p = c.me; p.conn = null; c.me = c.room = null; remove(r, p); c.ws.send({ t: 'left' }); } return;
       default: return strike(c);
     }
@@ -299,6 +303,16 @@ async function start(opt) {
     if (w === 'sergeant' && p.want !== w && wants([...r.players.values()], w) >= guardsFor(r)) return fail(c, 'guards', 'Somebody else is the Guard already.');
     p.want = w;
   }
+  // The host of a room of friends may remove somebody who came in later, before or during a round. No way back into that room.
+  function kick(c, m) {
+    const r = c.room, all = [...r.players.values()], p = typeof m.pid === 'string' ? r.players.get(m.pid) : null;
+    if (!p) return; // gone already
+    if (r.pub || bossOf(r) !== c.me || all.indexOf(p) <= all.indexOf(c.me)) return fail(c, 'nokick', 'Only the host can remove players.');
+    if (r.out.size < 500) { r.out.add(p.token); if (p.dev) r.out.add(p.dev); }
+    const k = p.conn; p.conn = null;
+    if (k) { k.me = k.room = null; k.ws.send(p.dev ? { t: 'left', why: 'kicked' } : { t: 'err', code: 'gone', text: KICKED }); } // older pages only know the second one
+    remove(r, p);
+  }
   function strike(c) { if ((c.bad = (c.bad || 0) + 1) > 10) c.ws.close(1008, 'nonsense'); }
 
   // ----- rooms -----
@@ -311,6 +325,7 @@ async function start(opt) {
       if (c.host.miss.fill() < 1) return fail(c, 'tries', 'Too many wrong codes. Wait a minute and try again.');
       r = rooms.get(code);
       if (!r) { c.host.miss.take(); return fail(c, 'nocode', 'No room has that code. Check the four letters.'); }
+      if (r.out.has(cleanDev(m.dev))) return fail(c, 'kicked', KICKED);
       if (r.players.size >= SEATS) return fail(c, 'full', 'That room is full.');
     } else {
       if (m.t === 'quick') for (const q of rooms.values()) if (q.pub && q.state === 'lobby' && q.players.size < SEATS && (!r || q.players.size > r.players.size)) r = q;
@@ -318,12 +333,12 @@ async function start(opt) {
         if (rooms.size >= cfg.maxRooms) return fail(c, 'busy', 'The museum is full right now. Try again in a few minutes.');
         if (c.host.rooms.take() < 0) return fail(c, 'slow', 'Too many new rooms from here. Wait a little.');
         let code; do { code = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(code));
-        r = { code, pub: m.t === 'quick', state: 'lobby', pick: false, lack: '', players: new Map(), G: null, round: 0, turn: crypto.randomInt(4), startAt: 0, mode: 0, phase: Math.random(), born: now() };
+        r = { code, pub: m.t === 'quick', state: 'lobby', pick: false, lack: '', out: new Set(), players: new Map(), G: null, round: 0, turn: crypto.randomInt(4), startAt: 0, mode: 0, phase: Math.random(), born: now() };
         rooms.set(code, r);
       }
     }
     let i = 1; while (r.players.has('p' + i) || (r.G && r.seats.has('p' + i))) i++;
-    const p = { pid: 'p' + i, name: cleanName(m.name), who: m.who ? cleanWho(m.who) : anyWho(), any: !m.who, want: null, ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
+    const p = { pid: 'p' + i, name: cleanName(m.name), who: m.who ? cleanWho(m.who) : anyWho(), any: !m.who, dev: cleanDev(m.dev), want: null, ready: false, token: crypto.randomBytes(16).toString('hex'), conn: null, dropAt: 0, playing: false };
     r.players.set(p.pid, p); tokens.set(p.token, { r, p }); attach(c, r, p); lobby(r);
   }
   function attach(c, r, p) {
@@ -333,7 +348,7 @@ async function start(opt) {
   function resume(c, m) {
     const e = typeof m.token === 'string' ? tokens.get(m.token) : null;
     if (c.me) return fail(c, 'inroom', 'You are already in a room.');
-    if (!e) return fail(c, 'gone', 'That game has moved on without you.');
+    if (!e) return fail(c, 'gone', typeof m.token === 'string' && [...rooms.values()].some(r => r.out.has(m.token)) ? KICKED : 'That game has moved on without you.');
     const old = e.p.conn; if (old) { old.me = old.room = null; e.p.conn = null; old.ws.close(4001, 'opened elsewhere'); }
     attach(c, e.r, e.p);
     if (e.r.state === 'play' && e.p.playing) { away(e.r, e.p, false); e.p.queue = []; e.p.starve = 0; begin(e.r, e.p, true); }

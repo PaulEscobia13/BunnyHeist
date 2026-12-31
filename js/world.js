@@ -413,6 +413,7 @@ window.MH = window.MH || {};
     };
     for (const k in STYLES) STYLES[k].deco = DECO[STYLES[k].d];
 
+    const hatchAt = {}; if (M && M.chute) { for (const c of M.chute) hatchAt[[c.x, c.z, c.dx, c.dz].join()] = .85; if (M.bin) for (const e of [-.5, .5]) hatchAt[[M.bin.x + (M.bin.dz ? e : 0), M.bin.z + (M.bin.dx ? e : 0), M.bin.dx, M.bin.dz].join()] = .6; }
     function wallRun(r) {
       if (M) { const [, , fx, fz] = r.tiles[0]; r.top = G.ceil[fz * W.w + fx]; }
       wallFace(r, r.look, true);
@@ -425,6 +426,7 @@ window.MH = window.MH || {};
       // paintings take their share of the wall first
       const spans = []; let from = 0;
       r.tiles.forEach(([x, z, fx, fz], i) => {
+        const hw = hatchAt[[fx, fz, r.nx, r.nz].join()]; if (hw) { spans.push([from, Math.max(from, i + .5 - hw)]); from = i + .5 + hw; return; } // nothing hangs behind a garbage hatch or over the dumpster
         const l = lootAt[x + ',' + z];
         if (!l || Math.sign(l.nx) !== r.nx || Math.sign(l.nz) !== r.nz) return;
         const room = Math.min(i + .5, n - i - .5) * 2, w = Math.min(l.seed > 99 && PIC[l.seed - 100] ? PIC[l.seed - 100][0] : 1.9, Math.max(.9, room - .16));
@@ -552,6 +554,47 @@ window.MH = window.MH || {};
       return { y, K, hw, a };
     }
 
+    // ---------- the garbage chute: two hatches in the walls and the dumpster outside that both end in. The flaps and their puffs are in dressing() ----------
+    const HATCH = { u: .2, top: 1.24, h: .76, w: .92 }, GREEN = '#3fa564', DGREEN = '#256b45'; // where the flap hangs (from the wall, from the floor) and its size
+    // a rubbish bin with bunny ears, flat on a plane facing +x of the kit; s = half its height
+    function binSign(K, y, u, h, v, s, col, hole) {
+      const n0 = K.P(0, 0), n1 = K.P(1, 0), out = [n1[0] - n0[0], 0, n1[1] - n0[1]], F = (d, c, pts) => { const P = pts.map(([a, b]) => { const [X, Z] = K.P(u + d, v + a * s); return [X, y + h + b * s, Z]; }); for (let i = 1; i < P.length - 1; i += 2) quad('lamp', P[0], P[i], P[i + 1], P[Math.min(i + 2, P.length - 1)], c, null, out); };
+      const oval = (cx, cy, rx, ry, t) => Array.from({ length: 10 }, (_, i) => { const a = i / 10 * PI * 2, x = Math.cos(a) * rx, z = Math.sin(a) * ry; return [cx + x * Math.cos(t) - z * Math.sin(t), cy + x * Math.sin(t) + z * Math.cos(t)]; });
+      for (const e of [-1, 1]) { F(0, col, oval(e * .28, .74, .19, .42, -e * .2)); F(.004, hole, oval(e * .29, .73, .08, .28, -e * .2)); }
+      F(.002, col, [[-.66, .2], [.66, .2], [.6, .4], [-.6, .4]]); F(.002, col, [[-.44, -.8], [.44, -.8], [.55, .12], [-.55, .12]]); for (const e of [-.26, 0, .26]) F(.006, hole, [[e - .05, -.64], [e + .05, -.64], [e * 1.12 + .05, -.02], [e * 1.12 - .05, -.02]]);
+    }
+    // slanted black and yellow on a bar, facing +x of the kit
+    function hazard(K, y, u, h, v0, v1, w) { const n0 = K.P(0, 0), n1 = K.P(1, 0), out = [n1[0] - n0[0], 0, n1[1] - n0[1]], N = Math.round((v1 - v0) / .2), d = (v1 - v0) / N, P = (v, k) => { const [X, Z] = K.P(u, Math.max(v0, Math.min(v1, v))); return [X, y + h + k * w, Z]; }; for (let i = 0; i <= N; i++) { const a = v0 + i * d; quad('paint', P(a - d * .5, 0), P(a, 0), P(a + d * .5, 1), P(a, 1), C('#2b1a24'), null, out); } }
+    function hatches() {
+      const g1 = C(GREEN), g2 = C(DGREEN), yl = C('#ffd23f'), crm = C('#fff6e2'), dk = C('#0d070c'), { top, h, w, u } = HATCH;
+      return M.chute.map(c => {
+        const y = floorOf(c.x, c.z), x = c.x + .5 - c.dx * .5, z = c.z + .5 - c.dz * .5, a = Math.atan2(c.dz, c.dx), K = kit(x, y, z, a), lo = top - h, W2 = w / 2;
+        // a deep frame round a black hole; the flap swings into the black, so nothing has to be cut out of the wall
+        K.b('paint', .012, h + .1, w + .1, dk, .086, top - h / 2, 0); for (const e of [-1, 1]) { K.b('paint', .28, h + .34, .17, g1, .14, top - h / 2, e * (W2 + .085)); K.g('brass', ball(), white, .28, top + .09, e * (W2 + .085), .035); K.g('brass', ball(), white, .28, lo - .08, e * (W2 + .085), .035); }
+        K.b('paint', .3, .2, w + .38, yl, .15, top + .1, 0); hazard(K, y, .302, top, -W2 - .19, W2 + .19, .2); K.b('paint', .34, .055, w + .42, g2, .17, top + .225, 0);
+        K.b('paint', .38, .17, w + .38, yl, .19, lo - .085, 0); hazard(K, y, .382, lo - .17, -W2 - .19, W2 + .19, .17); K.b('paint', .4, .04, w + .4, crm, .2, lo + .012, 0); K.b('paint', .24, lo - .17, w + .1, g2, .12, (lo - .17) / 2, 0);
+        // the round sign over it, lit like a lamp so that it can be found by night
+        const sh = Math.min(2.05, G.ceil[c.z * W.w + c.x] - y - .5); K.g('paint', cyl(30), g2, .1, sh, 0, .46, .08, .46, PI / 2); K.g('lamp', cyl(30), C('#fff6e2'), .125, sh, 0, .43, .05, .43, PI / 2); K.g('lamp', cyl(30), shadeOf('#35b56a', day ? 1 : .8), .15, sh, 0, .37, .02, .37, PI / 2); binSign(K, y, .165, sh - .04, 0, .27, C('#fffaf0'), shadeOf('#1f7d49', .8));
+        for (const e of [-1, 1]) K.b('paint', .05, sh - .4 - top - .2, .05, g2, .06, (sh - .4 + top + .25) / 2, e * .2);
+        const [gx, gz] = K.P(.09, 0); glowCard(gx, y + sh, gz, c.dx, c.dz, 2.5, 2.3, shadeOf('#7dffb0', .5 * GK)); const [lx, lz] = K.P(.9, 0); light(lx, lz, 3.6, '#e6ffd2', day ? 1.6 : 1.15);
+        // a striped mat in front, and what missed the hole
+        for (let i = 0; i < 6; i++) K.b('paint', .4, .012, .2, i % 2 ? C('#2b1a24') : yl, .68, .008, -.5 + i * .2); blob(...(q => [q[0], y, q[1]])(K.P(.25, 0)), c.dx ? .9 : 1.7, c.dx ? 1.7 : .9);
+        for (const [a2, b2, s] of [[.42, .72, .07], [.3, -.76, .06]]) K.g('paint', G3('scrap', () => new THREE.DodecahedronGeometry(1, 0)), crm, a2, s, b2, s, s * .85, s, .4, a2 * 9);
+        return { x, y, z, a };
+      });
+    }
+    function dumpster() {
+      const c = M.bin, y = floorOf(Math.floor(c.x + .5), Math.floor(c.z)), K = kit(c.x + .5 - c.dx * .5, y, c.z + .5 - c.dz * .5, Math.atan2(c.dz, c.dx)), g1 = C(GREEN), g2 = C(DGREEN), yl = C('#ffd23f'), dk = C('#2b1a24');
+      const V = (u, h, v) => { const [X, Z] = K.P(u, v); return [X, y + h, Z]; }, ring4 = (u0, u1, h, v) => [V(u0, h, -v), V(u1, h, -v), V(u1, h, v), V(u0, h, v)]; blob(...V(.55, 0, 0), c.dx ? 1.8 : 2.8, c.dx ? 2.8 : 1.8);
+      solid('paint', ring4(.2, .82, .17, .78), ring4(.12, .96, .95, .92), g1); K.b('paint', .96, .1, 1.98, g2, .54, .98, 0); K.b('paint', .8, .02, 1.78, dk, .54, 1.035, 0); for (const v of [-.6, 0, .6]) K.b('paint', .05, .62, .07, g2, .925, .58, v, -.17); // ribs lean with the front
+      for (const v of [-.64, .64]) for (const u of [.3, .74]) K.wheel(u, .09, v, .09, .09, dk); for (const e of [-1, 1]) K.b('paint', .34, .07, .1, yl, .55, .74, e * .95); { const e = K.b; e('paint', .05, .2, 1.9, yl, 1.0, .86, 0); hazard(K, y, 1.027, .76, -.95, .95, .2); }
+      K.g('paint', cyl(24), C('#fff6e2'), .925, .45, 0, .25, .05, .25, PI / 2 - .17); binSign(K, y, .985, .43, 0, .18, C(DGREEN), C('#fff6e2'));
+      for (const [u, v, s, col] of [[.62, -.5, .27, '#5a3a72'], [.42, .02, .3, '#6b4785'], [.68, .36, .25, '#4b3160'], [.4, .66, .22, '#5a3a72']]) { K.g('paint', ball(), C(col), u, 1.06, v, s, s * .82, s); K.g('paint', cone(), C(col), u, 1.06 + s * .86, v, .06, .1, .06); } // full bags
+      { const [X, Z] = K.P(.78, -.02); tmp.rotation.set(0, 0, .5); geo('paint', cone(), C('#ef7f33'), X, y + 1.18, Z, .09, .34, .09, .5, 0, .4); for (const e of [-.4, 0, .4]) geo('paint', ball(), C('#5cb85a'), X - .1 + e * .1, y + 1.42, Z + .1, .025, .13, .025, e, 0, e); }
+      for (const e of [-1, 1]) { const v = e * .46; K.g('paint', cyl(18), g1, .16, 2.02, v, .23, 1.36, .23, .42); for (const t of [-.62, .02, .64]) K.g('paint', cyl(18), g2, .16 - Math.sin(.42) * t, 2.02 + Math.cos(.42) * t, v, .265, .08, .265, .42); K.b('paint', .08, .7, .7, g2, .04, 2.5, v); } // one fat pipe for each hatch
+      const [lx, lz] = K.P(1.5, 0); light(lx, lz, 3.2, '#e6ffd2', day ? .6 : .9);
+    }
+
     // ---------- wall decoration ----------
     const ry = r => Math.atan2(r.nx, r.nz); // turns something that faces +z to face the room
     function lamp(x, y, z, r) {
@@ -645,7 +688,7 @@ window.MH = window.MH || {};
       for (const [dx, dz] of DIRS) { let s = 0; for (let k = 1; k < 5; k++) { if (isWall(at(W, tx + dx * k, tz + dz * k)) || Math.abs(floorOf(tx + dx * k, tz + dz * k) - y) > .1) break; s++; } if (s > bs) { bs = s; best = [dx, dz]; } }
       return best;
     }
-    allRuns(); for (const s of WC) cubicle(s); const guardRoom = M && M.desk ? security() : null, cell = M && M.jail ? jail() : null, board = M && M.power ? switchboard() : null;
+    allRuns(); for (const s of WC) cubicle(s); const guardRoom = M && M.desk ? security() : null, cell = M && M.jail ? jail() : null, board = M && M.power ? switchboard() : null, holes = M && M.chute ? hatches() : []; if (M && M.bin) dumpster();
     let safe = null;
     for (const l of W.loot) {
       const tx = Math.floor(l.x), tz = Math.floor(l.z), x = tx + .5, z = tz + .5;
@@ -745,7 +788,7 @@ window.MH = window.MH || {};
     });
 
     // ---------- planters in quiet corners ----------
-    const busy = (x, z) => { if (M && (M.wc || []).concat(M.cctv || [], (M.eat || []).map(e => ({ x: e[0], z: e[1] })), [{ x: M.party.c[0], z: M.party.c[1] }]).some(o => Math.hypot(o.x + .5 - x, o.z + .5 - z) < 1.7)) return true; for (const o of [W.start, W.ex, W.sw, W.keyAt, ...W.loot, ...W.doors, ...W.plinths]) if (o && Math.hypot(o.x - x, o.z - z) < 1.6) return true; return false; };
+    const busy = (x, z) => { if (M && (M.wc || []).concat(M.cctv || [], (M.eat || []).map(e => ({ x: e[0], z: e[1] })), M.chute || [], [{ x: M.party.c[0], z: M.party.c[1] }]).some(o => Math.hypot(o.x + .5 - x, o.z + .5 - z) < 1.7)) return true; for (const o of [W.start, W.ex, W.sw, W.keyAt, ...W.loot, ...W.doors, ...W.plinths]) if (o && Math.hypot(o.x - x, o.z - z) < 1.6) return true; return false; };
     let plants = 0;
     for (let z = 1; z < W.h - 1; z++) for (let x = 1; x < W.w - 1; x++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (!'.'.includes(at(W, x, z)) || stairOf(x, z) || !isWall(at(W, x + sx, z)) || !isWall(at(W, x, z + sz)) || isWall(at(W, x - sx, z)) || isWall(at(W, x, z - sz)) || plants > (M ? 24 : 9) || (M && (lookOf(x, z) === STYLES.jail || lookOf(x, z) === STYLES.cellar)) || (M && (roofAt(x, z) === 'low' || /tiles|paint/.test(lookOf(x, z).w))) || hash(x, z, 5) > .7) continue;
@@ -1042,6 +1085,28 @@ window.MH = window.MH || {};
         const on = C('#7dffb0'), off = C('#1d3a30'), rd = C('#ff4038'), rdo = C('#3a1416');
         return (e, time) => { lv.rotation.z = (1 - e) * 2.5 + .1; nd.rotation.x = (e - .5) * -1.7 + (e > .5 ? Math.sin(time * 9) * .03 : 0); const bl = Math.sin(time * 5) > 0; bulb[0].color.copy(e > .5 ? on : off); bulb[1].color.copy(e > .5 ? on : off); bulb[2].color.copy(e < .5 && bl ? rd : rdo); red.material.opacity = e < .5 ? (bl ? .8 : .25) : 0; };
       })();
+      // the flaps of the garbage chute: hung at the top, one kick and they swing in and out until they are tired
+      const flapT = holes.length && keep(tex(canvas(256, 212, g => {
+        g.fillStyle = '#e9efe6'; g.fillRect(0, 0, 256, 212); g.fillStyle = '#2c8450'; g.fillRect(0, 0, 256, 12); g.fillRect(0, 0, 10, 212); g.fillRect(246, 0, 10, 212); g.fillRect(0, 202, 256, 10); g.fillStyle = 'rgba(20,60,40,.12)'; g.fillRect(10, 150, 236, 52);
+        g.fillStyle = '#2b1a24'; for (const x of [88, 168]) { g.beginPath(); g.ellipse(x, 58, 11, 15, 0, 0, 7); g.fill(); } g.fillStyle = '#ffffff'; for (const x of [92, 172]) { g.beginPath(); g.arc(x, 52, 4.5, 0, 7); g.fill(); } g.fillStyle = '#ff9fae'; for (const x of [62, 194]) { g.beginPath(); g.ellipse(x, 80, 15, 9, 0, 0, 7); g.fill(); }
+        g.fillStyle = '#e2705c'; g.beginPath(); g.ellipse(128, 72, 9, 6, 0, 0, 7); g.fill(); g.strokeStyle = '#2b1a24'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(128, 78); g.quadraticCurveTo(124, 96, 106, 92); g.moveTo(128, 78); g.quadraticCurveTo(132, 96, 150, 92); g.stroke();
+        g.fillStyle = '#1f6b40'; g.font = '900 56px Verdana, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRASH', 128, 156, 220); }), true)), flapM = flapT && phong({ map: flapT, emissive: C('#ffffff'), emissiveMap: flapT, emissiveIntensity: day ? .12 : .38 });
+      const flaps = holes.map((c, id) => {
+        const g = new THREE.Group(), h = new THREE.Group(); put(g, c.x, c.y, c.z); g.rotation.y = -c.a; h.position.set(HATCH.u, HATCH.top, 0); g.add(h); const m = mesh(box1, flapM, 0, -HATCH.h / 2, 0, h); m.scale.set(.045, HATCH.h - .02, HATCH.w - .02); const b = mesh(box1, brassM, .045, -HATCH.h + .1, 0, h, false); b.scale.set(.05, .035, .34);
+        const N = 18, pg = keep(new THREE.BufferGeometry()), pc = []; for (let j = 0; j < N; j++) { const q = C(j % 4 === 3 ? '#a9e08a' : j % 3 ? '#fff6e2' : '#cdb89c'); pc.push(q.r, q.g, q.b); } pg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(N * 3), 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
+        const puff = new THREE.Points(pg, keep(new THREE.PointsMaterial({ map: puffT, size: .5, vertexColors: true, transparent: true, depthWrite: false }))); puff.frustumCulled = false; puff.renderOrder = 8; puff.visible = false; add(puff, c.x, c.y, c.z);
+        return { id, h, k: 0, v: 0, t: 9, puff, dx: Math.cos(c.a), dz: Math.sin(c.a) };
+      });
+      kick = id => { const f = flaps[id]; if (f) { f.v = 13; f.t = 0; } };
+      let clangT = 0, clangI = -1;
+      const swing = (W, dt) => {
+        const c = W.clang; if (c && c.t > 0) { if (c.id !== clangI || c.t > clangT + .01) kick(c.id); clangI = c.id; clangT = c.t = Math.max(0, c.t - dt); } else { clangI = -1; clangT = 0; }
+        for (const f of flaps) {
+          if (f.k || f.v) { for (let s = Math.min(dt, .1); s > 0; s -= .02) { const q = Math.min(s, .02); f.v += (-f.k * 95 - f.v * 3.2) * q; f.k += f.v * q; if (f.k < -.5) { f.k = -.5; f.v *= -.4; } } if (Math.abs(f.k) < .004 && Math.abs(f.v) < .05) f.k = f.v = 0; f.h.rotation.z = -f.k; } // k > 0: into the wall
+          if (f.t < 1.1) { f.t += dt; const t = Math.min(1, f.t / 1.1), o = 1 - (1 - t) * (1 - t), p = f.puff.geometry.attributes.position; f.puff.visible = t < 1; f.puff.material.opacity = .85 * (1 - t); f.puff.material.size = .28 + o * .42;
+            for (let j = 0; j < p.count; j++) { const a = (hash(j, 3) - .5) * 1.1, r = .3 + o * (.35 + hash(j, 7) * .75), s = Math.sin(a) * r + (hash(j, 9) - .5) * .5; p.setXYZ(j, f.dx * r - f.dz * s, .62 + hash(j, 5) * .5 + o * .45 * (hash(j, 11) - .2), f.dz * r + f.dx * s); } p.needsUpdate = true; }
+        }
+      };
       const steam = G.steam ? [0, 1, 2, 3].map(i => { const s = add(new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glowT, color: C(day ? '#ffffff' : '#ffe3c0'), transparent: true, depthWrite: false })))); return s; }) : [], van = new Map(), up = new V3();
       const inVan = l => { // how a thrown piece ends up: leaning, a bit crooked, all of it on the van's floor
         const n = van.size, v = views[l.id], K = G.van.K, side = n % 2 ? -1 : 1, row = Math.floor(n / 2) % 6, g = new THREE.Group(); let o;
@@ -1053,6 +1118,7 @@ window.MH = window.MH || {};
       return (W, dt, time, eye) => {
         const p = W.p, e = eye || p; if (e) { look(e, !!eye); const k = eye ? 7 : 0, fx = Math.round(e.x + Math.cos(eye ? eye.a || 0 : 0) * k), fz = Math.round(e.z + Math.sin(eye ? eye.a || 0 : 0) * k); sun.target.position.set(fx, 1.2, fz); sun.position.copy(dir).multiplyScalar(28).add(sun.target.position); }
         if (wall && p && Math.abs(p.x - wall.x) + Math.abs(p.z - wall.z) < 12) { wall.step(time); const f = .93 + .07 * Math.sin(time * 31) * Math.sin(time * 7.3); wall.m.color.setRGB(f, f, f).multiplyScalar(EL.value); } if (fuse) fuse(EL.value, time);
+        if (flaps.length) swing(W, dt);
         if (gate) { const w = W.jail && W.jail.open ? 1 : 0; gate.v += ((w - gate.k) * 90 - gate.v * 11) * Math.min(dt, .04); gate.k += gate.v * Math.min(dt, .04); if (gate.k < 0) { gate.k = 0; gate.v *= -.3; } gate.h.rotation.y = -cell.a + gate.k * 1.45; } // clangs shut with a little bounce
         let peek = false;
         for (const o of stalls) {
@@ -1153,7 +1219,7 @@ window.MH = window.MH || {};
     const quiet = C('#fff3dc'), loud = C('#ff9a5c');
     const coins = Array.from({ length: 6 }, () => { const g = add(new THREE.Group()); g.visible = false; const a = mesh(cyl(16), brassM, 0, 0, 0, g); a.scale.set(.09, .035, .09); const b = mesh(ball(), std('#2fd0c4', { emissive: C('#2fd0c4'), emissiveIntensity: .4 }), 0, .02, 0, g, false); b.scale.set(.045, .025, .045); const s = glowSprite('#ffc861', .55, .5); g.add(s); return g; });
     const spots = []; for (const id in views) { const v = views[id], n = v.l.prize ? 9 : 3; for (let i = 0; i < n; i++) spots.push({ v, i, n, o: hash(i, v.l.id | 0, 3) * 7 }); }
-    const extra = M ? dressing() : null;
+    let kick = () => { }; const extra = M ? dressing() : null; // kick(id): the flap of a garbage hatch swings
     const spG = keep(new THREE.BufferGeometry()), spP = new Float32Array(spots.length * 3), spC = new Float32Array(spots.length * 3); spG.setAttribute('position', new THREE.BufferAttribute(spP, 3)); spG.setAttribute('color', new THREE.BufferAttribute(spC, 3));
     const starT = keep(tex(starCanvas())), spark = add(new THREE.Points(spG, keep(new THREE.PointsMaterial({ map: starT, size: .26, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })))); spark.frustumCulled = false; spark.renderOrder = 6;
     const cGold = C('#ffe2a0'), cTeal = C('#5ff0e2');
@@ -1288,9 +1354,9 @@ window.MH = window.MH || {};
       for (const o of new Set(trash)) o.dispose && o.dispose();
       trash.length = 0; if (group.parent) group.parent.remove(group); group.clear();
     }
-    return live = { group, sync, dispose, power(on) { forced = on === undefined ? null : !!on; }, tape(id, on) { wantTape.set(+id, on !== false); } };
+    return live = { group, sync, dispose, power(on) { forced = on === undefined ? null : !!on; }, tape(id, on) { wantTape.set(+id, on !== false); }, chute(id) { kick(id); } };
   }
   // power(on): true, false, or nothing to follow W.elec again. tape(id, on): both speak to the museum built last; l.tape and l.shut are read as well
   let live = null;
-  MH.world = { build, blocks, power: on => live && live.power(on), tape: (id, on) => live && live.tape(id, on) };
+  MH.world = { build, blocks, power: on => live && live.power(on), tape: (id, on) => live && live.tape(id, on), chute: id => live && live.chute(id) };
 }

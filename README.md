@@ -18,10 +18,12 @@ Then open http://localhost:8080. See [HOSTING.md](HOSTING.md) for putting it onl
 
 1. Take small pieces quickly. You can only carry a few.
 2. For a masterpiece: take a photo, shut yourself in a bathroom cubicle, sketch it, then swap the real one for your sketch.
-3. Carry everything out to the van, next to the food truck.
+3. Carry everything out to the van, next to the food truck, or throw it down one of the two garbage chutes. Guards everywhere hear the hatch.
 4. Get the prize in the van and drive off.
 
-Guards search where they lost you, knock on cubicles, watch the cameras on a phone, and are not fooled by a pose they saw you strike. Online, thieves hide among computer visitors and the Sergeants have to work out who is who.
+Guards search where they lost you, knock on cubicles, watch the cameras on a phone, and are not fooled by a pose they saw you strike. Online, thieves hide among computer visitors and the Sergeants have to work out who is who. A thief can grab a visitor, take them to a cubicle and leave in their clothes. An arrest is a whistle, a race for the cuffs and a trip to the jail. Friends open the jail with a key snatched from a guard. The host of a room can remove players.
+
+"Try the mini-games" on the menu is for practice.
 
 ## Controls
 
@@ -33,7 +35,9 @@ Guards search where they lost you, knock on cubicles, watch the cameras on a pho
 | Act | E |
 | Trinket (alone), blend in or whistle (online) | F |
 | Smoke (alone) | Q |
+| Grab a visitor (online thief) | Q |
 | Camera phone (Sergeant) | C |
+| Emotes | B |
 | Back out of a mini-game | X |
 | Pause, restart, mute | P, R, M |
 

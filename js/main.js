@@ -51,10 +51,11 @@ window.MH = window.MH || {};
   const isTouch = () => document.body.classList.contains('touch');
   const live = () => mode === 'play' || mode === 'team'; // 'team', 'teampause' and 'teamend' are a round of online play (team.js)
   const solo = () => !!(MH.net && MH.net.local); // a guard round on this device: nobody else is waiting, so it can stop
+  const playing = () => live() || mode === 'practice'; // somebody may have a mini-game in their paws
   const inTeam = () => mode.startsWith('team'), rules = () => inTeam() ? MH.team : MH.core;
 
   function clear() {
-    MH.replay?.stop?.(); endGame(false); shutWig();
+    MH.replay?.stop?.(); drill = null; endGame(false); shutWig();
     for (const o of [world, actors]) if (o) { scene.remove(o.group); o.dispose(); }
     for (const h of heroes.values()) { scene.remove(h.group); h.dispose?.(); }
     heroes.clear(); world = actors = hero = null;
@@ -67,11 +68,16 @@ window.MH = window.MH || {};
     yaw = W.start.a; pitch = .3; camD = 3; camY = W.p.y; shake = kick = endT = 0;
     look.set(W.p.x, W.p.y + .9, W.p.z);
   }
-  function resetInput() { for (const k in keys) keys[k] = 0; stick.x = stick.y = 0; holdT = false; hop.on = false; hop.t = 0; swing.x = swing.y = 0; ptr.down = false; ptr.id = null; freshKeys(); }
+  let wheel = false; // the emote wheel is open: the mouse is free for it, and caught again afterwards
+  const shutWheel = () => { if (MH.emotes?.on) MH.emotes.close(); };
+  function syncWheel() { const on = live() && !!MH.emotes?.on; if (on === wheel) return; wheel = on; if (on) unlock(); else lock(); }
+  function resetInput() { shutWheel(); for (const k in keys) keys[k] = 0; stick.x = stick.y = 0; holdT = false; hop.on = false; hop.t = 0; swing.x = swing.y = 0; ptr.down = false; ptr.id = null; freshKeys(); }
 
   // ---------- stealing mini-games ----------
   // core sets W.job; the game runs on the overlay card while the museum carries on, then its score goes back to core.
   const missed = new Map();
+  let drill = null; // the mini-game that is only being tried (practice.js): {game, seed, ease, done(score), noise()}
+  const FIXED = /^(jail|cuff|slip)$/; // jail and the arrest: never kinder, and Escape does not give up
   let game = null, gameJob = null, still = 0, pressed = false;
   const ptr = { x: NaN, y: NaN, down: false, fresh: false, id: null, num: 0, path: [] };
   const tools = { undo: false, done: false, brush: 0 }; // keys for the drawing board
@@ -85,18 +91,18 @@ window.MH = window.MH || {};
   }
   function syncGame() {
     if (mode === 'pause' || mode === 'teampause') return; // the game waits on its card
-    const job = live() ? W.job : null; if (job === gameJob) return;
+    const job = drill || (live() ? W.job : null), dry = !!drill; if (job === gameJob) return;
     if (!job) return endGame(true);
     if (game && !game.over) game.cancel();
     const w = W, copy = /^(copycat|snap|sketch|cut)$/.test(job.game) && MH.art.copyShapes ? MH.art.copyShapes(job.seed) : null;
-    freshKeys(); gameJob = job;
+    freshKeys(); gameJob = job; shutWheel();
     game = MH.games.start(job.game, {
-      seed: job.seed, ease: job.step === 'jail' ? 0 : Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), level: job.level, tries: job.tries, kind: W.loot[job.id]?.k, prize: !!W.loot[job.id]?.prize, // kinder after each miss, but not in jail
+      seed: job.seed, ease: FIXED.test(job.step) ? 0 : Math.min(1, job.ease + .2 * (missed.get(job.id) || 0)), level: job.level, tries: job.tries, kind: dry ? job.kind : W.loot[job.id]?.k, prize: !dry && !!W.loot[job.id]?.prize, // kinder after each miss, but not in jail
        touch: isTouch(), ...(copy ? { shapes: copy.shapes, palette: copy } : {}), photo: job.photo, picks: job.picks, tilt: job.tilt, draw: job.draw,
-      onNoise: r => { if (w === W && job.step === 'wires') MH.audio.play('spark'); if (w === W) rules().jobNoise(W, r); },
-      onDone: (score, extra) => { if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) rules().finishJob(W, score, extra); }
+      onNoise: r => { if (dry) return job.noise(r); if (w === W && job.step === 'wires') MH.audio.play('spark'); if (w === W) rules().jobNoise(W, r); },
+      onDone: (score, extra) => { if (dry) { if (drill === job) { drill = null; job.done(score); } return; } if (score < 0) missed.set(job.id, (missed.get(job.id) || 0) + 1); if (w === W && W.job === job) rules().finishJob(W, score, extra); }
     });
-    if (!game) return rules().cancelJob(W);
+    if (!game) { if (dry) { drill = null; return job.done(-1); } return rules().cancelJob(W); }
     unlock(); // the mouse is needed on the card
   }
   function leaveGame() { if (live() && W.job && !(game && game.result !== null)) rules().cancelJob(W); }
@@ -112,7 +118,7 @@ window.MH = window.MH || {};
   }
   const onCard = (x, y) => { const c = MH.ui.card && MH.ui.card(); return !!c && x > c.x - 12 && x < c.x + c.w + 12 && y > c.y - 12 && y < c.y + c.h + 12; };
   addEventListener('pointerdown', e => {
-    if (!live() || !gameJob || ptr.id !== null || e.button > 0 || !onCard(e.clientX, e.clientY) || e.target.closest?.('button')) return;
+    if (!playing() || !gameJob || ptr.id !== null || e.button > 0 || !onCard(e.clientX, e.clientY) || e.target.closest?.('button')) return;
     ptr.id = e.pointerId; ptr.x = e.clientX; ptr.y = e.clientY; ptr.down = ptr.fresh = true; trace(e, 1);
     if (e.cancelable) e.preventDefault(); try { e.target.setPointerCapture?.(e.pointerId); } catch {} // a stroke may leave the paper, even the window
   }, true);
@@ -137,7 +143,7 @@ window.MH = window.MH || {};
   let locked = false, letGo = false, everLocked = false, noLock = false, noes = 0, asking = null;
   const watching = () => shown !== null; // the cameras are open: the mouse belongs to the plan
   const carried = () => !!MH.wiggle?.on && (mode === 'play' ? W.arrest?.phase === 'carry' : mode === 'team' && !!MH.team.view?.me?.held); // over a shoulder: A and D wiggle
-  const free = () => live() && !W.job && !gameJob && !watching() && !document.hidden && !isTouch() && !MH.team?.cut;
+  const free = () => live() && !W.job && !gameJob && !watching() && !MH.emotes?.on && !document.hidden && !isTouch() && !MH.team?.cut;
   const refused = a => { if (!a || a.done) return; a.done = true; if (asking === a) asking = null; if (a.click && !everLocked && ++noes >= 3) setNoLock(true); };
   const setNoLock = v => { noLock = v; document.body.classList.toggle('nolock', v); };
   function lock(click) {
@@ -257,7 +263,7 @@ window.MH = window.MH || {};
   const setTime = t => { save.time = t === 'day' ? 'day' : 'night'; store(); };
   const mute = () => MH.audio.setMuted(!MH.audio.muted);
   const turn = (dx, dy) => { yaw += dx; pitch = clamp(pitch + dy, -.05, 1.05); };
-  const act = down => { if (down && !holdT && live()) { if (W.job) pressed = true; else rules().act(W); } holdT = down; };
+  const act = down => { if (down && !holdT && playing()) { if (drill || mode === 'practice') pressed = !!drill; else if (W.job) pressed = true; else rules().act(W); } holdT = down; };
   const toss = () => { if (mode === 'play') MH.core.toss(W, yaw); else if (mode === 'team' && !W.job) MH.team.first(); };
   const smoke = () => { if (mode === 'play') MH.core.smoke(W); else if (mode === 'team' && !W.job) MH.team.second(); };
   // Jump: hold it to keep hopping. A press just before landing is remembered for a moment.
@@ -271,6 +277,7 @@ window.MH = window.MH || {};
     hop.t -= dt;
   }
   const dance = () => { if (!live() || W.job) return; if (mode === 'team') MH.team.dance(); else if (!MH.core.dance?.(W)) MH.ui.say('Not now. Your paws are busy.'); };
+  const emote = () => { if (!live() || W.job) return; if (MH.emotes?.toggle) { MH.emotes.toggle(); syncWheel(); } else dance(); }; // the wheel of emotes (emotes.js)
   function dancing() { // how loud the silly tune is here
     if (mode === 'play') return W.p.dance ? .8 : 0; if (mode !== 'team' || !MH.team.view) return 0;
     let v = 0; for (const e of MH.team.view.ents) if (e.st === 'dance') v = Math.max(v, .8 - Math.hypot(e.x - W.p.x, e.z - W.p.z) / 14); return v;
@@ -280,24 +287,47 @@ window.MH = window.MH || {};
   const nextCam = d => { if (mode === 'team') MH.team.nextCam(d); };
   const tap = () => { if (mode === 'team') { act(true); act(false); } else toss(); }; // a click in the 3D view
 
+  // ---------- trying the mini-games (practice.js) ----------
+  // The same card, the same keys and fingers as in a round; only nobody hears it and nothing is won or lost.
+  MH.practice?.init?.({
+    open() { if (mode !== 'menu') return false; mode = 'practice'; resetInput(); MH.ui.practice(); return true; },
+    play(job) { endGame(false); resetInput(); drill = job; document.activeElement?.blur?.(); }, stop() { drill = null; endGame(false); },
+    close() { drill = null; endGame(false); mode = 'menu'; MH.ui.menu(save); }, get run() { return drill ? game : null; }, get touch() { return isTouch(); }, calm
+  });
+  const boardKey = (e, c) => { // Undo, Done and the brushes; true: it was one of those
+    if (!board() || !/^(Backspace|Enter|Bracket)/.test(c)) return false;
+    e.preventDefault(); if (c === 'Backspace') tools.undo = true; else if (e.repeat) ; else if (c[0] === 'E') tools.done = true; else tools.brush = c === 'BracketLeft' ? -1 : 1; return true;
+  };
+  function drillKey(e, c) {
+    if (MH.practice.key(c, e.repeat)) return e.preventDefault();
+    if (!drill || boardKey(e, c)) return; // no game: these are ordinary buttons
+    if (/^(Space|Arrow|Digit[1-9]|Key[WASDE])/.test(c)) e.preventDefault(); if (e.repeat) return;
+    keys[c] = 1; if (c === 'KeyE') act(true); if (/^Digit[1-9]$/.test(c)) ptr.num = +c[5];
+  }
+
   // ---------- keyboard and mouse ----------
   addEventListener('keydown', e => {
-    if (live() && board() && e.code === 'KeyZ' && !e.altKey) { e.preventDefault(); tools.undo = true; return; } // with or without Ctrl
+    if (playing() && board() && e.code === 'KeyZ' && !e.altKey) { e.preventDefault(); tools.undo = true; return; } // with or without Ctrl
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input')) return;
-    const c = e.code === 'Space' && (W.job || W.crack) ? 'KeyE' : e.code;
-    if (c === 'KeyM' && !e.repeat) return mute();
+    const c = e.code === 'Space' && (drill || W.job || W.crack) ? 'KeyE' : e.code;
+    if (c === 'KeyM' || e.key === 'm' || e.key === 'M') { if (!e.repeat) mute(); return; } // everywhere, and where the letter M is on other keyboards
+    if (mode === 'practice') return drillKey(e, c);
     if (!live()) {
       if (c === 'KeyP' && !e.repeat) resume();
       else if (e.repeat && e.code === 'Space') e.preventDefault(); // a key still held from play must not press a button
       return;
     }
-    if (W.job && (c === 'KeyX' || c === 'Escape' && W.job.step !== 'jail')) return leaveGame(); // in jail leaving costs a try, so Escape only pauses
+    if (MH.emotes?.on && !e.repeat) { // the wheel is open: its keys first
+      if (MH.emotes.key(c)) { e.preventDefault(); return syncWheel(); }
+      if (c === 'Escape') return shutWheel();
+    }
+    if (W.job && (c === 'KeyX' || c === 'Escape' && !FIXED.test(W.job.step))) return leaveGame(); // in jail leaving costs a try, so Escape only pauses
     if (c === 'Escape' && watching()) { if (!e.repeat) phone(); return; } // puts the phone away, or gets up; P still pauses
     if (c === 'Escape' || c === 'KeyP') return pause();
     if (carried() && (e.repeat ? /^(Key[AD]|Arrow(Left|Right))$/.test(c) : MH.wiggle.key(c))) { e.preventDefault(); return; }
     lock(); // a key is as good as a click for asking
     if (/^(Space|Arrow|Shift|Digit[1-9]|Key[WASDEFQRCB])/.test(c)) e.preventDefault();
-    if (board() && /^(Backspace|Enter|Bracket)/.test(c)) { e.preventDefault(); if (c === 'Backspace') tools.undo = true; else if (e.repeat) return; else if (c[0] === 'E') tools.done = true; else tools.brush = c === 'BracketLeft' ? -1 : 1; return; }
+    if (boardKey(e, c)) return;
     if (e.repeat) return;
     keys[c] = 1;
     if (c === 'KeyE') act(true);
@@ -307,7 +337,7 @@ window.MH = window.MH || {};
     if (shown !== null && MH.cctv?.key(c)) return;
     if (mode === 'team' && MH.team.phone?.()?.desk && /^(KeyW|KeyS|KeyX)$/.test(c)) phone(); // get up
     if (mode === 'team' && MH.team.watching && /^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(c)) MH.team.watch(/Left|A$/.test(c) ? -1 : 1);
-    if (c === 'KeyB') dance();
+    if (c === 'KeyB') emote();
     if (c === 'KeyF') toss();
     if (c === 'KeyQ') smoke();
     if (c === 'KeyR' && !W.job && (mode === 'play' || mode === 'team' && solo())) begin(mode === 'play' ? W.i : MH.team.level);
@@ -327,6 +357,7 @@ window.MH = window.MH || {};
   cv.addEventListener('pointerleave', () => { mouse = null; });
   cv.addEventListener('pointerdown', e => {
     if (!live() || e.pointerType === 'touch' || watching() || performance.now() - putAway < 500 || (gameJob && onCard(e.clientX, e.clientY))) return;
+    if (MH.emotes?.on) return shutWheel();
     if (carried()) { if (locked && e.button !== 1) MH.wiggle.key(e.button ? 'KeyD' : 'KeyA'); return; } // never a click that also skips the walk
     if (locked) { if (e.button === 0) tap(); return; }
     drag = { x: e.clientX, y: e.clientY, far: 0 }; cv.setPointerCapture(e.pointerId);
@@ -505,7 +536,7 @@ window.MH = window.MH || {};
       if (mode === 'team') { readInput(dt); hopping(dt); } else { input.mx = input.mz = 0; input.sneak = false; }
       MH.team.tick(input, yaw, dt);
     }
-    syncGame(); syncWig();
+    syncGame(); syncWig(); syncWheel();
     if (mode === 'end') {
       endT += dt;
       if (endT > .7 && !W.shown) { // first the film, if there is one
@@ -520,7 +551,7 @@ window.MH = window.MH || {};
     if (film); else if (stopped) { if (eye) world.sync(W, 0, time, eye); }
     else { world.sync(W, dt, time, eye); if (hero) hero.sync(hero.hi === undefined ? time : time - hero.hi + .85); else actors.sync(W, dt, time); }
     if (film) shown = null; else if (hero) menuCam(); else if (!phoneCam()) chaseCam(stopped ? 0 : dt);
-    MH.audio.music(stopped ? null : inTeam() ? MH.team.mood() : mode !== 'play' ? (mode === 'menu' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
+    MH.audio.music(stopped ? null : inTeam() ? MH.team.mood() : mode !== 'play' ? (mode === 'menu' || mode === 'practice' ? 'calm' : null) : W.gs.some(g => g.st === 'chase') ? 'chase' : W.gs.some(g => g.st === 'look' || g.sus > .2) ? 'alert' : 'calm');
     ren.shadowMap.needsUpdate = (tickN++ & 1) === 0; // shadows every other frame
     if (tv && !film && shown !== null) {
       if (!tv.dark) { ren.setScissorTest(true); ren.setViewport(tv.x, vh - tv.y - tv.h, tv.w, tv.h); ren.setScissor(tv.x, vh - tv.y - tv.h, tv.w, tv.h); ren.render(scene, cam); ren.setScissorTest(false); ren.setViewport(0, 0, vw, vh); }
@@ -528,14 +559,15 @@ window.MH = window.MH || {};
     MH.audio.dance?.(dancing());
     view.yaw = yaw; view.w = vw; view.h = vh; view.touch = isTouch(); view.locked = locked;
     view.near = mode === 'play' ? MH.core.near(W) : null;
-    view.game = game && !game.over ? game : null; view.team = inTeam() ? MH.team : null;
-    if (!film) MH.ui.frame(mode === 'menu' ? null : W, view);
-    if (view.game) game.frame(MH.ui.ctx, MH.ui.card(), live() ? dt : 0, live() ? readGame() : null);
+    view.game = game && !game.over ? game : null; view.team = inTeam() ? MH.team : null; view.practice = mode === 'practice';
+    if (!film) MH.ui.frame(mode === 'menu' || view.practice ? null : W, view);
+    if (view.game) game.frame(MH.ui.ctx, MH.ui.card(), playing() ? dt : 0, playing() ? readGame() : null);
+    if (view.practice) MH.practice.tick?.(dt, MH.ui.card(), view.game);
   }
   function frame(now) { const raw = Math.max(0, (now - last) / 1000); last = now; tick(raw); tune(raw); requestAnimationFrame(frame); }
 
   MH.ui.init({
-    start: begin, time: setTime, role: setRole, tab: t => { standIn(t !== 'cast'); if (t === 'cast') rehearse(); }, resume, menu, pick, buy, pause, mute, act, jump, phone, dance, watch: d => MH.team.watch(d), cam: nextCam, toss, smoke, leave: leaveGame, full,
+    start: begin, time: setTime, role: setRole, tab: t => { standIn(t !== 'cast'); if (t === 'cast') rehearse(); }, resume, menu, pick, buy, pause, mute, act, jump, phone, dance, emote, watch: d => MH.team.watch(d), cam: nextCam, toss, smoke, leave: leaveGame, full,
     sneak: on => { sneakT = on; }, stick: (x, y) => { stick.x = x; stick.y = y; }, look: touchLook
   });
   menu();

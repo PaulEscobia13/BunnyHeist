@@ -7,6 +7,7 @@ window.MH=window.MH||{};
 const INK='#2b0a16',HALF=1,FAR=12,LOOK=12; // how wide and how far a camera sees (as in party.js), and how many seconds a phone lasts
 const LV=[['#9dbbd3','#7d9fbb'],['#ffe9c4','#e8c795'],['#ffb9a4','#ee9680']],OUT=['#cfd6c2','#b3bda4'],FLOOR=['Basement','Ground','Upstairs'];
 const el=(t,c,p,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;if(p)p.append(e);return e};
+const pen=c=>c.getContext('2d',{willReadFrequently:true}); // in plain memory: phones wipe pictures that live on the graphics chip, and the plan is drawn only once
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),now=()=>performance.now();
 const CSS=`.cc{position:absolute;inset:0;overflow:hidden;color:${INK};font:800 14px/1.2 Figtree,system-ui,sans-serif;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
 .cc *{box-sizing:border-box;touch-action:none}.cc canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -35,7 +36,7 @@ const CSS=`.cc{position:absolute;inset:0;overflow:hidden;color:${INK};font:800 1
 @keyframes ccb{50%{opacity:.25}}@keyframes cca{from{transform:scale(.55);opacity:1}to{transform:scale(1.12);opacity:0}}`;
 let S=null; // everything that belongs to the open screen
 let noise=null; // four small pictures of snow, made once
-function snow(){if(noise)return noise;noise=[0,1,2,3].map(()=>{const c=document.createElement('canvas');c.width=96;c.height=54;const g=c.getContext('2d'),d=g.createImageData(96,54);for(let i=0;i<d.data.length;i+=4){const v=30+Math.random()*190*(Math.random()<.8?.6:1);d.data[i]=v;d.data[i+1]=v*.92;d.data[i+2]=v*1.02;d.data[i+3]=255}g.putImageData(d,0,0);return c});return noise}
+function snow(){if(noise)return noise;noise=[0,1,2,3].map(()=>{const c=document.createElement('canvas');c.width=96;c.height=54;const g=pen(c),d=g.createImageData(96,54);for(let i=0;i<d.data.length;i+=4){const v=30+Math.random()*190*(Math.random()<.8?.6:1);d.data[i]=v;d.data[i+1]=v*.92;d.data[i+2]=v*1.02;d.data[i+3]=255}g.putImageData(d,0,0);return c});return noise}
 
 // ---------- the plan ----------
 const cell=(W,x,z)=>{const r=W.R[z];return r&&r[x]||'#'},wall=c=>c==='#'||c==='f';
@@ -68,7 +69,7 @@ function rooms(W,V){if(plan&&plan.W===W)return plan;const w=W.w,h=W.h,n=W.cctv.l
 // the floor tile meant by a spot in museum tiles, -1 for none. A click on a wall counts for the floor beside it
 function spot(W,V,x,z){const Q=rooms(W,V),X=Math.floor(x),Z=Math.floor(z);let b=-1,s=4;for(let j=Z-2;j<=Z+2;j++)for(let i=X-2;i<=X+2;i++){if(i<0||j<0||i>=W.w||j>=W.h)continue;const c=j*W.w+i,d=i===X&&j===Z?0:Math.hypot(i+.5-x,j+.5-z);if(Q.cam[c]>=0&&d<s){s=d;b=c}}return b}
 function hover(c){if(!S||S.hc===c)return;S.hc=c;const Q=rooms(S.W,S.V),i=c<0?-1:Q.cam[c],r=c<0?-1:Q.room[c],k=i+' '+r;S.pl.classList.toggle('can',i>=0);if(k===S.hk)return;S.hk=k;S.btn.forEach((b,j)=>b.classList.toggle('hot',j===i));
-  const g=S.hov.getContext('2d'),d=S.hov.width/(S.pl.clientWidth||1),q=S.k;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,S.hov.width,S.hov.height);if(i<0)return;g.fillStyle='#2fd0c4';g.globalAlpha=.5;g.beginPath();for(let j=0;j<Q.cam.length;j++)if(Q.cam[j]===i&&Q.room[j]===r)g.rect(j%S.W.w*q,(j/S.W.w|0)*q,q,q);g.fill();g.globalAlpha=1}
+  const g=pen(S.hov),d=S.hov.width/(S.pl.clientWidth||1),q=S.k;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,S.hov.width,S.hov.height);if(i<0)return;g.fillStyle='#2fd0c4';g.globalAlpha=.5;g.beginPath();for(let j=0;j<Q.cam.length;j++)if(Q.cam[j]===i&&Q.room[j]===r)g.rect(j%S.W.w*q,(j/S.W.w|0)*q,q,q);g.fill();g.globalAlpha=1}
 const under=e=>{const r=S.base.getBoundingClientRect();return spot(S.W,S.V,(e.clientX-r.left)/S.k,(e.clientY-r.top)/S.k)};
 function shape(g,P,k){g.beginPath();P.forEach(([x,z],i)=>i?g.lineTo(x*k,z*k):g.moveTo(x*k,z*k));g.closePath()}
 function levels(W){const F=MH.core.floorY,s=new Set();for(let z=0;z<W.h;z++)for(let x=0;x<W.w;x++)if(!wall(cell(W,x,z))&&!(W.S[z]&&W.S[z][x]))s.add(Math.round(F(W,x+.5,z+.5)*10)/10);
@@ -83,9 +84,13 @@ function paint(g,W,k,w,h){ // floors, stairs, walls, then the things one looks f
     if('Covs'.includes(t)){g.fillStyle=c[1];g.beginPath();g.arc((x+.5)*k,(z+.5)*k,k*.3,0,7);g.fill()}else if(t==='G'){g.fillStyle='#7fcfd6';g.fillRect((x+.1)*k,(z+.1)*k,k*.8,k*.8)}}
   if(W.van){const v=W.van;g.save();g.translate(v.x*k,v.z*k);g.rotate(v.a);g.lineWidth=2;g.strokeStyle=INK;g.fillStyle='#8a8f9c';g.fillRect(-1.9*k,-.95*k,3.8*k,1.9*k);g.strokeRect(-1.9*k,-.95*k,3.8*k,1.9*k);g.fillStyle='#bfe6f2';g.fillRect(.8*k,-.7*k,.7*k,1.4*k);g.restore()}
   if(W.jail){const j=W.jail,a=j.dz?j.w:j.d,b=j.dz?j.d:j.w;g.fillStyle='#8d5460';g.fillRect((j.x-a/2)*k,(j.z-b/2)*k,a*k,b*k);g.fillStyle='#fff6ea';for(let i=.4;i<a;i+=.7)g.fillRect((j.x-a/2+i)*k,(j.z-b/2)*k,Math.max(1.5,k*.18),b*k)}
-  if(L.power){const x=(L.power.x+.5)*k,y=(L.power.z+.5)*k,q=Math.max(7,k*1.1);g.fillStyle='#ffd21f';g.strokeStyle=INK;g.lineWidth=3;g.lineJoin='round';g.beginPath();[[.25,-1],[-.6,.15],[-.05,.15],[-.3,1],[.6,-.25],[.05,-.25]].forEach(([a,b],i)=>i?g.lineTo(x+a*q,y+b*q):g.moveTo(x+a*q,y+b*q));g.closePath();g.stroke();g.fill()}}
+  if(L.power){const x=(L.power.x+.5)*k,y=(L.power.z+.5)*k,q=Math.max(7,k*1.1);g.fillStyle='#ffd21f';g.strokeStyle=INK;g.lineWidth=3;g.lineJoin='round';g.beginPath();[[.25,-1],[-.6,.15],[-.05,.15],[-.3,1],[.6,-.25],[.05,-.25]].forEach(([a,b],i)=>i?g.lineTo(x+a*q,y+b*q):g.moveTo(x+a*q,y+b*q));g.closePath();g.stroke();g.fill()}
+  for(const {x,y,q} of bins(L,k)){g.lineWidth=2;g.strokeStyle=INK;g.fillStyle='#3fb56e';g.beginPath();g.rect(x-q,y-q,2*q,2*q);g.fill();g.stroke(); // a garbage hatch: a small bin
+    g.fillStyle='#fff6ea';g.beginPath();g.moveTo(x-q*.5,y-q*.2);g.lineTo(x+q*.5,y-q*.2);g.lineTo(x+q*.36,y+q*.7);g.lineTo(x-q*.36,y+q*.7);g.closePath();g.fill();g.fillRect(x-q*.62,y-q*.5,q*1.24,q*.2);g.fillRect(x-q*.2,y-q*.72,q*.4,q*.24)}}
+// where the bins go: at the wall, or as far into the room as it takes to come out from under a number
+function bins(L,k){const q=clamp(k*.95,6.5,10);return(L.chute||[]).map(c=>{let x=(c.x+.5-c.dx*.5)*k+c.dx*q,y=(c.z+.5-c.dz*.5)*k+c.dz*q;for(let i=0;i<40&&S.pins.some(p=>Math.hypot(clamp(p.x,x-q,x+q)-p.x,clamp(p.y,y-q,y+q)-p.y)<16);i++){x+=c.dx;y+=c.dz}return{x,y,q}})}
 function names(g,W,k,w,h,pins){ // room names where there is room for them, never over a number
-  const f=clamp(Math.round(k*1.15),10,14),R=pins.map(p=>[p.x-17,p.y-17,p.x+17,p.y+17]);g.font=`800 ${f}px Figtree,system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+  const f=clamp(Math.round(k*1.15),10,14),R=pins.map(p=>[p.x-17,p.y-17,p.x+17,p.y+17]);for(const {x,y,q} of bins(W.L,k))R.push([x-q-2,y-q-2,x+q+2,y+q+2]);g.font=`800 ${f}px Figtree,system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
   const list=W.cctv.map((c,i)=>{const V=S.V[i].slice(1);let x=0,z=0;for(const [a,b] of V){const q=.55*Math.min(1,7/(Math.hypot(a-c.x,b-c.z)||1));x+=c.x+(a-c.x)*q;z+=c.z+(b-c.z)*q}return{t:c.n,x:x/V.length*k,y:z/V.length*k}});
   if(W.L.power)list.push({t:'Power',x:(W.L.power.x+.5)*k,y:(W.L.power.z+.5)*k-Math.max(7,k*1.1)-f});for(const [t,o] of [['Jail',W.jail],['Security',W.desk],['Van',W.van]])if(o)list.push({t,x:o.x*k,y:o.z*k});
   for(const q of list){const words=q.t.split(' '),forms=[[q.t]];if(words.length>1){let best=null;for(let i=1;i<words.length;i++){const a=[words.slice(0,i).join(' '),words.slice(i).join(' ')],m=Math.max(a[0].length,a[1].length);if(!best||m<best.m)best={a,m}}forms.unshift(best.a)}
@@ -106,22 +111,22 @@ function layout(){const W=S.W,vw=S.host.clientWidth||innerWidth,vh=S.host.client
   else{const room=h-kh-lh-2.6*g;let pw=w,ph=pw/A;if(ph>room*.56){ph=room*.56;pw=ph*A}const qh=Math.min(room-ph,w*1.05),q=(room-ph-qh)/2;Q={x,y:y+q,w,h:qh};P={x:x+(w-pw)/2,y:y+q+qh+g,w:pw,h:ph};box(S.lg,x,P.y+ph+g*.6,w,lh);box(S.kb,x,y+h-kh,w,kh)}
   box(S.ho,Q.x-bx-b,Q.y-by-b,Q.w,Q.h);S.r={x:Math.round(Q.x+5),y:Math.round(Q.y+39),w:Math.round(Q.w-10),h:Math.round(Q.h-44)};box(S.tb,Q.x+4,Q.y+4,Q.w-8,35);box(S.sc,S.r.x,S.r.y,S.r.w,S.r.h);
   box(S.pl,P.x,P.y,P.w,P.h);const iw=P.w-8,ih=P.h-8,k=S.k=Math.min(iw/W.w,ih/W.h),d=Math.min(2,window.devicePixelRatio||1);for(const c of [S.base,S.hov,S.top,S.txt]){c.width=Math.round(iw*d);c.height=Math.round(ih*d)}
-  S.pins=spread(W.cctv,k,iw,ih);const G=S.base.getContext('2d');G.setTransform(d,0,0,d,0,0);paint(G,W,k,iw,ih);
+  S.pins=spread(W.cctv,k,iw,ih);const G=pen(S.base);G.setTransform(d,0,0,d,0,0);paint(G,W,k,iw,ih);
   G.fillStyle='#ffc94d33';for(const V of S.V){shape(G,V,k);G.fill()}
   S.pins.forEach((p,j)=>{S.btn[j].style.transform=`translate(${p.x-20}px,${p.y-20}px)`;G.strokeStyle=INK;G.lineWidth=2.5;G.beginPath();G.moveTo(p.X,p.Y);G.lineTo(p.x,p.y);G.stroke();G.fillStyle='#ff5a5a';G.beginPath();G.arc(p.X,p.Y,Math.max(3,k*.35),0,7);G.fill();G.lineWidth=1.5;G.stroke()});
-  const N=S.txt.getContext('2d');N.setTransform(d,0,0,d,0,0);names(N,W,k,iw,ih,S.pins);
+  const N=pen(S.txt);N.setTransform(d,0,0,d,0,0);names(N,W,k,iw,ih,S.pins);
   const r=document.documentElement.style;r.setProperty('--phl',S.r.x+10+'px');r.setProperty('--phr',vw-S.r.x-S.r.w+10+'px');r.setProperty('--phb',vh-S.r.y-S.r.h+10+'px');
   S.shown=-1;S.aKey='';S.mx=null;S.hc=-1;S.hk='';S.pl.classList.remove('can');for(const b of S.btn)b.classList.remove('hot')}
 
 // ---------- what changes ----------
 function mark(){ // another camera: its number, its name, its cone
   const i=S.shown=S.cam,c=S.W.cctv[i];if(!c)return;S.btn.forEach((b,j)=>{const on=j===i;if(b.classList.contains('on')!==on){b.classList.toggle('on',on);on?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}});
-  S.num.textContent=i+1;S.name.textContent=c.n||'Camera '+(i+1);const g=S.top.getContext('2d'),d=S.top.width/(S.pl.clientWidth||1);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,S.top.width,S.top.height);
+  S.num.textContent=i+1;S.name.textContent=c.n||'Camera '+(i+1);const g=pen(S.top),d=S.top.width/(S.pl.clientWidth||1);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,S.top.width,S.top.height);
   shape(g,S.V[i],S.k);g.fillStyle='#ffc94d8c';g.fill();g.lineWidth=3;g.lineJoin='round';g.strokeStyle='#ff5a5a';g.stroke();const p=S.pins[i];g.beginPath();g.moveTo(p.X,p.Y);g.lineTo(p.x,p.y);g.stroke()}
 function warn(A){ // red circles: a thief had trouble somewhere in there
   let s='';for(const a of A)s+=a.x.toFixed(1)+','+a.z.toFixed(1)+','+(a.r||6)+';';if(s===S.aKey)return;S.aKey=s;while(S.al.length<A.length){const e=el('div','al');S.pl.insertBefore(e,S.btn[0]);S.al.push(e)}
   S.al.forEach((e,i)=>{const a=A[i];e.hidden=!a;if(!a)return;const r=(a.r||6)*S.k;box(e,a.x*S.k-r,a.z*S.k-r,2*r,2*r)})}
-function hiss(on){if(S.no!==on){S.no=on;S.sc.classList.toggle('no',on)}if(!on)return;const t=now();if(t<S.nT)return;S.nT=t+80;S.sn.getContext('2d').drawImage(snow()[S.nI=(S.nI+1)%4],0,0)}
+function hiss(on){if(S.no!==on){S.no=on;S.sc.classList.toggle('no',on)}if(!on)return;const t=now();if(t<S.nT)return;S.nT=t+80;pen(S.sn).drawImage(snow()[S.nI=(S.nI+1)%4],0,0)}
 function update(o){if(!S)return;if(o)for(const k of ['cam','alerts','power','battery','me'])if(o[k]!==undefined)S[k]=o[k];
   if(S.vw!==(S.host.clientWidth||innerWidth)||S.vh!==(S.host.clientHeight||innerHeight))layout();
   if(S.cam!==S.shown){if(S.shown>=0)S.zap=now()+230;mark()}

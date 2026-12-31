@@ -154,7 +154,7 @@ function create(i,up,time){
   const q=L[i],R=q.m.map(r=>[...r]),H=q.lv.map(r=>[...r]),w=q.w,h=q.h;
   const day=time=='day',W={i,L:q,time:day?'day':'night',w,h,t:0,status:'play',R,H,S:R.map(r=>r.map(()=>null)),p:null,gs:[],cams:[],las:[],loot:[],plinths:[],sw:null,power:true,key:false,keyAt:null,doors:[],
     start:null,ex:null,clouds:[],rings:[],thrown:[],crack:null,job:null,throwN:3,smokeN:1,cd:{toss:0,smoke:0,jump:0},cdMax:{toss:6,smoke:14,jump:0},seen:0,cash:0,events:[],
-    up:Object.assign({claw:0,talon:0,bag:0,pocket:0},up),_open:false,_hide:null,_callT:0,van:null,truck:null,eat:[],stalls:[],cctv:[],cap:99,vanN:0,photo:null,photoQ:0,sketch:null,sketches:{},drawT:0,jail:null,desk:null,arrest:null,jailed:0,escaped:false,calmT:0,elec:null,low:null,high:null,alerts:[],steals:[],busts:[],phoner:-1,_pr:4321+i,_r:1234+i*77,_from:new Int32Array(w*h),_q:new Int32Array(w*h),_eb:new Uint8Array(w*h*4),_seg:[]};
+    up:Object.assign({claw:0,talon:0,bag:0,pocket:0},up),_open:false,_hide:null,_callT:0,chutes:[],chuting:null,clang:null,van:null,truck:null,eat:[],stalls:[],cctv:[],cap:99,vanN:0,photo:null,photoQ:0,sketch:null,sketches:{},drawT:0,jail:null,desk:null,arrest:null,jailed:0,escaped:false,calmT:0,elec:null,low:null,high:null,alerts:[],steals:[],busts:[],phoner:-1,_pr:4321+i,_r:1234+i*77,_from:new Int32Array(w*h),_q:new Int32Array(w*h),_eb:new Uint8Array(w*h*4),_seg:[]};
   W.throwN+=lv(W,'pocket');
   R.forEach((r,z)=>r.forEach((c,x)=>{const d=DIR[c];if(!d)return;const [n,dx,dz]=d;let k=0,m=1;
     while(at(W,x-dx*(k+1),z-dz*(k+1))==c)k++;while(at(W,x+dx*m,z+dz*m)==c)m++;m+=k;
@@ -174,7 +174,7 @@ function create(i,up,time){
     if(c=='D')W.doors.push({x:o.x,z:o.z,y:o.y,open:false,axis:isWall(at(W,x,z-1))||isWall(at(W,x,z+1))?'z':'x'});
   }));
   for(let z=0;z<h;z++)for(let x=0;x<w;x++){W._seg.push([]);NB.forEach(([dx,dz],k)=>{if(edgeBlocked(W,x,z,dx,dz)){W._eb[(z*w+x)*4+k]=1;const X=x+(dx>0?1:0),Z=z+(dz>0?1:0);W._seg[z*w+x].push(dx?[X,z,X,z+1]:[x,Z,x+1,Z])}})}
-  const s=W.start;W.p={x:s.x,z:s.z,y:s.y,a:s.a,speed:0,sneak:false,pose:false,carry:0,held:null,key:false,snatch:false,dance:0,over:false,taking:0,vx:0,vz:0,lift:0,foot:0,poseT:0,on:null,cover:false,air:0,vy:0,bag:[],stall:null};
+  const s=W.start;W.p={x:s.x,z:s.z,y:s.y,a:s.a,speed:0,sneak:false,pose:false,carry:0,held:null,key:false,snatch:false,dance:0,emote:'',emoT:0,over:false,taking:0,vx:0,vz:0,lift:0,foot:0,poseT:0,on:null,cover:false,air:0,vy:0,bag:[],stall:null};
   const mk=(kind,r)=>{const [x,z]=r.r[0],n=r.r[1]||r.r[0];W.gs.push({id:W.gs.length,kind,x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:Math.atan2(n[1]-z,n[0]-x),speed:0,st:'patrol',sus:0,ease:r.ease?1:0,range:kind=='owl'?(r.ease?4.6:VR)*(day?1.2:1):0,half:kind=='owl'?VA:0,
     r:r.r,v:r.v||(kind=='owl'?PATROL:BPAT),ri:0,path:[],wait:.6,look:0,lost:0,base:0,rep:0,run:0,grab:0,alert:0,goal:null,
     search:false,hunt:0,spots:null,seen:99,mem:null,wary:0,daze:0,peer:0,peeked:false,help:null,cut:null,call:0,phone:false,cam:-1,camT:9,shots:0,caught:0,knock:0,guess:false,face:null,sway:1.1,t0:0,key:kind=='owl'?1:0,fix:null,act:null,work:0,insp:null});const g=W.gs[W.gs.length-1];g.r0=g.range};
@@ -183,6 +183,7 @@ function create(i,up,time){
   W.las=(q.l||[]).map(([x1,z1,x2,z2,ph])=>({x1,z1,x2,z2,y:floorY(W,(x1+x2)/2,(z1+z2)/2),on:true,steady:ph<0,ph,cool:0}));
   const mid=([x,z,a])=>({x:x+.5,z:z+.5,y:floorY(W,x+.5,z+.5),a:a||0});
   if(q.van){W.van=mid(q.van);W.cap=3+lv(W,'bag')}if(q.truck)W.truck=mid(q.truck);W.eat=(q.eat||[]).map(mid);
+  W.chutes=(q.chute||[]).map(c=>({x:c.x+.5,z:c.z+.5,dx:c.dx,dz:c.dz,n:c.n,y:floorY(W,c.x+.5,c.z+.5)}));
   W.stalls=(q.wc||[]).map(c=>({x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),dx:c.dx,dz:c.dz,w:c.w||1,d:c.d||1,shut:false}));
   if(q.jail){const c=q.jail;W.jail={x:c.x+.5,z:c.z+.5,y:floorY(W,c.x+.5,c.z+.5),w:c.w,d:c.d,dx:c.dx,dz:c.dz,open:false}}if(q.desk)W.desk=mid([q.desk.x,q.desk.z,q.desk.a]);
   if(q.power){const c=q.power;W.elec={...mid([c.x,c.z,c.a]),on:true,t:0,cool:0}}
@@ -396,7 +397,7 @@ function putBack(W,l){ // the real piece is in its place again
 function nab(W,o){
   W.busts.push({t:W.t,x:W.p.x,z:W.p.z,guard:o.id});if(!jailOpen(W))return lost(W);endJob(W);const p=W.p,ids=W.p.bag,f=jailFront(W);
   W.jailed++;W.seen=Math.max(1,W.seen);W.job=W.crack=null;if(p.stall){p.stall.shut=false;p.stall=null}
-  p.pose=p.cover=false;p.on=null;p.bag=[];p.carry=p.air=p.vy=p.lift=p.vx=p.vz=p.speed=p.taking=0;p.dance=0;p.snatch=p.over=false;
+  p.pose=p.cover=false;p.on=null;p.bag=[];p.carry=p.air=p.vy=p.lift=p.vx=p.vz=p.speed=p.taking=0;p.dance=0;p.emote='';W.chuting=null;p.snatch=p.over=false;
   // Nobody has noticed the copies yet: they stay, and the real piece returns when a warden inspects one. The prize goes straight back, or the job could not be finished.
   for(const id of ids){const l=W.loot[id];if(l.prize||l.state=='real')putBack(W,l);else l.back=true}
   for(const g of W.gs)rest(W,g);if(p.key){p.key=false;const g=W.gs.find(g=>g.kind=='owl'&&!g.key);if(g)g.key=1}
@@ -406,7 +407,7 @@ function nab(W,o){
   say(W,ids.length?'Got you! Off to jail, and your bag stays with them.':'Got you! Off to jail.');if(!g)cell(W)}
 function cell(W){ // the door shuts behind you
   const a=W.arrest,p=W.p,j=W.jail,g=W.gs.find(g=>g.id==a.guard);a.phase='cell';a.t=0;a.k=1;a.wait=1;p.held='cell';p.x=j.x;p.z=j.z;p.y=floorY(W,p.x,p.z);p.a=Math.atan2(j.dz,j.dx);j.open=false;
-  if(g){if(dist(g,jailFront(W))>.1){const f=jailFront(W);g.x=f.x;g.z=f.z;g.y=floorY(W,g.x,g.z)}g.carry=g.toss=false;g.a=Math.atan2(-j.dz,-j.dx);rest(W,g)}
+  if(g){if(dist(g,jailFront(W))>.1){const f=jailFront(W);g.x=f.x;g.z=f.z;g.y=floorY(W,g.x,g.z)}g.carry=g.toss=false;g.a=Math.atan2(-j.dz,-j.dx);rest(W,g);if(g.kind=='owl'&&!g.key){g.key=1;ev(W,'gotkey',{guard:g.id})}} // whoever locks you up has a key again: there is one on the cell door
   sfx(W,'door');ev(W,'jailed');say(W,'You are in jail. You have three tries to break out.')}
 function haul(W,dt){
   const a=W.arrest,p=W.p,j=W.jail,g=W.gs.find(g=>g.id==a.guard);a.t+=dt;a.all+=dt;p.speed=p.vx=p.vz=0;p.sneak=false;
@@ -473,7 +474,6 @@ function magpie(W,dt,inp){
     if(!p.air)p.foot+=dt*(p.speed/WALK);if(!p.air&&p.speed>.3&&p.foot>.33){p.foot=0;
       if(!p.sneak){sfx(W,'step');noise(W,p.x,p.z,FOOT*hush(W,.42)*Math.min(1,.3+.7*p.speed/WALK))}}
   }else p.speed=0;
-  if(p.dance){p.dance+=dt;if(m>.35||p.air||p.vy||p.pose||p.stall||W.job||W.crack)p.dance=0}
   if(p.vy||p.air){p.air+=p.vy*dt-JG*dt*dt/2;p.vy-=JG*dt;if(p.air<=0){p.air=p.vy=p.foot=0;sfx(W,'land');
     noise(W,p.x,p.z,(p.sneak||p.pose?1.6:2.5+.5*p.speed/WALK)*hush(W,.6))}}
   if(p.on&&!p.pose&&dist(p,p.on)>ROUND.o+RAD)p.on=null;
@@ -483,7 +483,13 @@ function magpie(W,dt,inp){
 // A jump never waits (W.cd.jump stays 0): it only needs feet on the ground, so it works again in the step after landing.
 const ready=(W,k)=>{if(W.cd[k]>0){ev(W,'notyet',{name:k});return false}W.cd[k]=W.cdMax[k];return true};
 function jump(W){const p=W.p;if(W.arrest&&W.status=='play'){hurry(W);return false}if(W.status!='play'||p.pose||p.stall||W.crack||W.job||p.air||p.vy)return false;p.vy=JV;p.taking=0;sfx(W,'jump');return true}
-function dance(W){const p=W.p;if(W.status!='play'||p.dance||p.pose||p.stall||p.held||p.air||p.vy||W.crack||W.job)return false;p.dance=1e-3;p.taking=0;sfx(W,'dance');ev(W,'dance');return true}
+// The six emotes and how many seconds each lasts by itself; a dance goes on until you move. W.p.emote is the name or ''. They work in the cell too.
+const EMO={dance:1e9,wave:4,laugh:4,clap:4,cry:4,faint:5};
+function emote(W,k){const p=W.p;if(W.status!='play'||typeof k!='string'||!Object.keys(EMO).includes(k)||p.pose||p.stall||(p.held&&p.held!='cell')||p.air||p.vy||W.crack||W.job||W.chuting)return false;
+  p.emote=k;p.emoT=0;p.dance=k=='dance'?1e-3:0;p.taking=0;if(k=='dance'){sfx(W,'dance');ev(W,'dance')}ev(W,'emote',{name:k});return true}
+const dance=W=>!W.p.dance&&!W.p.held&&emote(W,'dance');
+function emoting(W,dt,inp){const p=W.p;if(!p.emote)return;p.emoT+=dt;if(p.dance)p.dance+=dt;
+  if(p.emoT>EMO[p.emote]||Math.hypot(inp.mx||0,inp.mz||0)>.35||p.air||p.vy||p.pose||p.stall||W.job||W.crack||W.chuting||(p.held&&p.held!='cell')){p.emote='';p.dance=0}}
 // A pose fools the wardens only if none of them saw it begin, is chasing, or had you in sight a moment ago.
 function strike(W,door){const p=W.p;let who=0;
   for(const o of W.gs){if(o.kind!='owl'||W.calmT>0)continue;const now=sees(W,o,p,o.st!='chase');if(!now&&o.st!='chase'&&!(o.seen<1.5&&o.sus>.12))continue;
@@ -495,6 +501,7 @@ function near(W){
   const p=W.p;if(p.pose||W.crack||W.job||W.status!='play')return null;if(W.arrest)return W.arrest.phase=='cell'&&W.arrest.wait<=0?{type:'jail',x:p.x,z:p.z,y:p.y,label:'Break out'}:null;let b=null,bs=9;const y=floorY(W,p.x,p.z),full=W.van&&p.bag.length>=W.cap;
   if(p.stall){const s=p.stall,l=W.photo!==null&&W.loot[W.photo];return l?{type:'sketch',id:l.id,x:s.x,z:s.z,y:s.y,label:'Sketch it'}:{type:'stall',id:W.stalls.indexOf(s),x:s.x,z:s.z,y:s.y,label:'Open the door'}}
   if(W.van&&dist(W.ex,p)<1.6&&Math.abs(W.ex.y-y)<.7){const o={type:'van',x:W.ex.x,z:W.ex.z,y:W.ex.y};if(p.bag.length)return Object.assign(o,{label:'Throw it in'});if(W.loot.some(l=>l.prize&&l.van))return Object.assign(o,{label:'Drive off'})}
+  if(!p.air&&(p.bag.length||W.loot.some(l=>l.prize&&l.van)))for(let i=0;i<W.chutes.length;i++){const c=W.chutes[i];if(dist(c,p)<1.2&&Math.abs(c.y-y)<.7&&clear(W,p,c))return{type:p.bag.length?'chute':'slide',id:i,x:c.x,z:c.z,y:c.y,label:p.bag.length?'Throw it down':'Slide out'}}
   for(let i=0;i<W.stalls.length;i++){const s=W.stalls[i];if(!s.shut&&!p.air&&inStall(s,p)&&!W.gs.some(g=>inStall(s,g)))return{type:'stall',id:i,x:s.x,z:s.z,y:s.y,label:'Shut the door'}}
   if(W.L.main&&!p.key&&!p.air)for(const g of W.gs)if(g.key&&g.kind=='owl'&&g.st!='chase'&&dist(g,p)<1.2&&Math.abs(g.y-y)<.7&&Math.abs(adiff(g.a,facing(g,p)))>Math.PI/3&&clear(W,p,g))return{type:'snatch',id:g.id,x:g.x,z:g.z,y:g.y,label:'Snatch the key'};
   const seek=(o,type,label,range,fx,fz)=>{if(Math.abs(o.y-y)>.7)return;const d=Math.hypot(fx-p.x,fz-p.z);if(d>range)return;
@@ -518,9 +525,18 @@ function near(W){
 const sketchOf=(W,id)=>W.sketch&&W.sketch.id==id?W.sketch:W.sketches[id]||null;
 const needsPhoto=l=>l.master&&!!MH.games;
 function full(W){if(!W.van||W.p.bag.length<W.cap)return false;say(W,'Your bag is full. Throw it all in the van first.',2);return true}
+function stow(W,ids,more){let sum=0;for(const id of ids){const l=W.loot[id];l.van=true;W.vanN++;sum+=l.v+(l.bonus||0)}W.cash+=sum;W.p.carry=W.p.bag.length;sfx(W,'thud');ev(W,'van',{ids,sum,...more});return sum}
+// The garbage chute: a second way out, one piece at a time, and loud. The nearest free warden comes to look, wherever he is.
+const CHUTE={chute:1.4,slide:2.4};
+function clang(W,id){const c=W.chutes[id];W.clang={id,t:1.6};sfx(W,'clang');ev(W,'clang',{id,x:c.x,z:c.z});noise(W,c.x,c.z,7,true);if(W.calmT>0)return;
+  const g=W.gs.filter(g=>g.kind=='owl'&&g.st=='patrol'&&!g.fix&&g.daze<=0).sort((a,b)=>dist(a,c)-dist(b,c))[0];if(g&&!W.gs.some(g=>g.kind=='owl'&&g.st!='patrol'&&dist(g,c)<9))investigate(W,g,c,2.6)}
+function chuting(W,dt,inp){const p=W.p,h=W.chuting,c=W.chutes[h.id];
+  if(p.held||p.pose||p.stall||p.air||p.vy||Math.hypot(inp.mx||0,inp.mz||0)>.35||dist(c,p)>1.4){W.chuting=null;p.taking=0;return}
+  turn(p,Math.atan2(-c.dz,-c.dx),dt*12);h.t+=dt;p.taking=Math.min(1,h.t/CHUTE[h.type]);if(p.taking<1)return;W.chuting=null;p.taking=0;
+  if(h.type=='slide'){W.status='won';sfx(W,'win');ev(W,'won');return}
+  if(!p.bag.length)return;const id=p.bag.shift(),sum=stow(W,[id],{chute:h.id});clang(W,h.id);say(W,W.loot[id].prize?'The prize is outside. Slide out too, or go back for more.':`Down the chute: ${sum} coins.${p.bag.length?' One at a time!':''}`)}
 function vanAct(W){const p=W.p;
-  if(p.bag.length){const ids=p.bag;let sum=0;p.bag=[];p.carry=0;for(const id of ids){const l=W.loot[id];l.van=true;W.vanN++;sum+=l.v+(l.bonus||0)}W.cash+=sum;
-    sfx(W,'thud');ev(W,'van',{ids,sum});noise(W,p.x,p.z,3,false);const pr=ids.some(id=>W.loot[id].prize);say(W,pr?'The prize is in the van. Drive off, or go back for more.':`In the van: ${sum} coins.`);return}
+  if(p.bag.length){const ids=p.bag;p.bag=[];const sum=stow(W,ids);noise(W,p.x,p.z,3,false);const pr=ids.some(id=>W.loot[id].prize);say(W,pr?'The prize is in the van. Drive off, or go back for more.':`In the van: ${sum} coins.`);return}
   if(W.loot.some(l=>l.prize&&l.van)){W.status='won';sfx(W,'win');ev(W,'won')}}
 function got(W,l){const q=W.p;W.steals.push({id:l.id,k:l.k,t:W.t,x:q.x,z:q.z,a:q.a,clay:null});l.got=true;W.p.taking=0;sfx(W,'take');ev(W,'got',{id:l.id});
   if(W.van){W.p.bag.push(l.id);W.p.carry=W.p.bag.length;say(W,l.prize?`${l.n}! That’s the prize. Now get it to the van.`:`${l.n}. Bag: ${W.p.bag.length} of ${W.cap}`);return}
@@ -571,7 +587,7 @@ function notice(W,o){
     if(bad=='empty'){l.found=true;say(W,l.left?'A warden is reading your note.':l.k=='f'?'A warden has seen an empty frame.':'A warden has seen an empty stand.')}
     o.sus=Math.max(o.sus,.3);investigate(W,o,q,bad=='empty'?3.4:2.4);o.insp=l.id;return}}
 function act(W){
-  if(W.status!='play'||W.job)return;const p=W.p,c=W.crack;
+  if(W.status!='play'||W.job||W.chuting)return;const p=W.p,c=W.crack;
   if(c){const l=W.loot[c.id];if(Math.abs(adiff(c.a,c.n))<c.w){c.i++;l.dial=c.i;sfx(W,'click');if(c.i>=3){W.crack=null;got(W,l)}else{c.sp*=-1.12;c.n=c.a+Math.sign(c.sp)*Math.PI*(.6+rnd(W)*.7)}}
     else{sfx(W,'miss');c.i=l.dial=Math.max(0,c.i-1);noise(W,p.x,p.z,3.2,true);say(W,'The dial slipped, and that was loud.',2)}return}
   if(p.pose){p.pose=p.cover=false;return}
@@ -579,6 +595,7 @@ function act(W){
   if(n.type=='jail'){W.job={id:'jail',game:'jailbreak',step:'jail',seed:W.arrest.seed,ease:0,level:0,tries:W.arrest.tries};return}
   if((n.type=='loot'||n.type=='safe'||n.type=='cut')&&full(W))return;
   if(n.type=='van')return vanAct(W);
+  if(n.type=='chute'||n.type=='slide'){W.chuting={type:n.type,id:n.id,t:0};p.taking=0;if(n.type=='slide')clang(W,n.id);return}
   if(n.type=='stall'){if(p.stall)return leave(W);const s=W.stalls[n.id];p.stall=s;p.on=null;strike(W,true);s.shut=true;p.poseT=0;p.vx=p.vz=0;sfx(W,'door');ev(W,'stall',{i:n.id});return}
   if(n.type=='power'){W.job={id:'power',game:'wires',step:'wires',seed:1+W._r%99991,ease:ease(W)};return}
   if(n.type=='safe'&&p.key){p.key=false;sfx(W,'key');got(W,W.loot[n.id]);return}
@@ -599,10 +616,11 @@ function smoke(W){const p=W.p;if(W.status!='play'||!W.smokeN||W.arrest||!ready(W
 // ---------- one tick ----------
 function tick(W,dt,inp){
   const p=W.p;W.t+=dt;for(const k in W.cd)if(W.cd[k]>0)W.cd[k]=Math.max(0,W.cd[k]-dt);if(W.job&&W.job.step=='sketch')W.drawT+=dt;beams(W);if(W.calmT>0)W.calmT=Math.max(0,W.calmT-dt);if(W.jail&&W.jail.open&&!W.arrest&&W.calmT<CALM-1.5)W.jail.open=false;
-  const was=W.arrest;if(was)haul(W,dt);else magpie(W,dt,inp);
+  const was=W.arrest;if(was)haul(W,dt);else magpie(W,dt,inp);emoting(W,dt,inp);
   const n=inp.hold&&!was&&!p.pose&&!W.crack&&!W.job?near(W):null;
   p.snatch=!!n&&n.type=='snatch';
   if(p.snatch){const k='g'+n.id;if(p._tid!==k){p._tid=k;p.taking=0}p.taking+=dt/.5;if(p.taking>=1){p.taking=0;p.snatch=false;p.key=true;W.gs.find(g=>g.id==n.id).key=0;sfx(W,'key');ev(W,'snatch',{guard:n.id});say(W,'You have his key, and he has no idea. It opens one safe.')}}
+  else if(W.chuting){chuting(W,dt,inp);if(W.status!='play')return}
   else if(n&&n.type=='loot'&&gameFor(W.loot[n.id])===null){if(p._tid!==n.id){p._tid=n.id;p.taking=0}p.taking+=dt/(.85-.2*lv(W,'talon'));if(p.taking>=1){if(full(W))p.taking=0;else got(W,W.loot[n.id])}}else p.taking=Math.max(0,p.taking-dt*4);
   if(W.crack)W.crack.a+=W.crack.sp*dt;
   if(W.keyAt&&!W.key&&!was&&dist(W.keyAt,p)<.75&&Math.abs(W.keyAt.y-p.y)<.7){W.key=true;sfx(W,'key');say(W,'You have the key. Which door does it fit?')}
@@ -628,7 +646,7 @@ function step(W,dt,inp){dt=clamp(dt||0,0,.1);const n=Math.max(1,Math.ceil(dt/.03
 function result(W){const taken=W.loot.filter(l=>W.van?l.van:l.got).length,total=W.loot.length,unseen=!W.seen,fast=W.t-W.drawT<W.L.par; // time at the drawing board does not count
   const jail=W.escaped?150:0; // breaking out is worth something
   return{stars:1+(taken==total?1:0)+(unseen?1:0),cash:W.cash,taken,total,unseen,fast,escaped:W.escaped,jail,sum:W.cash+(unseen?150:0)+(fast?100:0)+jail}}
-MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,dance,drop,inStall,frontOf,jailFront,wiggle,squirm,unsquirm,heavy,WIG,
+MH.core={create,step,act,jump,toss,smoke,near,floorY,solid,opaque,edgeBlocked,ray,los,result,finishJob,cancelJob,jobNoise,dance,emote,EMOTES:Object.keys(EMO),drop,inStall,frontOf,jailFront,wiggle,squirm,unsquirm,heavy,WIG,
   // extras for tests
   route,sees,walkable,adiff,clear,push, // clear(W,a,b,false) ignores floor levels, push(W,p) slides p out of walls
   K:{WALK,SNEAK,RAD,FOOT,BEAM,BEAMON,GRAB,PEER,JV,JG}};

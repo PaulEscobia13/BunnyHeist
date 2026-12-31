@@ -1,17 +1,18 @@
-// BunnyHeist: sixteen little games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
+// BunnyHeist: eighteen little games, each drawn on one compact card. Pure 2D canvas, no DOM, runs headless (ctx may be null).
 // MH.games.start(id,{seed,ease,onNoise,onDone,touch,calm,shapes,palette}) -> run. Call run.frame(ctx,rect,dt,input) every frame, run.cancel() to walk away.
 // run.result is null until the game is decided, then the score (or -1); a short flourish follows and onDone(score,extra) fires once at its end.
 // copycat's extra is {picks:[5 colours or null], tilt (radians, + is clockwise)}; sketch's is {draw (MH.art.drawing), picks, tilt}; snap's is {photo: its score}; cut passes on the sketch's draw, picks and tilt. opts.photo (0..1) blurs the sketch's reference.
 // 'snap', 'sketch', 'cut' and 'jailbreak' are started by id only; jailbreak takes opts.level (0..1, harder), and any score above 0 is out. The others take the painting's seed; cut then hangs opts.draw, or the drawing just made for that seed (or one from opts.picks).
 // copycat and sketch have no time limit: they end with Done only. cancel() keeps what is on the paper, and the same seed goes on from there.
 // The piece on the card is the piece in the museum: opts.kind ('f','v','s','S'), opts.seed and opts.prize (the crown) say which. Without a kind each game takes the kind it is made for.
-// 'clay' (opts.kind 'v' or 's', opts.prize), 'wires' and the guard's 'fuses' are started by id too. onNoise(r) comes once for every mistake, the last one included; never in jailbreak and fuses.
+// 'clay' (opts.kind 'v' or 's', opts.prize), 'wires' and the guard's 'fuses' are started by id too. onNoise(r) comes once for every mistake, the last one included; never in jailbreak, fuses, cuffs and slip.
+// 'cuffs' (guard) and 'slip' (thief) are the race of an arrest: about 3 to 5 s, over by themselves after 10 (cuffs then .05, slip -1).
 // input.num (1 to 9, pressed this frame) is optional and picks a pot directly. input.done (Enter) is Done.
 // run.big (sketch): rect may have any shape and size, and input.path lists every pointer sample [x,y,down] since the last frame; input.undo and input.brush (-1, 1) are its keys.
 window.MH=window.MH||{};
 (()=>{
 const TAU=Math.PI*2,INK='#2b0a16',CREAM='#fbeee3',CORAL='#e2705c',TEAL='#2fd0c4',GLASS='#2fa7a0',BRASS='#d9a441',WOOD='#d9a066',RED='#ff4d5e',PLUM='#2b0a26',PINK='#f4a9a0';
-const CARD={w:320,h:276},INTRO=.35,OUTRO=.65; // every game with a time limit is over within 8 seconds (the jailbreak 20.4), intro and flourish included
+const CARD={w:320,h:276},INTRO=.35,OUTRO=.65; // every game with a time limit is over within 8 seconds (the jailbreak 22.7), intro and flourish included
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,adiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
 const num=v=>Number.isFinite(v)?v:0,smooth=t=>t*t*(3-2*t);
 const hash=v=>{let h=2166136261;for(const c of String(v))h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>13;h=Math.imul(h,0x5bd1e995);return(h^h>>>15)>>>0};
@@ -296,7 +297,7 @@ G.copycat={T:Infinity,ctl:'pots',lines:['Better than the original','They will ne
  top(s,x,y){for(let k=4;k>=0;k--)if(inPoly(s.sh[k],x,y))return k;return -1},
  next(s,k){for(let i=1;i<6;i++){const j=(k+i+5)%5;if(!s.picks[j])return j}return 5}, // the next bit without paint, 5 = none left
  leave(s){keep(s.id2,s.picks.some(Boolean)&&s.res===null?s.picks:null)},
- say(s){s.hint=s.n>4?'Happy? Press Done':'Paint the glowing bit'},
+ say(s){s.hint=s.n>4?'Happy? Press Done':'Which colour was the glowing bit?'},
  step(s,dt,i){
   s.pt2+=dt;s.at+=dt;for(let k=0;k<4;k++)s.potk[k]=Math.max(0,s.potk[k]-dt*5);
   if(s.ph=='look'){if(s.pt2>.35&&(i.act||i.tap||i.num||i.done||i.dirx||i.diry)){s.ph='paint';s.pt2=s.lt=0;this.say(s)}return}
@@ -304,7 +305,7 @@ G.copycat={T:Infinity,ctl:'pots',lines:['Better than the original','They will ne
    s.lt+=dt;if(i.dirx)s.sel=(s.sel+i.dirx+4)%4;if(i.diry){s.n=s.n>4?(i.diry>0?0:4):(s.n+i.diry+5)%5;this.say(s)}let go=i.act,done=i.done;if(i.num>=1&&i.num<=4){s.sel=(i.num|0)-1;go=true}
    if(i.p&&(i.moved||i.tap)){const{x,y}=i.p;if(y>176&&y<228){s.sel=cl((x-12)/74|0,0,3);if(i.tap)go=true}else if(i.tap&&y>=228&&x>62&&x<310)done=true;
     else if(i.tap&&Math.abs(x-CX)<s.W/2&&Math.abs(y-CY)<s.H/2){const k=this.top(s,x-CX,y-CY);if(k>=0){s.n=k;this.say(s)}}}
-   if(done){if(!s.picks.some(Boolean)){s.hint='Paint something first';return}s.ph='swing';s.pt2=0;s.hint='Stop it when it hangs straight';if(s.picks.some((c,k)=>c!=s.colors[k]))s.slip(1.6,CX,CY,'blorp');return}
+   if(done){if(!s.picks.some(Boolean)){s.hint='Paint something first';return}s.ph='swing';s.pt2=0;s.hint='Tap when it hangs straight';if(s.picks.some((c,k)=>c!=s.colors[k]))s.slip(1.6,CX,CY,'blorp');return}
    if(go&&s.lt>.09&&s.n<5){const k=s.n;s.was=s.picks.slice();s.picks[k]=s.pots[s.sel];s.dab=k;s.at=0;s.potk[s.sel]=1;s.lt=0;s.yay(CX+s.mid[k][0],CY+s.mid[k][1]);s.n=this.next(s,k);this.say(s)}return}
   s.th=s.A*Math.cos(s.w*s.pt2)*(.6+.4*Math.exp(-.3*s.pt2)); // it goes on swinging until somebody stops it
   if((i.act||i.tap||i.num||i.done)&&s.pt2>.3)this.late(s)},
@@ -487,34 +488,44 @@ G.cut={T:3.2,ctl:'round',outro:.85,lines:['Not a thread out of place','Nobody lo
   g.setLineDash([2,9]);ring(s.c,1,CREAM,4);g.setLineDash([]);if(s.c>.005){ring(0,s.c,INK,6);ring(0,s.c,'#e9fffc',2.4)}
   for(const[x,y,r]of s.tears){g.beginPath();for(let k=0;k<6;k++)g.lineTo(mix(x,X,k*.075)+(k%2?6:-6),mix(y,Y,k*.075)+(k%2?-6:6)*(r<.5?-1:1));line(g,INK,6);line(g,CREAM,2.6)}
   const p=this.pt(s.c),fast=s.u>1.35+.2*s.ease,slow=s.u<.66-.14*s.ease,c=fast?RED:slow?BRASS:TEAL;
-  if(!s.c&&s.out===null){const r=s.calm?1:Math.abs(Math.sin(s.now*5))*3;dot(g,p[0],p[1],10+r,INK);dot(g,p[0],p[1],7+r,TEAL)} // start here, go right
+  if(!s.c&&s.out===null){const r=s.calm?1:Math.abs(Math.sin(s.now*5))*3;dot(g,p[0],p[1],10+r,INK);dot(g,p[0],p[1],7+r,TEAL);for(let q=0;q<3;q++){const x=p[0]+34+q*17;g.globalAlpha=s.calm?1:.35+.65*Math.max(0,Math.sin(s.now*7-q));for(const[c,w]of[[INK,9],[TEAL,4.5]]){g.beginPath();g.moveTo(x-4,p[1]-8);g.lineTo(x+4,p[1]);g.lineTo(x-4,p[1]+8);line(g,c,w)}g.globalAlpha=1}} // start here, go right
   const jt=fast&&!s.calm?Math.sin(s.now*70)*2:0;at(g,p[0]+jt,p[1],-.55,()=>{g.beginPath();g.moveTo(0,0);g.lineTo(-5,14);g.lineTo(5,18);g.closePath();line(g,INK,3);fill(g,'#e6eeee');rr(g,-7,14,14,30,4);fill(g,INK);rr(g,-5,16,10,26,3);fill(g,TEAL);paw(g,1,36,0,.72)});star(g,p[0],p[1],slow?5:8,c);
   // how fast: too slow at the bottom, too fast at the top
   at(g,276,138,0,()=>{rr(g,-13,-70,26,140,9);fill(g,INK);const y=u=>62-cl(u/2.1,0,1)*124,a=y(1.35+.2*s.ease),b=y(.66-.14*s.ease);g.fillStyle=RED;rr(g,-9,-66,18,a+66,5);fill(g,RED);rr(g,-9,b,18,66-b,5);fill(g,BRASS);g.fillStyle=TEAL;g.fillRect(-9,a,18,b-a);const n=y(s.u)+jt;rr(g,-21,n-6,42,12,5);fill(g,INK);rr(g,-18.5,n-3.5,37,7,3);fill(g,CREAM)})}};
 
 // jailbreak: the way out of the jail, and meant to be really hard. One button for everything, so that a thumb, a mouse and a key are equally good at it.
-// First hold to reach out with a bent spoon, stop between the drip, the spider and the snore bubble, and let go right at the keys. Then three turning rings: press when the gap meets the key.
+// Part 1: hold to reach out with a bent spoon, let go to stop between the drip, the spider and the snore bubble, and let go right at the keys. Part 2: three bolts, one after another: a marker slides to and fro, press while it touches the green.
 // Everything runs like clockwork from the seed: nothing speeds up, turns round or appears by surprise, and the window is the same number of milliseconds on every seed. opts.level (0..1) makes the windows smaller; opts.ease is ignored.
-const LANE=148,SPOON=6,wrap=a=>adiff(0,a);
-G.jailbreak={T:18.5,ctl:'hold',mute:true,outro:1.5,lines:['Free as a bunny','Out, and he snores on','Out, by a whisker','He is awake'],
- init(s){const r=s.rnd,l=s.level=cl(num(+s.opt.level),0,1);s.ph='fish';s.x=62;s.v=0;s.pt2=0;s.k=0;s.lt=0;s.why='';s.stop=[];
+// s.rest: seconds until it is the player's turn: a calm look before each part (the second one shows how it is done), a breath between two bolts.
+const LANE=148,SPOON=6,BAR=112,NEEDLE=1.5,SHOW=2.2,NEXT=.65; // BAR: half the way of the marker; NEEDLE: half its width
+const slide=(w,t)=>{const q=w*t/(4*BAR)%1;return(q<.5?4*q-1:3-4*q)*BAR}; // where the marker is; it always starts at the left end
+const track=(g,Y)=>{rr(g,160-BAR-12,Y-20,BAR*2+24,40,12);fill(g,INK);rr(g,160-BAR-8,Y-16,BAR*2+16,32,9);fill(g,'#8d5f73')};
+// the green around z is exactly as wide as the rules allow: if the marker, d away from its middle, touches it, it counts
+const marker=(g,Y,z,d,half,lit,red)=>{const x=z+d;g.fillStyle=INK;g.fillRect(z-half+NEEDLE-2.5,Y-16,(half-NEEDLE)*2+5,32);g.fillStyle=lit?'#b6ff5c':'#5fd35a';g.fillRect(z-half+NEEDLE,Y-16,(half-NEEDLE)*2,32);
+ if(red){const a=x,b=z+Math.sign(d)*(half-NEEDLE),v=Math.sign(b-a);if(Math.abs(d)>half&&Math.abs(b-a)>9){seg(g,a+v*5,Y,b-v*3,Y,INK,7);seg(g,a+v*5,Y,b-v*3,Y,'#fff',3);g.beginPath();g.moveTo(b-v*8,Y-6);g.lineTo(b-v*2,Y);g.lineTo(b-v*8,Y+6);line(g,'#fff',3)}} // how far off
+ const c=red?RED:'#fff';g.fillStyle=INK;g.fillRect(x-NEEDLE-1.2,Y-22,NEEDLE*2+2.4,44);g.fillStyle=c;g.fillRect(x-NEEDLE,Y-22,NEEDLE*2,44);for(const q of[-1,1]){g.beginPath();g.moveTo(x,Y+q*17);g.lineTo(x-8,Y+q*28);g.lineTo(x+8,Y+q*28);g.closePath();line(g,INK,4);fill(g,c)}};
+G.jailbreak={T:20.5,ctl:'own',mute:true,outro:1.8,lines:['Free as a bunny','Out, and he snores on','Out, by a whisker','He is awake'],
+ init(s){const r=s.rnd,l=s.level=cl(num(+s.opt.level),0,1);s.ph='fish';s.x=62;s.v=0;s.pt2=0;s.k=0;s.lt=0;s.why='';s.stop=[];s.rest=1.3;s.on=false;s.hint=s.touch?'Hold to reach, let go to stop':'Hold E (or mouse) to reach';
   s.P=[.85-.05*l,1.27-.08*l,1.58-.08*l];s.f=[r(),r(),r()]; // how long the drip, the spider and the snore take, and where they begin
-  s.w=[2.1,2.9,3.7].map(v=>v*(1+.08*l));s.dir=r()<.5?-1:1;s.a=[1.6+r()*3,1.6+r()*3,r()];s.h=[.033,.03,.028].map(v=>v*(1-.2*l)); // the rings: radians a second, starting places, seconds early or late that still fit
+  s.w=[185,225,265].map(v=>v*(1+.08*l));s.z=[0,1,2].map(()=>r()*100-50);s.h=[.033,.03,.028].map(v=>v*(1-.2*l)); // the bolts: how fast the marker slides, where the green is, seconds early or late that still fit
   s.bad=(k,t)=>{const u=((t/s.P[k]+s.f[k])%1+1)%1;if(!k){const q=u*s.P[0]-(s.P[0]-.6);return{x:104,y:58+(q>0?430*q*q:0),r:5,u}}return k==1?{x:150,y:110+40*Math.sin(u*TAU),r:9,u}:{x:208,y:102,r:10+38*(.5-.5*Math.cos(u*TAU)),u}};
-  s.gap=(k,t)=>{const d=k==1?-s.dir:s.dir;if(k<2)return wrap(s.a[k]+d*s.w[k]*t);const B=1.9,q=((s.w[2]*t/(4*B)+s.a[2])%1+1)%1;return d*B*(q<.5?4*q-1:3-4*q)}}, // how far the gap is from the key; the last ring runs to and fro between two pegs
+  s.gap=(k,t)=>slide(s.w[k],t)-s.z[k]}, // how far the marker is from the middle of the green
  oops(s,x,y,word,why){s.why=why;s.fail(x,y);s.fx[s.fx.length-1].text=word},
  step(s,dt,i){
-  const on=i.hold||i.down||i.act;
-  if(s.ph=='fish'){s.v+=((on?76:0)-s.v)*(1-Math.exp(-dt*15));s.x+=s.v*dt;
-   for(let k=0;k<3;k++){const o=s.bad(k,s.t);if(Math.hypot(s.x-o.x,LANE-o.y)<o.r+SPOON-1)return this.oops(s,s.x,LANE-14,['plink!','eek!','pop!'][k],['The drip hit the spoon','You poked the spider','You burst his bubble'][k])}
-   if(s.x>268)return this.oops(s,262,LANE-14,'boop!','Too far. That was his belly');
+  const on=s.on=i.hold||i.down||i.act;
+  if(s.ph=='fish'){if(s.rest>0){s.rest-=dt;if(!on)return;s.rest=0} // who knows it already need not wait
+   s.v+=((on?76:0)-s.v)*(1-Math.exp(-dt*15));s.x+=s.v*dt;
+   for(let k=0;k<3;k++){const o=s.bad(k,s.t);if(Math.hypot(s.x-o.x,LANE-o.y)<o.r+SPOON-1){s.hit=k;return this.oops(s,s.x,LANE-34,['plink!','eek!','pop!'][k],['The drip hit the spoon','You poked the spider','You burst his bubble'][k])}}
+   if(s.x>268){s.hit=3;return this.oops(s,262,LANE-34,'boop!','Too far. That was his belly')}
    if(s.x>253&&!on&&s.v<14){s.ph='pull';s.pt2=0;s.hint='Got the keys. Quiet now';s.yay(262,LANE)}return}
-  if(s.ph=='pull'){if((s.pt2+=dt)>.8){s.ph='lock';s.hint='Press when gap meets key'}return}
-  s.lt+=dt;if(!(i.act||i.tap)||s.lt<.3)return;
+  if(s.ph=='pull'){if((s.pt2+=dt)>.8){s.ph='lock';s.rest=SHOW;s.hint=s.touch?'Tap when the line is in the green':'Click or press E in the green'}return}
+  if(s.rest>0){s.rest-=dt;return}
+  s.lt+=dt;if(!(i.act||i.tap))return;
   // the press came somewhere between the last picture and this one, and a picture is a moment old when an eye sees it: that is not the player's fault, at any frame rate
-  const k=s.k,T=s.lt=s.lt-dt+s.fd/2-.012,d=s.gap(k,T),e=d/s.w[k];if(Math.abs(e)<=s.h[k]+s.fd*.12){s.stop[k]=d;s.yay(160,138-[78,55,32][k]);if(++s.k>2)s.end(.5+.5*cl((s.T-s.t)/8,0,1));return}
-  const early=d*(s.gap(k,T+.001)-d)<0,near=Math.abs(e)<s.h[k]*2.4;s.off=d;this.oops(s,250,84,'clank!',Math.abs(e)>.4?'Not even close to the gap':(near?'So close! A hair too ':'Too ')+(early?'early':'late'))},
+  const k=s.k,T=s.lt=Math.max(0,s.lt-dt+s.fd/2-.012),d=s.gap(k,T),e=d/s.w[k];if(Math.abs(e)<=s.h[k]+s.fd*.12){s.stop[k]=cl(d,-s.h[k]*s.w[k],s.h[k]*s.w[k]);s.yay(160+s.z[k]+d,155);if(++s.k>2)return s.end(.5+.5*cl((s.T-s.t)/8,0,1));s.lt=0;s.rest=NEXT;return}
+  const early=d*(s.gap(k,T+.001)-d)<0,near=Math.abs(e)<s.h[k]*2.4;s.off=d;this.oops(s,this.BX(k),97,'clank!',near?'So close! A hair too '+(early?'early':'late'):Math.abs(e)>.4?s.touch?'Tap only in the green':'Press only in the green':early?'Too early! Wait for the green':'Too late! Press sooner')},
  late(s){this.oops(s,285,80,'yawn!','Too slow. He woke by himself')},
+ BX:k=>78+k*70,
  guard(s,g){const up=s.out==='fail',n=s.calm?0:s.now,b=.5-.5*Math.cos(s.bad(2,s.t).u*TAU),j=up&&!s.calm?Math.exp(-s.ot*5)*9:0;
   at(g,296,0-j,0,()=>{rr(g,-6,186,60,10,3);fill(g,INK);oval(g,8,150,37+b*2,46,0,INK);oval(g,8,150,34+b*2,43,0,'#3d5a80');g.beginPath();g.ellipse(8,150,34+b*2,43,0,.05,Math.PI-.05);line(g,'#2b4260',3);rr(g,-28,160,66,9,3);fill(g,INK);for(let q=0;q<3;q++)dot(g,-10,122+q*13,2.4,BRASS); // a very big blue coat
    for(const q of[-1,1])at(g,q*10+2,62,q*.22+(up?0:.35),()=>{oval(g,0,-14,7.5,20,0,INK);oval(g,0,-14,5.2,17,0,CREAM);oval(g,0,-12,2.4,11,0,PINK)});
@@ -522,34 +533,68 @@ G.jailbreak={T:18.5,ctl:'hold',mute:true,outro:1.5,lines:['Free as a bunny','Out
    if(up)for(const q of[-1,1])eye(g,-7+q*8,84,7,-1,.4);else for(const q of[-1,1]){g.beginPath();g.arc(-7+q*8,84,5,.2,Math.PI-.2);line(g,INK,2.6)}
    oval(g,-9,93,4,3,0,CORAL);if(up)oval(g,-8,101,5,5,0,INK);else dot(g,-8,99,3+b*2,INK)});
   if(!up&&!s.calm)for(let q=0;q<2;q++){const u=(n*.4+q*.5)%1;g.globalAlpha=1-u;text(g,'z',262+u*22,52-u*10+q*4,12+u*8,CREAM);g.globalAlpha=1}},
+ pill(g,x,y,w,h,t,lit,key){rr(g,x,y,w,h,10);fill(g,INK);rr(g,x+2.5,y+2.5,w-5,h-5,8);fill(g,lit?TEAL:'#5d4365');if(key){rr(g,x+7,y+h/2-9,19,18,5);fill(g,CREAM);text(g,'E',x+16.5,y+h/2+1,14,INK)}text(g,t,x+w/2+(key?11:0),y+h/2+1,16,lit?INK:CREAM)},
+ danger(g,x,y,hot){g.beginPath();g.moveTo(x,y-12);g.lineTo(x+13,y+10);g.lineTo(x-13,y+10);g.closePath();line(g,INK,6);line(g,hot?RED:'#ffd166',2);fill(g,hot?RED:'#ffd166');text(g,'!',x,y+3,15,INK)},
+ title(s,g,n,name){if(s.rest>.25&&!s.k){const t=n+' of 2  '+name;g.font='800 19px Figtree,system-ui,sans-serif';const w=g.measureText(t).width+28;rr(g,160-w/2,41,w,33,11);fill(g,INK);rr(g,160-w/2+2.5,43.5,w-5,28,9);fill(g,'#ffd166');text(g,t,160,58.5,19,INK)}else{rr(g,13,43,52,23,8);fill(g,INK);text(g,n+' of 2',39,55.5,14,'#ffd166')}}, // which part this is: big while you wait, then a small label
  draw(s,g){
-  const lock=s.ph=='lock',won=s.res>0;
+  const lock=s.ph=='lock',won=s.res>0,bust=s.out==='fail',live=s.res===null;
   g.fillStyle='#4a3350';g.fillRect(10,40,300,200);for(let y=0;y<8;y++)for(let x=0;x<9;x++){rr(g,12+x*42-(y%2)*21,42+y*25,39,22,4);fill(g,(x*3+y*5)%4?'#543b5b':'#5d4365')}
   if(!lock){
-   g.fillStyle='#2f1c33';g.fillRect(10,196,300,44);seg(g,10,196,310,196,INK,3);
-   g.setLineDash([1,8]);seg(g,62,LANE,250,LANE,'#fbeee355',2.5);g.setLineDash([]);
+   const pull=s.ph=='pull',wait=s.rest>0;g.fillStyle='#2f1c33';g.fillRect(10,196,300,44);seg(g,10,196,310,196,INK,3);
+   g.setLineDash([1,8]);seg(g,62,LANE,250,LANE,'#fbeee388',2.5);g.setLineDash([]);
    rr(g,92,40,24,14,3);fill(g,INK);rr(g,95,40,18,11,2);fill(g,'#8d9aa5'); // the pipe
-   const D=s.bad(0,s.t),S=s.bad(1,s.t),B=s.bad(2,s.t),dr=cl(D.u*s.P[0]/.3,.2,1);if(D.y<200){g.beginPath();g.moveTo(D.x,D.y-10*dr);g.quadraticCurveTo(D.x+8*dr,D.y+2,D.x,D.y+6*dr);g.quadraticCurveTo(D.x-8*dr,D.y+2,D.x,D.y-10*dr);line(g,INK,3);fill(g,'#7fe3f0')}oval(g,104,205,13,3.5,0,'#7fe3f0');
+   if(!pull)for(let k=0;k<3;k++){const o=s.bad(k,s.t),R=o.r+SPOON-1,y=LANE-o.y,hot=Math.abs(y)<R&&(live||s.hit==k),w=[5,9,21][k];rr(g,o.x-w,LANE-7,w*2,14,4);fill(g,hot?RED:'#ff4d5e77')} // three places where the spoon must not stop, bright while something is there
+   const D=s.bad(0,s.t),S=s.bad(1,s.t),B=s.bad(2,s.t),dr=cl(D.u*s.P[0]/.3,.2,1);if(D.y<200){g.beginPath();g.moveTo(D.x,D.y-10*dr);g.quadraticCurveTo(D.x+8*dr,D.y+2,D.x,D.y+6*dr);g.quadraticCurveTo(D.x-8*dr,D.y+2,D.x,D.y-10*dr);line(g,INK,3);fill(g,'#7fe3f0')}oval(g,104,198,13,3,0,'#7fe3f0');if(!pull)for(let k=0;k<3;k++){const o=s.bad(k,s.t);this.danger(g,o.x,176,Math.abs(LANE-o.y)<o.r+SPOON-1&&(live||s.hit==k))}
    seg(g,150,40,150,S.y,CREAM,1.6);for(const q of[-1,1])for(let j=0;j<3;j++){g.beginPath();g.moveTo(150,S.y);g.quadraticCurveTo(150+q*12,S.y-10+j*5,150+q*15,S.y-3+j*6);line(g,INK,2.4)}dot(g,150,S.y,10,INK);dot(g,150,S.y,7.6,'#8b5a86');for(const q of[-1,1])eye(g,150+q*3.6,S.y-1,3.4,cl((s.x-150)/30,-1,1),1);
    this.guard(s,g);
-   if(s.out==='fail'){for(let q=0;q<8;q++){const a=q*TAU/8;seg(g,B.x+Math.cos(a)*36,B.y+Math.sin(a)*36,B.x+Math.cos(a)*46,B.y+Math.sin(a)*46,'#e9fffc',3)}} // awake: no more bubble
+   if(bust){for(let q=0;q<8;q++){const a=q*TAU/8;seg(g,B.x+Math.cos(a)*36,B.y+Math.sin(a)*36,B.x+Math.cos(a)*46,B.y+Math.sin(a)*46,'#e9fffc',3)}} // awake: no more bubble
    else{g.beginPath();g.arc(B.x,B.y,B.r,0,TAU);g.globalAlpha=.35;fill(g,'#c9f4ff');g.globalAlpha=1;line(g,'#e9fffc',2.6);g.beginPath();g.arc(B.x,B.y,B.r*.7,-2.6,-1.9);line(g,'#fff',3);seg(g,B.x+B.r,B.y,284,94,'#e9fffc',2)}
-   const pull=s.ph=='pull',u=pull?smooth(cl(s.pt2/.7,0,1)):0,x=mix(s.x,56,u),kx=pull?x+2:264,ky=LANE+(pull?4:6); // the keys, the spoon and the paw behind the bars
+   const u=pull?smooth(cl(s.pt2/.7,0,1)):0,x=mix(s.x,56,u),kx=pull?x+2:264,ky=LANE+(pull?4:6),here=s.x>253&&!pull; // the keys, the spoon and the paw behind the bars
+   if(!pull&&!bust){dot(g,263,LANE+9,19,here?TEAL:'#2fd0c455');g.beginPath();g.arc(263,LANE+9,19,0,TAU);line(g,TEAL,3)} // this is where to go
    g.beginPath();g.arc(kx,ky,6,0,TAU);line(g,INK,5.5);g.beginPath();g.arc(kx,ky,6,0,TAU);line(g,BRASS,2.6);for(let q=0;q<3;q++)at(g,kx,ky+5,(q-1)*.45,()=>{seg(g,0,0,0,14,INK,5);seg(g,0,0,0,13,BRASS,2.8);seg(g,0,11,4,11,BRASS,2.6)});
    seg(g,30,LANE+6,x-9,LANE,INK,5);seg(g,30,LANE+6,x-9,LANE,'#d5dde0',2.6);oval(g,x,LANE,9,6.5,0,INK);oval(g,x,LANE,7,4.6,0,'#eef4f5');oval(g,x-1,LANE+.6,4,2.4,0,'#b7c4c8');
    paw(g,34,LANE+10,Math.PI/2,.72);for(const q of[18,40]){rr(g,q-5,40,10,200,3);fill(g,INK);rr(g,q-3,40,6,200,2);fill(g,'#97a3ad')}
-   return}
-  // the lock: three rings with a gap each, the key comes from above
-  const R=[78,55,32],Y=138,mid=(k,d,c,w)=>{const a=-Math.PI/2+d,o=(s.h[k]*s.w[k]*R[k]+5.5)/R[k];g.beginPath();g.arc(160,Y,R[k],a+o,a+TAU-o);line(g,c,w)}; // the gap is as wide as the key plus what the rules allow: if it looks right, it is
-  dot(g,160,Y,97,INK);dot(g,160,Y,94,'#7a5a2c');dot(g,160,Y,91,'#8f6c36');g.lineCap='butt';
-  for(let k=0;k<3;k++){const d=k<s.k?s.stop[k]:s.gap(k,s.lt),on=k==s.k&&s.out===null,bust=k==s.k&&s.out==='fail';mid(k,d,INK,19);mid(k,d,k<s.k?TEAL:bust?RED:on?'#ffd166':'#c9a05a',on||bust?14:11);
-   if(on)for(let q=0;q<4;q++){const v=s.gap(k,s.lt+.01)-d>0?1:-1,a=-Math.PI/2+d+Math.PI*.8+q*.32;at(g,160+Math.cos(a)*R[k],Y+Math.sin(a)*R[k],a+v*Math.PI/2,()=>{g.beginPath();g.moveTo(-3,-4);g.lineTo(3,0);g.lineTo(-3,4);line(g,INK,2.4)})}
-   if(k==2)for(const q of[-1,1]){const a=-Math.PI/2+q*(1.9+(s.h[2]*s.w[2]*R[2]+5.5)/R[2]);dot(g,160+Math.cos(a)*(R[2]+11),Y+Math.sin(a)*(R[2]+11),3.6,INK)}}
-  g.lineCap='round';dot(g,160,Y,15,INK);if(won){dot(g,160,Y,12,TEAL);text(g,'✓',160,Y+1,18,INK)}else{dot(g,160,Y,12,'#5d4365');dot(g,160,Y-2,3.6,INK);seg(g,160,Y,160,Y+6,INK,3.4)}
-  const tip=won?Y-14:Y-[R[0]+11,R[1]+11,R[2]+11,14][s.k],ty=s.ty=s.ty===undefined||s.calm?tip:mix(s.ty,tip,.4),bump=s.out==='fail'&&!s.calm?Math.abs(Math.sin(s.ot*30))*Math.exp(-s.ot*6)*4:0;at(g,160,ty-bump,0,()=>{rr(g,-5.5,-64,11,64,2);fill(g,INK);rr(g,-3.2,-64,6.4,62,1);fill(g,CREAM);seg(g,-3,-7,3,-7,INK,1.6);g.beginPath();g.arc(0,-72,9,0,TAU);line(g,INK,9);g.beginPath();g.arc(0,-72,9,0,TAU);line(g,CREAM,4.5)});
-  if(s.out==='fail'&&s.off!==undefined&&Math.abs(s.off)<1.4){const k=s.k,a=-Math.PI/2,b=a+s.off;g.setLineDash([2,6]);g.beginPath();g.arc(160,Y,R[k]+13,Math.min(a,b),Math.max(a,b));line(g,'#fff',3.5);g.setLineDash([])} // how far off
-  at(g,97,92,0,()=>{g.scale(.62,.62);this.guard(s,g)}); // he sleeps in the corner, for now
-  for(let k=0;k<3;k++){const y=78+k*34;rr(g,24,y-12,26,24,7);fill(g,INK);if(k<s.k){rr(g,26.5,y-9.5,21,19,5);fill(g,TEAL);text(g,'✓',37,y+1,14,INK)}else text(g,k+1,37,y+1,14,k==s.k?'#ffd166':'#a58fae')}}};
+   if(wait)for(let q=0;q<5;q++){const X=84+q*36,a=s.calm?1:.35+.65*Math.max(0,Math.sin(s.now*7-q));g.globalAlpha=a;for(const[c,w]of[[INK,9],[TEAL,4.5]]){g.beginPath();g.moveTo(X-5,LANE-9);g.lineTo(X+5,LANE);g.lineTo(X-5,LANE+9);line(g,c,w)}g.globalAlpha=1} // the way to go
+   if(live&&!pull){this.pill(g,52,204,118,31,'HOLD: go',!wait&&s.on&&!here,!s.touch);this.pill(g,178,204,126,31,here?'LET GO!':'LET GO: stop',!wait&&(here||!s.on))}
+   if(bust&&s.hit!==undefined){const o=s.hit<3?s.bad(s.hit,s.t):{x:276,y:LANE},r=22+(s.calm?0:Math.sin(s.now*12)*2),X=s.hit==2?s.x:(s.x+o.x)/2,Y=s.hit==2?LANE:(LANE+o.y)/2;for(const[c,w]of[[INK,9],[RED,5]]){g.beginPath();g.arc(X,Y,r,0,TAU);line(g,c,w)}} // here it went wrong
+   return this.title(s,g,1,'Fish the keys')}
+  // the lock: three bolts, and one bar for the bolt that is next
+  const show=!s.k&&s.rest>0,done=won||s.k&&s.rest>NEXT-.3,k=done?s.k-1:s.k,Y=155,half=s.h[k]*s.w[k],z=160+s.z[k],p=show?1-s.rest/SHOW:0,glide=show?smooth(cl((p-.2)/.35,0,1))-smooth(cl((p-.88)/.12,0,1)):0; // show: the marker walks into the green by itself and is pressed
+  let d=done?s.stop[k]:show?mix(-BAR-s.z[0],0,glide):s.gap(k,s.lt);if(bust&&s.off!==undefined)d=Math.sign(s.off)*Math.max(Math.abs(s.off),half+1.5); // a miss is seen as a miss
+  const lit=done||live&&Math.abs(d)<=half;
+  at(g,168,24,0,()=>{g.scale(.4,.4);this.guard(s,g)}); // he sleeps in the corner, for now
+  for(let q=0;q<3;q++){const X=this.BX(q),open=q<s.k,cur=q==k&&live;at(g,0,5,0,()=>{const o=open?(q==s.k-1&&!s.calm&&live?smooth(cl((NEXT-s.rest)/.2,0,1)):1)*-13:0;if(cur){rr(g,X-34,72,68,40,10);fill(g,'#ffd166')}rr(g,X-31,75,62,34,8);fill(g,INK);rr(g,X-28.5,77.5,57,29,6);fill(g,'#7d6a86');
+   rr(g,X+13,79,13,26,3);fill(g,INK);rr(g,X-14+o,85,36,14,4);fill(g,INK);rr(g,X-12+o,87,32,10,3);fill(g,open?TEAL:bust&&q==k?RED:'#d5dde0');dot(g,X+o*.5-4,92,12,INK);dot(g,X+o*.5-4,92,9.8,open?TEAL:cur?'#ffd166':bust&&q==k?RED:CREAM);text(g,open?'✓':q+1,X+o*.5-4,93,14,INK)})}
+  track(g,Y);if(won)text(g,'OPEN!',160,Y+1,24,'#b6ff5c');else marker(g,Y,z,d,half,lit,bust);
+  if(live){const T=s.touch?'TAP!':'PRESS!',teach=!k;teach?this.pill(g,102,199,116,35,T,lit):text(g,`Bolt ${k+1} of 3`,160,216,16,CREAM);
+   if(show&&glide>.97)finger(g,214,222)}
+  if(live||bust)this.title(s,g,2,'Open the lock')}};
+
+// cuffs and slip: a race. The guard clicks two cuffs shut while the thief pulls both paws out of them in three goes; the first one done wins (the server says who).
+// The same bar as the lock of the jail. ok: seconds early or late that still fit. A miss stops the marker for .6 s and costs nothing else. least: the server believes nobody who is quicker (intro and flourish count).
+const arrest=(n,ok,v,least,o)=>({T:9.2,ctl:'own',mute:true,outro:.45,...o,
+ init(s){s.k=0;s.lt=0;s.rest=0;s.miss=0;s.bad=0;s.off=0;s.pull=0;s.stop=[];s.h=Array(n).fill(ok);s.w=v;s.z=v.map(()=>s.rnd()*80-40);s.gap=(k,t)=>slide(s.w[k],t)-s.z[k]},
+ step(s,dt,i){s.pull+=(s.k-s.pull)*(1-Math.exp(-dt*16));
+  if(s.k==n){if(s.t>=least-.8)s.end(1-.15*s.bad);return}
+  if(s.miss>0){s.miss-=dt;return}if(s.rest>0){s.rest-=dt;return}
+  s.lt+=dt;if(!(i.act||i.tap))return;
+  const k=s.k,T=Math.max(0,s.lt-dt+s.fd/2-.012),d=s.gap(k,T),r=ok*s.w[k]; // as in the jail: the press belongs to the picture that was seen
+  if(Math.abs(d)<=r+s.fd*.12*s.w[k]){s.stop[k]=cl(d,-r,r);s.yay(160+s.z[k]+d,160);s.k++;s.lt=0;s.rest=.25}
+  else{s.lt=T;s.off=d;s.miss=.6;s.bad++;s.slip(0,160,96,d*(s.gap(k,T+.001)-d)<0?'too early':'too late')}},
+ late(s){if(n>2)return s.fail();s.k=n;s.end(.05)},
+ draw(s,g){const guard=n<3,Y=160,P=98,won=s.res>0,done=s.k==n||s.rest>0,k=done?s.k-1:s.k,half=ok*s.w[k],miss=s.miss>0;
+  g.fillStyle='#4d6f8a';g.fillRect(10,40,300,200);for(let y=0;y<5;y++)for(let x=0;x<8;x++)if((x+y)%2){g.fillStyle='#56799a';g.fillRect(10+x*40,40+y*40,40,40)} // the museum floor
+  const out=guard?0:won?50:s.pull*10+(miss&&!s.calm?Math.sin(s.now*50)*2:0),steel=(q,shut)=>{const X=160+q*42,arc=(a,b)=>{for(const[c,w]of[[INK,10],[shut&&guard?TEAL:'#d5dde0',5.5]]){g.beginPath();g.ellipse(X+(shut?0:-q*2),P-(shut?0:9),8,24,0,a,b);line(g,c,w)}};return arc};
+  g.beginPath();g.moveTo(118,P+24);g.quadraticCurveTo(160,P+38,202,P+24);line(g,INK,8);g.setLineDash([5,6]);line(g,'#d5dde0',4);g.setLineDash([]);
+  for(const q of[-1,1]){const shut=!guard||s.k>(q<0?0:1),arc=steel(q,shut);if(shut)arc(Math.PI/2,Math.PI*1.5); // the far half, the paw, the near half
+   at(g,q*out,0,0,()=>{g.fillStyle=INK;g.fillRect(q<0?-60:225,P-13,155,26);g.fillStyle='#17324a';g.fillRect(q<0?-60:225,P-10.5,155,21);paw(g,160+q*32,P,-q*Math.PI/2)});
+   if(shut)arc(-Math.PI/2,Math.PI/2);else arc(-Math.PI*.95,Math.PI*.35)}
+  for(let q=0;q<n;q++){const X=160+(q-(n-1)/2)*34,c=q<s.k?TEAL:q==s.k?'#ffd166':CREAM;dot(g,X,58,13,INK);dot(g,X,58,10.5,c);text(g,q<s.k?'✓':q+1,X,59,14,INK)}
+  track(g,Y);if(!won){const z=160+s.z[k];let d=done?s.stop[k]:s.gap(k,s.lt);if(miss)d=Math.sign(d)*Math.max(Math.abs(d),half+1.5);marker(g,Y,z,d,half,done||s.res===null&&!miss&&Math.abs(d)<=half,miss)}
+  if(won)text(g,guard?'CLICK!':'FREE!',160,Y+1,24,'#b6ff5c');
+  if(s.res===null)G.jailbreak.pill(g,95,198,130,35,s.touch?'TAP!':'PRESS!',done||!miss&&Math.abs(s.gap(k,s.lt))<=half,!s.touch)}});
+G.cuffs=arrest(2,.13,[130,140],1.95,{lines:['Snug as a bug','A bit fiddly','Shut at last','']});
+G.slip=arrest(3,.13/3,[220,235,250],2.65,{lines:['Slippery as soap','Ow, but out','Out, minus some fur','Much too tight']});
 
 // clay: a lump on the wheel becomes the relic's twin. Five rolls from the foot to the top: hold to squeeze, let go at the dashed line. A roll that is still too fat may be squeezed again.
 G.clay={T:7,ctl:'hold',lines:['Its own mother is fooled','A bit wobbly, like all art','Abstract. Say it is abstract','That is still a lump'],
@@ -626,12 +671,12 @@ G.fuses={T:7,ctl:'pick',mute:true,lines:['And there was light','Light, eventuall
   else at(g,160,182,0,()=>{for(let q=0;q<8;q++){const a=q*TAU/8+(s.calm?0:s.now);seg(g,Math.cos(a)*30,Math.sin(a)*30,Math.cos(a)*37,Math.sin(a)*37,INK,4)}dot(g,0,0,25,INK);dot(g,0,0,22,'#ffd166');for(const q of[-1,1])eye(g,q*8,-3,6,0,0);g.beginPath();g.arc(0,5,8,.2,Math.PI-.2);line(g,INK,3)})}};
 
 // ---------- the card and the shared rules ----------
-const KINDS=[['level','Off the hook','Keep the bubble in the middle'],['threads','Tripwire tangle','Snip the red bell’s thread'],['swap','Same weight','Hold to pour. Stop when level'],['screws','Four stubborn screws','Unscrew it. Not too fast'],['glass','Snail’s pace','Cut the glass. Follow the snail'],['lullaby','Sleeping alarm','Pat it when the bubble fills'],['teeth','Key and lock','Make the key fit the lock'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember the colours, then tap'],['snap','Say carrots','Snap it inside the corners'],['sketch','Cubicle artist','Copy the photo'],['cut','Clean cut','Cut around it. Not too fast'],['jailbreak','Jailbreak','Hold to reach, release to stop'],['clay','Clay twin','Hold to squeeze to the line'],['wires','Lights out','Snip between the sparks'],['fuses','Fuse box','Which hole does it fit?']].map(([id,name,hint])=>({id,name,hint}));
+const KINDS=[['level','Off the hook','Push the bubble to the middle'],['threads','Tripwire tangle','Follow the red thread, snip it'],['swap','Same weight','Hold to pour. Stop when level'],['screws','Four stubborn screws','Unscrew in circles. Not too fast'],['glass','Snail’s pace','Cut the glass. Follow the snail'],['lullaby','Sleeping alarm','Tap when the bubble is full'],['teeth','Key and lock','Slide the key’s teeth to fit'],['dial','Listen in','Turn until the ear stands up'],['copycat','Copycat','Remember the colours, then tap'],['snap','Say carrots','Tap when it fits the corners'],['sketch','Cubicle artist','Copy the photo'],['cut','Clean cut','Cut around it. Not too fast'],['jailbreak','Jailbreak','Hold to reach, release to stop'],['cuffs','Click, click','Click both cuffs shut'],['slip','Slippery paws','Slip your paws out'],['clay','Clay twin','Hold to squeeze to the line'],['wires','Lights out','Snip all four between sparks'],['fuses','Fuse box','Tap the hole that it fits']].map(([id,name,hint])=>({id,name,hint}));
 const BY={f:['level','threads'],v:['swap','lullaby'],s:['screws','glass','teeth'],S:['dial'],D:['teeth']};
 function pick(l){const k=l&&BY[l.k]?l.k:'f',o=l&&l.locked&&k!='S'?BY.D:BY[k];return o[hash(k+':'+(l&&(l.seed??l.id)||0))%o.length]}
 
 function controls(g,s){ // which keys or gestures, shown until the controls are first used
- const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],lrspin:['←','→'],pick:['←','→','E'],grid:['←','→','↑','↓']}[c]||[];
+ const c=G[s.id].ctl,a=Math.min(cl(1-s.used*5,0,1),cl((2.4-s.t)*4,0,1));if(a<=0||c=='pots'||c=='own'||s.res!==null)return;g.save();g.globalAlpha=a;const keys=s.touch?[]:{lr:['←','→'],udtap:['↑','↓','E'],hold:['E'],spin:['←','→'],round:['E'],tap:['E'],lrspin:['←','→'],pick:['←','→','E'],grid:['←','→','↑','↓']}[c]||[];
  const w=keys.length*30+(keys.length?22:0)+34,x0=160-w/2,y=0,k=s.calm?0:s.now;g.translate({screws:112,teeth:122,dial:104}[s.id]||160,{level:176,teeth:66,threads:222,cut:222,dial:224,screws:224}[s.id]||218);g.scale(.88,.88);g.translate(-160,0);rr(g,x0-8,y-20,w+16,40,12);fill(g,'#2b0a16e8');
  keys.forEach((t,i)=>{const on=!s.calm&&(c=='hold'||c=='round'?k%1.4<.9:(k*2.4|0)%keys.length==i);cap(g,t,x0+15+i*30,y+(on?3:0))});let x=x0+keys.length*30;if(keys.length){text(g,'or',x+9,y,14,CREAM);x+=22}
  const spin=c=='spin'||c=='round'||c=='lrspin',m=k*4;finger(g,x+16+(spin?Math.cos(m)*7:c=='lr'?Math.sin(m)*8:0),y+(spin?Math.sin(m)*6:c=='tap'||c=='udtap'?Math.abs(Math.sin(m*.7))*4:0));g.restore()}
@@ -647,7 +692,7 @@ function shell(g,s,rect){
   else{const y=f.y-(s.calm?0:u*20);for(let i=0;i<5;i++){const a=i*TAU/5+.3,r=25+(s.calm?0:u*12);seg(g,f.x+Math.cos(a)*r*1.3,f.y+Math.sin(a)*r,f.x+Math.cos(a)*(r+9)*1.3,f.y+Math.sin(a)*(r+9),CREAM,3)}g.font='800 18px Figtree,system-ui,sans-serif';const w=g.measureText(f.text).width,x=cl(f.x,20+w/2,300-w/2);rr(g,x-w/2-7,y-13,w+14,26,8);fill(g,RED);text(g,f.text,x,y+1,18,INK)}}
  g.globalAlpha=1;
  if(top)g.restore();
- if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=s.why||G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:['copycat','level','jailbreak'].includes(s.id)?214:s.id=='fuses'?222:s.id=='clay'?60:['teeth','threads','swap','glass','dial'].includes(s.id)?212:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
+ if(s.res!==null){const u=s.calm?1:smooth(cl(s.ot*6,0,1)),w=s.why||G[s.id].lines[s.res<0?3:s.res>=.8?0:s.res>=.45?1:2],c=s.res<0?RED:s.res>=.45?TEAL:BRASS;at(g,160,top?22:['copycat','level','jailbreak','cuffs','slip'].includes(s.id)?214:s.id=='fuses'?222:s.id=='clay'?60:['teeth','threads','swap','glass','dial'].includes(s.id)?212:72,s.calm?0:-.03,()=>{g.scale(1.25-.25*u,1.25-.25*u);g.globalAlpha=u;g.font='800 18px Figtree,system-ui,sans-serif';const m=g.measureText(w).width+28;rr(g,-m/2,-18,m,40,10);fill(g,INK);rr(g,-m/2,-20,m,40,10);fill(g,c);text(g,w,0,0,18,INK)})}
  if(!top)g.restore();
  // a bunny eats the time that is left, one carrot long
  const free=s.T===Infinity,left=free?0:cl(1-s.t/s.T,0,1),m=s.res>0?1:s.res<0?0:cl(s.mood,0,1),X=30,Y=256,len=left*216,low=left<.25,bite=s.calm||s.res!==null?0:Math.abs(Math.sin(s.now*8))*1.5;
